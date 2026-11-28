@@ -4,7 +4,9 @@
 
 #include "shell/statusbar/status_icon.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 #include "shell/shell_data.h"
 #include "shell/statusbar/battery.h"
@@ -296,6 +298,113 @@ void ClockItem::paint(ui::Painter &painter)
         const ui::Color darkRed = ui::Color::rgb(0x8B0000);
         const auto channel = [this](uint8_t from, uint8_t to) {
             return uint8_t(std::lround(from + (to - from) * m_recordingPulse));
+        };
+        const ui::Color color {channel(red.r, darkRed.r), channel(red.g, darkRed.g),
+                               channel(red.b, darkRed.b), 255};
+        painter.drawRoundedRect(capsule, {capsule.height / 2, 0, ui::Corners::Circular}, color);
+    }
+    BarItem::paint(painter);
+}
+
+RecordingItem::RecordingItem(BarContext *bar)
+    : BarItem(bar)
+{
+    setName("recording");
+    setInsets(BarContext::kHighlightGap / 2, BarContext::kHighlightGap / 2);
+    m_icon = addChild<BarIcon>();
+    m_icon->setSource(shellDataFile("statusbar/recording-stop.svg"), true);
+    m_label = addChild<BarLabel>();
+    m_label->setWeight(500);
+    updateLook();
+    setVisible(false);
+}
+
+void RecordingItem::setRecording(bool recording)
+{
+    if (recording == m_recording)
+        return;
+    m_recording = recording;
+    setVisible(recording);
+    if (!recording) {
+        if (m_pulse)
+            m_pulse->stop();
+        m_pulseValue = 0;
+        if (onPreferredWidthChanged)
+            onPreferredWidthChanged();
+        requestPaint();
+        return;
+    }
+    setElapsed(0);
+    if (ui::Window *surface = window()) {
+        m_pulse = std::make_unique<ui::Animation>(surface);
+        m_pulse->setDuration(std::chrono::milliseconds(1400));
+        m_pulse->setEasing(ui::Animation::Easing::InOutQuad);
+        m_pulse->setLoops(ui::Animation::Infinite);
+        m_pulse->setAlternating(true);
+        m_pulse->onUpdate = [this](double value) {
+            m_pulseValue = value;
+            requestPaint();
+        };
+        m_pulse->start();
+    }
+    if (onPreferredWidthChanged)
+        onPreferredWidthChanged();
+    requestPaint();
+}
+
+void RecordingItem::setElapsed(int seconds)
+{
+    seconds = std::max(0, seconds);
+    char text[16];
+    if (seconds >= 3600)
+        std::snprintf(text, sizeof(text), "%d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60);
+    else
+        std::snprintf(text, sizeof(text), "%02d:%02d", seconds / 60, seconds % 60);
+    if (m_label->text() == text)
+        return;
+    const double before = m_label->sizeHint().width;
+    m_label->setText(text);
+    requestLayout();
+    if (m_label->sizeHint().width != before && onPreferredWidthChanged)
+        onPreferredWidthChanged();
+}
+
+double RecordingItem::preferredWidth() const
+{
+    return BarContext::kItemGap / 2 + BarContext::kIconSize + BarContext::kSmallSpacing
+            + m_label->sizeHint().width + BarContext::kEdgeMargin;
+}
+
+void RecordingItem::updateLook()
+{
+    // On the red plate the content is always white, as in the clock's capsule.
+    const ui::Color white = ui::Color::rgb(0xFFFFFF);
+    m_icon->setColor(white);
+    m_icon->setDropShadow(false);
+    m_label->setTextColor(white);
+    m_label->setDropShadow(false);
+    barChanged();
+}
+
+void RecordingItem::layout()
+{
+    const ui::RectF icon {0, 0, BarContext::kIconSize, BarContext::kIconSize};
+    const ui::SizeF text = m_label->sizeHint();
+    const double content = icon.width + BarContext::kSmallSpacing + text.width;
+    const double start = std::lround((geometry().width - content) / 2);
+    m_icon->setGeometry({start, (geometry().height - icon.height) / 2, icon.width, icon.height});
+    m_label->setGeometry({start + icon.width + BarContext::kSmallSpacing,
+                          (geometry().height - text.height) / 2, text.width, text.height});
+}
+
+void RecordingItem::paint(ui::Painter &painter)
+{
+    if (m_recording) {
+        const ui::RectF capsule {2, 4, geometry().width - 4, geometry().height - 8};
+        const ui::Color red = ui::Color::rgb(0xE53935);
+        const ui::Color darkRed = ui::Color::rgb(0x8B0000);
+        const auto channel = [this](uint8_t from, uint8_t to) {
+            return uint8_t(std::lround(from + (to - from) * m_pulseValue));
         };
         const ui::Color color {channel(red.r, darkRed.r), channel(red.g, darkRed.g),
                                channel(red.b, darkRed.b), 255};

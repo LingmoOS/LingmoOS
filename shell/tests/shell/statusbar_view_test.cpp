@@ -778,14 +778,14 @@ TEST_F(StatusBarViewTest, EfficientModeMovesSystemItemsBesideTheDockAndRestoresT
         frame();
         const auto left = dock->window()->geometry();
         const auto right = bar->window()->geometry();
-        EXPECT_EQ(left.y(), 960 - shell::DockSettings::taskbarHeight);
-        EXPECT_EQ(left.height(), shell::DockSettings::taskbarHeight);
+        EXPECT_EQ(left.y(), 960 - shell::DockSettings::kDefaultTaskbarHeight);
+        EXPECT_EQ(left.height(), shell::DockSettings::kDefaultTaskbarHeight);
         EXPECT_EQ(left.x(), 0);
         EXPECT_EQ(left.width(), 1440);
         EXPECT_EQ(right.width(), 1);
         EXPECT_EQ(right.height(), 1);
         EXPECT_EQ(dock->panelRect().width(), left.width());
-        EXPECT_EQ(dock->cornerRadius(), shell::DockSettings::taskbarHeight / 2);
+        EXPECT_EQ(dock->cornerRadius(), shell::DockSettings::kDefaultTaskbarHeight / 2);
         EXPECT_EQ(bar->statusItems()->window(), dock->window()->window());
         EXPECT_EQ(shell->workArea(*shell->output({})), base::Rect(0, 0, 1440, 908));
         const auto firstApp = dock->applicationIcon("files")->geometry();
@@ -796,7 +796,7 @@ TEST_F(StatusBarViewTest, EfficientModeMovesSystemItemsBesideTheDockAndRestoresT
         bar->togglePanel(Panel::NotificationCenter);
         EXPECT_EQ(panels.opened.back(), Panel::NotificationCenter);
         EXPECT_EQ(panels.lastBar, dock->window());
-        EXPECT_EQ(panels.lastAnchor.height(), shell::DockSettings::taskbarHeight);
+        EXPECT_EQ(panels.lastAnchor.height(), shell::DockSettings::kDefaultTaskbarHeight);
         EXPECT_TRUE(bar->notificationIcon()->isChecked());
         const char *captures = std::getenv("LINGMO_TASKBAR_CAPTURES");
         if (captures && repeat == 0) {
@@ -820,4 +820,61 @@ TEST_F(StatusBarViewTest, EfficientModeMovesSystemItemsBesideTheDockAndRestoresT
     EXPECT_EQ(dock->window()->geometry().right(), bar->window()->geometry().x());
     bar->setIndicators(nullptr);
     bar->removePanels(&panels);
+}
+
+TEST_F(StatusBarViewTest, EfficientModeRecordingShowsACapsuleBesideTheTrayAndKeepsTheClockPlain)
+{
+    directory.write("shell.conf", "[Dock]\nPinned=files,terminal,settings\n");
+    auto backend = std::make_unique<shell::Dock>(sessionBus(), shell->tasks(), shell->launcher(),
+        directory.filePath("shell.conf"));
+    auto *dock = shell->addComponent(std::make_unique<shell::DockWindow>(shell.get(), std::move(backend)));
+    ASSERT_TRUE(test::runUntil([&] { return dock->dock().settings().isReady(); }));
+    bar->followDesktopMode(dock->dock().settings(), *dock);
+    auto connection = bar->taskbarWidthChanged.connect([&](int width) { dock->setTaskbarRightWidth(width); });
+    dock->setTaskbarRightWidth(bar->taskbarWidth());
+    FakeIndicators indicators;
+    indicators.m_audio = {true, false, 0.5};
+    indicators.m_network = {true, true, false, "Test network", "network-wireless-connected-66"};
+    bar->setIndicators(&indicators);
+    dock->dock().settings().setEfficientMode(true);
+    frame();
+
+    int stopRequests = 0;
+    bar->onStopRecording = [&] { ++stopRequests; };
+
+    bar->setRecording(true);
+    frame();
+    // The clock keeps its own colours; the capsule carries the pulse.
+    EXPECT_FALSE(bar->clock()->isRecording());
+    shell::RecordingItem *capsule = bar->recordingItem();
+    ASSERT_NE(nullptr, capsule);
+    EXPECT_TRUE(capsule->isRecording());
+    EXPECT_TRUE(capsule->isVisible());
+    // Right of the tray, left of the clock, filling the bar's height.
+    EXPECT_LT(capsule->geometry().x, bar->clock()->geometry().x);
+    EXPECT_GT(capsule->geometry().width, 0);
+    EXPECT_EQ(shell::DockSettings::kDefaultTaskbarHeight, capsule->geometry().height);
+
+    const char *captures = std::getenv("LINGMO_TASKBAR_CAPTURES");
+    if (captures) {
+        std::filesystem::create_directories(captures);
+        EXPECT_TRUE(dock->window()->window()->grab().savePng(std::string(captures) + "/taskbar-recording.png"));
+    }
+
+    // The capsule stops the recording.
+    const base::Point origin = dock->window()->geometry().topLeft();
+    const ui::RectF pill = onScreen(capsule);
+    click(origin.x() + pill.x + pill.width / 2, origin.y() + pill.y + pill.height / 2);
+    EXPECT_EQ(1, stopRequests);
+
+    // Leaving the mode gives the clock its own indicator back.
+    dock->dock().settings().setEfficientMode(false);
+    frame();
+    EXPECT_FALSE(capsule->isRecording());
+    bar->setRecording(true);
+    EXPECT_TRUE(bar->clock()->isRecording());
+
+    bar->setRecording(false);
+    bar->setIndicators(nullptr);
+    frame();
 }

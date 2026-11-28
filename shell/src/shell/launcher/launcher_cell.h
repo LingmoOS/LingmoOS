@@ -23,6 +23,10 @@ namespace Lingmo::Shell {
 class CountBadge;
 class LauncherView;
 
+// The ink that reads on a launcher surface: white over the dimmed wallpaper,
+// black over the compact panel's light one.
+ui::Color launcherInkOn(ui::Color surface, double alpha);
+
 // One application in the launcher's grid: its icon and its count,
 // its name in up to two lines, the new mark, the keyboard selection and the
 // pressed silhouette. Only the icon takes the pointer; the rest of the cell
@@ -60,6 +64,8 @@ public:
     bool isPressDimmed() const { return (m_pressed || m_menuOpen) && !m_dragging; }
     // The colour the selection is inked against.
     void setBackdrop(ui::Color color);
+    // The launcher is the compact panel, whose surface is light.
+    void setCompact(bool compact);
 
     // Its place in the page; animated, as the grid's displaced transitions,
     // when `animate`.
@@ -94,6 +100,7 @@ private:
 
     void updateMask();
     void updateCountBadge();
+    void updateInk();
     void finishRename();
     ui::RectF folderMiniRect(const ui::RectF &icon, int index) const;
 
@@ -115,6 +122,7 @@ private:
     ui::Label *m_label = nullptr;
     ui::TextField *m_renameField = nullptr;
     ui::Color m_backdrop {0, 0, 0, 255};
+    bool m_compact = false;
     LauncherTween m_hoverTween;
     double m_hoverProgress = 0;
     bool m_selected = false;

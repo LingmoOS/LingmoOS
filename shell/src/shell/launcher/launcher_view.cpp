@@ -36,6 +36,14 @@ using Clock = std::chrono::steady_clock;
 using Lingmo::i18n::tr;
 
 static const ui::Color kWhite {255, 255, 255, 255};
+// The efficient-mode launcher's panel: an opaque themed surface, not a sheet
+// of the wallpaper. Cells take their ink from it.
+static ui::Color compactPanelColor()
+{
+    ui::Color color = ui::Theme::current().background;
+    color.a = 255;
+    return color;
+}
 // AllAppsView's highlightMoveDuration, and how long a slide or swap keeps
 // the wheel and the reorder dwell waiting by default.
 static constexpr std::chrono::milliseconds kSlideDuration {300};
@@ -183,9 +191,11 @@ public:
 protected:
     void paint(ui::Painter &painter) override
     {
+        // White dots over the wallpaper, dark ones over the compact panel.
+        const ui::Color ink = m_view->m_compact ? launcherInkOn(compactPanelColor(), 1.0) : kWhite;
         for (int i = 0; i < m_count; ++i) {
             const ui::RectF dot = dotRect(i);
-            painter.drawSmoothRectangle(dot, dot.width / 2, kWhite.withAlpha(m_alphas[size_t(i)]));
+            painter.drawSmoothRectangle(dot, dot.width / 2, ink.withAlpha(m_alphas[size_t(i)]));
         }
     }
 
@@ -325,7 +335,7 @@ LauncherMetrics LauncherView::computeMetrics() const
 {
     return LauncherMetrics::compute(base::Size(int(std::lround(geometry().width)),
                                                int(std::lround(geometry().height))),
-                                    m_margins);
+                                    m_margins, m_compact ? LauncherMetrics::kCompactColumns : 0);
 }
 
 void LauncherView::setMargins(const LauncherMetrics::Margins &margins)
@@ -341,6 +351,11 @@ void LauncherView::setCompact(bool compact)
     if (compact == m_compact)
         return;
     m_compact = compact;
+    m_search->setCompact(compact);
+    for (const auto &[id, cell] : m_cells) {
+        cell->setBackdrop(compact ? compactPanelColor() : m_wallpaper.backdropColor());
+        cell->setCompact(compact);
+    }
     requestLayout();
     requestPaint();
 }
@@ -450,9 +465,11 @@ void LauncherView::layout()
 
     const base::Rect row = m_metrics.searchRow;
     m_search->setMetrics(m_metrics);
-    m_search->setGeometry({centred(row.x(), row.width(), m_metrics.searchFieldWidth),
-                           centred(row.y(), row.height(), m_metrics.searchFieldHeight),
-                           double(m_metrics.searchFieldWidth), double(m_metrics.searchFieldHeight)});
+    // The compact panel's field spans the panel, as ChromeOS's launcher does.
+    const double fieldWidth = m_compact ? double(row.width()) : double(m_metrics.searchFieldWidth);
+    const double fieldX = m_compact ? double(row.x()) : centred(row.x(), row.width(), m_metrics.searchFieldWidth);
+    m_search->setGeometry({fieldX, centred(row.y(), row.height(), m_metrics.searchFieldHeight),
+                           fieldWidth, double(m_metrics.searchFieldHeight)});
 
     m_notFound->setFontSize(m_metrics.notFoundPixelSize);
     const ui::SizeF notFound = m_notFound->sizeHint();
@@ -477,12 +494,15 @@ void LauncherView::paint(ui::Painter &painter)
 {
     const ui::RectF bounds = localRect();
     if (m_compact) {
-        // In efficient mode the launcher covers the full screen, same as
-        // normal mode.  Draw the wallpaper (or dim it) exactly as normal mode
-        // does — no rounded rect overlay that obscures the glass or causes
-        // flicker when paging.
+        // A shelf-anchored panel, as ChromeOS's launcher: an opaque rounded
+        // surface, so the wallpaper is neither shown nor blurred inside it.
+        painter.fillRoundedRect(bounds, 18, compactPanelColor());
+        return;
     }
-    const bool folderOpen = m_folderView && m_folderView->isOpen();
+    // The panel is cut out of the backdrop only while the overlay paints over
+    // it: the hole is for the compositor's blur, and the overlay fades in, so
+    // cutting it earlier would show the desktop through a translucent panel.
+    const bool folderOpen = m_folderView && m_folderView->isOpen() && m_folderView->panelOpaque();
     const ui::RectF panel = folderOpen ? m_folderView->panelRect() : ui::RectF();
     const auto drawBackground = [this, &painter, &bounds](const ui::RectF &clip) {
         painter.save();
@@ -517,7 +537,7 @@ void LauncherView::paint(ui::Painter &painter)
 
 void LauncherView::updateBackdrop()
 {
-    const ui::Color backdrop = m_wallpaper.backdropColor();
+    const ui::Color backdrop = m_compact ? compactPanelColor() : m_wallpaper.backdropColor();
     for (const auto &[id, cell] : m_cells)
         cell->setBackdrop(backdrop);
 }
@@ -551,7 +571,7 @@ void LauncherView::syncCells()
     }
 
     std::set<std::string> present;
-    const ui::Color backdrop = m_wallpaper.backdropColor();
+    const ui::Color backdrop = m_compact ? compactPanelColor() : m_wallpaper.backdropColor();
     for (size_t row = 0; row < rows.size(); ++row) {
         const LauncherItem &item = rows[row];
         present.insert(item.id);
@@ -576,6 +596,7 @@ void LauncherView::syncCells()
         cell->setCount(m_badges.count(item.id));
         cell->setMetrics(m_metrics);
         cell->setBackdrop(backdrop);
+        cell->setCompact(m_compact);
         cell->setSlot(pageIndex, index);
         cell->setDragging(item.id == m_draggedId);
         const base::Rect rect = m_metrics.cellRect(index);
@@ -1435,7 +1456,7 @@ void LauncherView::preloadIcons()
     // icons rasterise on the pool ahead of the first show and of every page.
     const LauncherMetrics metrics = LauncherMetrics::compute(
             base::Size(int(std::lround(window->size().width)), int(std::lround(window->size().height))),
-            m_margins);
+            m_margins, m_compact ? LauncherMetrics::kCompactColumns : 0);
     std::vector<std::string> names;
     for (const LauncherItem &item : m_launcher.applications().allItems())
         names.push_back(item.iconName.empty() ? "application-x-desktop" : item.iconName);

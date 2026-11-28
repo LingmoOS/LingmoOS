@@ -11,6 +11,7 @@
 #include "ui/keys.h"
 #include "ui/label.h"
 #include "ui/painter.h"
+#include "ui/theme.h"
 
 using Lingmo::i18n::tr;
 
@@ -112,6 +113,19 @@ void LauncherSearchField::focusField()
     m_field->setFocus();
 }
 
+void LauncherSearchField::setCompact(bool compact)
+{
+    if (compact == m_compact)
+        return;
+    m_compact = compact;
+    const ui::Color ink = compact && !ui::Theme::current().darkMode ? ui::Color {0, 0, 0, 220} : kWhite;
+    m_field->setTextColor(ink);
+    m_glyph->setColor(ink);
+    m_label->setColor(ink);
+    requestLayout();
+    requestPaint();
+}
+
 void LauncherSearchField::retranslate()
 {
     m_label->setText(tr("Search"));
@@ -182,7 +196,9 @@ void LauncherSearchField::layoutPlaceholder()
     const double width = iconSize + (m_label->isVisible() ? m_metrics.searchIconGap + label.width : 0);
     const double centred = (geometry().width - width) / 2;
     const double margin = 12;
-    const double x = std::round(centred + (margin - centred) * m_focusProgress);
+    // The compact panel's field is as wide as the panel, so its placeholder
+    // starts at the left edge as ChromeOS's does.
+    const double x = m_compact ? margin : std::round(centred + (margin - centred) * m_focusProgress);
     m_placeholder->setGeometry({x, 0, width, height});
     m_glyph->setGeometry({0, (height - iconSize) / 2, iconSize, iconSize});
     m_label->setGeometry({iconSize + m_metrics.searchIconGap, (height - label.height) / 2, label.width,
@@ -208,6 +224,15 @@ void LauncherSearchField::paint(ui::Painter &painter)
     const ui::RectF pill {(bounds.width - width) / 2, (bounds.height - height) / 2, width, height};
     painter.save();
     painter.multiplyOpacity(m_backgroundOpacity);
+    if (m_compact) {
+        // On an opaque panel the pill is a grey field, not a white glass one.
+        const bool dark = ui::Theme::current().darkMode;
+        const ui::Color fill = dark ? ui::Color {255, 255, 255, 26} : ui::Color {0, 0, 0, 20};
+        const ui::Color rim = dark ? ui::Color {255, 255, 255, 30} : ui::Color {0, 0, 0, 24};
+        painter.drawRoundedRect(pill, {height / 2, 0, ui::Corners::Circular}, fill, m_focused ? 1 : 0, rim);
+        painter.restore();
+        return;
+    }
     // Liquid Glass: shadow lifts the search field off the wallpaper.
     painter.drawShadow(pill, height / 2, 8, ui::Color{0, 0, 0, 50}, {0, 2.0});
     painter.drawRoundedRect(pill, {height / 2, 0, ui::Corners::Circular}, kWhite, m_focused ? 1 : 0,

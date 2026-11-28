@@ -39,6 +39,11 @@ static ui::Color inkOn(ui::Color background, double alpha)
     return (white ? ui::Color {255, 255, 255, 255} : ui::Color {0, 0, 0, 255}).withAlpha(alpha);
 }
 
+ui::Color launcherInkOn(ui::Color surface, double alpha)
+{
+    return inkOn(surface, alpha);
+}
+
 // FishUI.IconItem, the only part of the cell that takes the pointer.
 class LauncherCell::Icon final : public ui::ThemeIcon
 {
@@ -329,8 +334,24 @@ void LauncherCell::setBackdrop(ui::Color color)
     if (color == m_backdrop)
         return;
     m_backdrop = color;
+    updateInk();
     if (m_selected || m_folderPreview || m_isFolder)
         requestPaint();
+}
+
+void LauncherCell::setCompact(bool compact)
+{
+    if (compact == m_compact)
+        return;
+    m_compact = compact;
+    updateInk();
+}
+
+// The label is white over the wallpaper's dim; on the compact panel's opaque
+// light surface it takes the ink that contrasts with it.
+void LauncherCell::updateInk()
+{
+    m_label->setColor(m_compact ? launcherInkOn(m_backdrop, 1.0) : ui::Color {255, 255, 255, 255});
 }
 
 void LauncherCell::updateMask()

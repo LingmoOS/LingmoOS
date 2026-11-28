@@ -30,6 +30,9 @@ public:
     ~LauncherSearchField() override;
 
     void setMetrics(const LauncherMetrics &metrics);
+    // The efficient-mode panel draws opaque, so the field takes dark ink
+    // instead of white over the wallpaper.
+    void setCompact(bool compact);
     // Animations play only while the launcher is up, so the first layout
     // and a reset while hidden do not animate.
     void setAnimated(bool animated) { m_animated = animated; }
@@ -63,6 +66,7 @@ private:
     ui::Icon *m_glyph = nullptr;
     ui::Label *m_label = nullptr;
     bool m_animated = false;
+    bool m_compact = false;
     bool m_focused = false;
     double m_focusProgress = 0;
     double m_backgroundOpacity = 0.18;

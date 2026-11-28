@@ -136,6 +136,8 @@ LauncherFolderView::LauncherFolderView(LauncherView *view, LauncherModel &model,
     // Layered so it draws above the pages' own layers without repainting them.
     setLayered(true);
     setVisible(false);
+    // Transparent until a folder opens, so the layer cannot show a stale panel.
+    setOpacity(0);
     m_wallpaperChanged = m_wallpaper.changed.connect([this] { requestPaint(); });
     m_panel = addChild<Panel>(this);
     m_name = addChild<NameField>(this);
@@ -174,9 +176,11 @@ void LauncherFolderView::open(const std::string &folderId, bool animate, ui::Rec
     m_detached = false;
     m_from = from;
     resetPages();
+    // Transparent before it is shown: a layer painted at the previous open's
+    // progress would flash the finished panel for a frame.
+    setProgress(0);
     setVisible(true);
     sync();
-    setProgress(0);
     m_fade.start(animate ? window() : nullptr, 0, 1, kOpenDuration, easing::outCubic,
                  [this](double value) { setProgress(value); });
 }
@@ -214,9 +218,10 @@ void LauncherFolderView::setProgress(double progress)
 {
     m_progress = progress;
     setOpacity(progress);
-    // Notify the window so it can update the background blur region.
+    // The blur belongs to an open folder, not to whatever the progress last
+    // was: a closed overlay must not leave a blurred panel behind the pages.
     if (m_view->folderBlurChanged)
-        m_view->folderBlurChanged(panelRect(), progress > 0);
+        m_view->folderBlurChanged(panelRect(), !m_folder.empty() && !m_detached && progress > 0);
     const ui::RectF panel = panelRect();
     if (panel.width <= 0)
         return;
@@ -247,7 +252,9 @@ void LauncherFolderView::close()
     m_closing = false;
     setEnabled(true);
     m_from = {};
-    setProgress(1);
+    // Back to nothing: leaving it at 1 would keep the panel's edge and its
+    // blur on the launcher after the fade has finished.
+    setProgress(0);
     setVisible(false);
     if (focused)
         m_view->setFocus();

@@ -20,7 +20,8 @@ static int clampRound(int low, int high, double value)
     return std::max(low, std::min(high, jsRound(value)));
 }
 
-LauncherMetrics LauncherMetrics::compute(const base::Size &surface, const Margins &margins)
+LauncherMetrics LauncherMetrics::compute(const base::Size &surface, const Margins &margins,
+                                         int preferredColumns)
 {
     LauncherMetrics m;
     m.width = surface.width();
@@ -54,7 +55,8 @@ LauncherMetrics LauncherMetrics::compute(const base::Size &surface, const Margin
 
     const int gw = m.gridArea.width();
     const int gh = m.gridArea.height();
-    m.columns = gw < 720 ? 4 : gw < 1100 ? 5 : gw < 1500 ? 6 : gw < 2000 ? 7 : gw < 2800 ? 8 : 9;
+    m.columns = preferredColumns > 0 ? preferredColumns
+              : gw < 720 ? 4 : gw < 1100 ? 5 : gw < 1500 ? 6 : gw < 2000 ? 7 : gw < 2800 ? 8 : 9;
     m.rows = gh < 420 ? 2 : gh < 620 ? 3 : gh < 880 ? 4 : gh < 1440 ? 5 : 6;
     m.pageCount = std::max(1, m.columns * m.rows);
 

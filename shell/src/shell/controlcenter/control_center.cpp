@@ -30,6 +30,30 @@ namespace Lingmo::Shell {
 // bar's screen's top, whatever the item.
 static constexpr int kBarHeight = 32;
 
+// The positioner state that puts a popup exactly on `geometry`, in the parent
+// window's coordinates. For a top bar the popup hangs from the rect's top-left
+// corner and grows down-right. For a bottom taskbar it hangs from the rect's
+// bottom-left corner and grows up-right, so the rect is reproduced as computed
+// instead of being offset upward a second time.
+ui::PopupPlacement placementFor(const base::Rect &geometry, const base::Point &origin, bool bottomBar)
+{
+    ui::PopupPlacement placement;
+    if (bottomBar) {
+        placement.anchorRect = {double(geometry.x() - origin.x()), double(geometry.y() - origin.y()),
+                                double(geometry.width()), double(geometry.height())};
+        placement.anchor = ui::PopupAnchor::BottomLeft;
+        placement.gravity = ui::PopupAnchor::TopRight;
+    } else {
+        placement.anchorRect = {double(geometry.x() - origin.x()), double(geometry.y() - origin.y()), 1, 1};
+        placement.anchor = ui::PopupAnchor::TopLeft;
+        placement.gravity = ui::PopupAnchor::BottomRight;
+    }
+    placement.flipX = false;
+    placement.flipY = false;
+    placement.slide = false;
+    return placement;
+}
+
 // A popup's content: the panel's view filling it. A theme change lays every
 // window out again, which is where the glass's tint follows dark mode.
 class ControlCenter::PopupRoot final : public ui::View
@@ -281,13 +305,7 @@ void ControlCenter::openPanel(Panel panel, ShellWindow *bar, const base::Rect &a
     const base::Point origin = bar->geometry().topLeft();
     const Shell::Output *output = m_shell->output(bar->outputName());
     const bool bottomBar = output && bar->geometry().y() > output->bounds.y() + output->bounds.height() / 2;
-    ui::PopupPlacement placement;
-    placement.anchorRect = {double(open.geometry.x() - origin.x()), double(open.geometry.y() - origin.y()), 1, 1};
-    placement.anchor = ui::PopupAnchor::TopLeft;
-    placement.gravity = bottomBar ? ui::PopupAnchor::TopRight : ui::PopupAnchor::BottomRight;
-    placement.flipX = false;
-    placement.flipY = false;
-    placement.slide = false;
+    ui::PopupPlacement placement = placementFor(open.geometry, origin, bottomBar);
     open.window = ui::Window::createPopup(bar->window(), placement, true);
     auto root = std::make_unique<PopupRoot>(std::move(content));
     open.root = root.get();
@@ -377,12 +395,7 @@ void ControlCenter::resizeControlCenter()
     const Shell::Output *output = open.bar ? m_shell->output(open.bar->outputName()) : nullptr;
     const bool bottomBar =
             output && open.bar->geometry().y() > output->bounds.y() + output->bounds.height() / 2;
-    ui::PopupPlacement placement;
-    placement.anchorRect = {double(open.geometry.x() - origin.x()), double(open.geometry.y() - origin.y()), 1, 1};
-    placement.anchor = ui::PopupAnchor::TopLeft;
-    placement.gravity = bottomBar ? ui::PopupAnchor::TopRight : ui::PopupAnchor::BottomRight;
-    placement.flipX = placement.flipY = placement.slide = false;
-    open.window->setPopupPlacement(placement);
+    open.window->setPopupPlacement(placementFor(open.geometry, origin, bottomBar));
     updateWindow(Panel::ControlCenter);
 }
 

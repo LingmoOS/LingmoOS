@@ -22,7 +22,13 @@ struct LauncherMetrics {
         bool operator==(const Margins &) const = default;
     };
 
-    static LauncherMetrics compute(const base::Size &surface, const Margins &margins);
+    // The compact (efficient mode) panel is narrower than the output, so its
+    // grid width alone would give four columns; ChromeOS's launcher shows five.
+    static constexpr int kCompactColumns = 5;
+
+    // `preferredColumns` overrides the column count the grid width would give.
+    static LauncherMetrics compute(const base::Size &surface, const Margins &margins,
+                                  int preferredColumns = 0);
 
     int width = 0;
     int height = 0;

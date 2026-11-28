@@ -59,6 +59,10 @@ public:
     bool isOpen() const { return !m_folder.empty() && !m_detached && !m_closing; }
     bool isDetached() const { return m_detached; }
     const std::string &folder() const { return m_folder; }
+    // The panel covers the launcher's own wallpaper only once the open fade
+    // has finished; before that the overlay is translucent and whatever is
+    // under it shows through.
+    bool panelOpaque() const { return !m_folder.empty() && !m_detached && m_progress >= 1; }
 
     void sync();
     void editName();
@@ -134,7 +138,9 @@ private:
     bool m_closing = false;
     int m_closeSerial = 0;
     ui::RectF m_from;
-    double m_progress = 1;
+    // Nothing of the overlay shows until a folder opens: a layer left at 1
+    // would flash the panel for a frame on every open and linger after a close.
+    double m_progress = 0;
     Panel *m_panel = nullptr;
     NameField *m_name = nullptr;
     ui::View *m_grid = nullptr;

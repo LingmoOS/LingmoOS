@@ -11,6 +11,7 @@
 
 #include "base/geometry.h"
 #include "base/signal.h"
+#include "base/timer.h"
 #include "render/glass.h"
 #include "shell/shell.h"
 #include "shell/statusbar/bar_item.h"
@@ -24,6 +25,7 @@ class Menu;
 namespace Lingmo::Shell {
 
 class ClockItem;
+class RecordingItem;
 class DockSettings;
 class DeviceUsage;
 class TaskbarHost;
@@ -105,6 +107,7 @@ public:
     StatusIcon *controlIcon() const { return m_control; }
     StatusIcon *notificationIcon() const { return m_notification; }
     ClockItem *clock() const { return m_clock; }
+    RecordingItem *recordingItem() const { return m_recordingItem; }
     // The bar's contents are light.
     bool lightContents() const override;
     bool lightContentsAt(const ui::RectF& windowRect) const override;
@@ -163,6 +166,11 @@ private:
     StatusIcon *m_control = nullptr;
     ClockItem *m_clock = nullptr;
     StatusIcon *m_notification = nullptr;
+    // The taskbar's recording capsule, right of the tray; the clock turns red
+    // only in normal mode.
+    RecordingItem *m_recordingItem = nullptr;
+    base::Timer m_recordingTimer;
+    int m_recordingSeconds = 0;
     StatusIcon *m_search = nullptr;
     std::vector<StatusBarPanels *> m_panels;
     std::vector<base::Subscription> m_panelSubscriptions;

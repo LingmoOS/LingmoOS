@@ -48,9 +48,6 @@ public:
         m_mode->onActivated = [this](int index) { m_settings.setEfficientMode(index == 1); updateMode(); };
         modeSection->addChild<Footnote>(tr("Efficient mode uses a bottom taskbar with the system tray, time and notifications. The top bar and global menus are disabled."));
         m_modeError = modeSection->addChild<Footnote>(std::string());
-        Card* efficientSettings = modeSection->addChild<Card>(Card::Style::List);
-        m_taskbarSettings = efficientSettings->addChild<NavigationItem>(tr("Taskbar settings"));
-        m_taskbarSettings->onClicked = [&window] { window.switchToPage("statusbar"); };
         m_modeSubscription = m_settings.modeChanged.connect([this] { updateMode(); });
         Card* taskbar = modeSection->addChild<Card>(Card::Style::List);
         auto* alignment = taskbar->addChild<ListRow>(tr("Taskbar alignment"));
@@ -63,6 +60,43 @@ public:
         auto* searchBox = search->addContent<RowComboBox>(std::vector<std::string>{tr("Hidden"), tr("Shown")});
         searchBox->setCurrentIndex(m_settings.taskbarSearch());
         searchBox->onActivated = [this, searchBox](int index) { m_settings.setTaskbarSearch(index); searchBox->setCurrentIndex(m_settings.taskbarSearch()); };
+
+        // The taskbar's own look: height, plate opacity and blur, and the
+        // icon magnification the dock's own animation provides.
+        SliderRow* taskbarSize = taskbar->addChild<SliderRow>(tr("Taskbar size"));
+        taskbarSize->setName("dock:taskbar-size");
+        taskbarSize->setCaptions(tr("Slim"), tr("Tall"));
+        taskbarSize->setRange(40, 96);
+        taskbarSize->setStepSize(1);
+        taskbarSize->setValue(m_settings.taskbarHeight());
+        taskbarSize->onMoved = [this, taskbarSize](double value) {
+            m_settings.setTaskbarHeight(int(std::round(value)));
+            taskbarSize->setValue(m_settings.taskbarHeight());
+        };
+        SliderRow* taskbarOpacity = taskbar->addChild<SliderRow>(tr("Background opacity"));
+        taskbarOpacity->setName("dock:taskbar-opacity");
+        taskbarOpacity->setCaptions(tr("More clear"), tr("Solid"));
+        taskbarOpacity->setRange(25, 100);
+        taskbarOpacity->setStepSize(1);
+        taskbarOpacity->setValue(m_settings.taskbarOpacity() * 100.0);
+        taskbarOpacity->onMoved = [this, taskbarOpacity](double value) {
+            m_settings.setTaskbarOpacity(value / 100.0);
+            taskbarOpacity->setValue(m_settings.taskbarOpacity() * 100.0);
+        };
+        SliderRow* taskbarBlur = taskbar->addChild<SliderRow>(tr("Background blur"));
+        taskbarBlur->setName("dock:taskbar-blur");
+        taskbarBlur->setCaptions(tr("Off"), tr("Strong"));
+        taskbarBlur->setRange(0, 100);
+        taskbarBlur->setStepSize(1);
+        taskbarBlur->setValue(m_settings.taskbarBlur() * 100.0);
+        taskbarBlur->onMoved = [this, taskbarBlur](double value) {
+            m_settings.setTaskbarBlur(value / 100.0);
+            taskbarBlur->setValue(m_settings.taskbarBlur() * 100.0);
+        };
+        SwitchRow* taskbarMagnify = taskbar->addChild<SwitchRow>(tr("Magnify icons on hover"));
+        taskbarMagnify->setName("dock:taskbar-magnification");
+        taskbarMagnify->setChecked(m_settings.taskbarMagnification());
+        taskbarMagnify->onToggled = [this](bool checked) { m_settings.setTaskbarMagnification(checked); };
         m_taskbarOptions = taskbar;
         Section* position = content()->addChild<Section>(tr("Dock"));
         m_normalDock = position;
@@ -189,8 +223,6 @@ private:
         m_mode->setEnabled(m_settings.modeAvailable() && !m_settings.modePending());
         m_modeError->setText(m_settings.modeError());
         m_modeError->setVisible(!m_settings.modeError().empty());
-        if (m_taskbarSettings)
-            m_taskbarSettings->setVisible(m_settings.efficientMode());
         if (m_taskbarOptions)
             m_taskbarOptions->setVisible(m_settings.efficientMode());
         if (m_normalDock) m_normalDock->setEnabled(!m_settings.efficientMode());
@@ -199,7 +231,6 @@ private:
     }
     RowComboBox *m_mode = nullptr;
     Footnote *m_modeError = nullptr;
-    NavigationItem *m_taskbarSettings = nullptr;
     Card *m_taskbarOptions = nullptr;
     Section *m_normalDock = nullptr;
     Card *m_normalBehaviour = nullptr;

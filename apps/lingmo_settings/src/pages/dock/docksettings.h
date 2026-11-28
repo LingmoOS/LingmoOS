@@ -53,6 +53,16 @@ public:
     void setTaskbarAlignment(int value);
     int taskbarSearch() const { return m_taskbarSearch; }
     void setTaskbarSearch(int value);
+    // Efficient mode's taskbar: its height, plate opacity and blur, and
+    // whether its icons magnify under the pointer.
+    int taskbarHeight() const { return m_taskbarHeight; }
+    void setTaskbarHeight(int height);
+    double taskbarOpacity() const { return m_taskbarOpacity; }
+    void setTaskbarOpacity(double opacity);
+    double taskbarBlur() const { return m_taskbarBlur; }
+    void setTaskbarBlur(double blur);
+    bool taskbarMagnification() const { return m_taskbarMagnification; }
+    void setTaskbarMagnification(bool enabled);
 
     // 0 = Normal (scale), 1 = Genie Effect.
     int minimizeStyle() const { return m_minimizeStyle; }
@@ -80,6 +90,10 @@ private:
     bool m_bounceOnLaunch = true;
     int m_taskbarAlignment = 0;
     int m_taskbarSearch = 0;
+    int m_taskbarHeight = 52;
+    double m_taskbarOpacity = 0.85;
+    double m_taskbarBlur = 0.7;
+    bool m_taskbarMagnification = true;
     int m_minimizeStyle = 0;
 };
 

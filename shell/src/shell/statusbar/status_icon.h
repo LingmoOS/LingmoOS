@@ -101,6 +101,32 @@ private:
     bool m_recording = false;
 };
 
+// The taskbar's recording capsule: a stop glyph and the elapsed time on a
+// pulsing red plate, right of the tray. The clock keeps its own colours.
+class RecordingItem : public BarItem
+{
+public:
+    explicit RecordingItem(BarContext *bar);
+
+    void setRecording(bool recording);
+    void setElapsed(int seconds);
+    bool isRecording() const { return m_recording; }
+    double preferredWidth() const;
+    void updateLook();
+    std::function<void()> onPreferredWidthChanged;
+
+protected:
+    void layout() override;
+    void paint(ui::Painter &painter) override;
+
+private:
+    BarIcon *m_icon;
+    BarLabel *m_label;
+    std::unique_ptr<ui::Animation> m_pulse;
+    double m_pulseValue = 0;
+    bool m_recording = false;
+};
+
 // The stop button of an agent's control: a single-colour glyph in the bar's
 // colour.
 class StopItem : public BarItem

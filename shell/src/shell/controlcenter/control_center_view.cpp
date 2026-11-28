@@ -12,6 +12,7 @@
 #include "shell/controlcenter/level_slider.h"
 #include "shell/controlcenter/panel_style.h"
 #include "shell/controlcenter/tiles.h"
+#include "ui/icon.h"
 #include "ui/label.h"
 #include "ui/menu.h"
 #include "ui/round_image_button.h"
@@ -21,6 +22,18 @@
 using Lingmo::i18n::tr;
 
 namespace Lingmo::Shell {
+
+// The power glyph the taskbar's control centre shows; the toolkit has no
+// built-in one, and a glyph is tinted with the panel's text colour.
+static void registerPowerGlyph()
+{
+    static const bool once = [] {
+        ui::Icon::registerGlyph(
+                "power", R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 3.5v8"/><path d="M7.4 6.2a7.2 7.2 0 1 0 9.2 0"/></g></svg>)");
+        return true;
+    }();
+    (void)once;
+}
 
 // The slider writes the backlight once the knob rests this long.
 static constexpr std::chrono::milliseconds kBrightnessDelay {100};
@@ -133,8 +146,9 @@ ControlCenterView::ControlCenterView(ControlCenterServices &services)
     };
 
     // Power button — only shown in efficient mode (setEfficientMode(true)).
+    registerPowerGlyph();
     m_powerButton = addChild<ui::RoundImageButton>();
-    m_powerButton->setIconName("system-shutdown");
+    m_powerButton->setIconName("power");
     m_powerButton->setButtonSize(kPowerButtonHeight);
     m_powerButton->setVisible(false);
     m_powerButton->onClicked = [this] {
@@ -387,10 +401,10 @@ void ControlCenterView::layout()
         y += height + kGap;
     }
 
-    // Power button row (efficient mode only) — centred at the bottom.
+    // Power button row (efficient mode only) — at the panel's left edge.
     if (m_powerButton && m_powerButton->isVisible()) {
         const double btnSize = kPowerButtonHeight;
-        m_powerButton->setGeometry({(kWidth - btnSize) / 2, y, btnSize, btnSize});
+        m_powerButton->setGeometry({kGap, y, btnSize, btnSize});
         y += btnSize + kGap;
     }
 }

@@ -166,6 +166,18 @@ StatusBarWindow::StatusBarWindow(Shell *shell, std::unique_ptr<StatusBar> status
     m_notification = statusIcon("notifications", Panel::NotificationCenter);
     m_notification->setIconName("notifications");
     m_notification->setVisible(false);
+    // The recording capsule: right of the tray, left of the clock.
+    m_recordingItem = m_root->addChild<RecordingItem>(this);
+    m_recordingItem->onPreferredWidthChanged = [this] { layoutRow(); };
+    m_recordingItem->onClicked = [this](const ui::PointerEvent &) {
+        if (m_recordingActive && onStopRecording)
+            onStopRecording();
+    };
+    m_recordingTimer.setInterval(std::chrono::seconds(1));
+    m_recordingTimer.onTimeout = [this] {
+        ++m_recordingSeconds;
+        m_recordingItem->setElapsed(m_recordingSeconds);
+    };
     m_search = m_root->addChild<StatusIcon>(this);
     m_search->setName("taskbar-search");
     m_search->setGlyph("search");
@@ -178,7 +190,9 @@ StatusBarWindow::StatusBarWindow(Shell *shell, std::unique_ptr<StatusBar> status
     m_search->setVisible(false);
     m_clock = m_root->addChild<ClockItem>(this);
     m_clock->onClicked = [this](const ui::PointerEvent &) {
-        if (m_recordingActive) {
+        // On the taskbar the capsule stops the recording; the clock always
+        // opens the notification centre.
+        if (m_recordingActive && !m_efficientMode) {
             closePopups();
             if (onStopRecording)
                 onStopRecording();
@@ -299,6 +313,9 @@ void StatusBarWindow::followDesktopMode(DockSettings &settings, TaskbarHost &tas
             items->setBar(host->surface(), host->shellSurface());
         }
         updateClock();
+        // The recording indicator moves between the clock's plate and the
+        // taskbar's capsule with the mode.
+        setRecording(m_recordingActive);
         layoutRow();
         updateGeometry();
         updateStatusItemLimits();
@@ -358,7 +375,13 @@ void StatusBarWindow::updateGeometry()
                 : panel.right() - width;
         if (m_taskbarRoot)
             m_taskbarRoot->setGeometry({double(x), double(panel.y()), double(width), double(panel.height())});
-        m_window->setGeometry(base::Rect(output->bounds.x(), output->bounds.y(), 1, 1));
+        // The bar's own surface keeps a single pixel so it stays mapped while
+        // the taskbar draws the status area. It parks on the output's far
+        // corner, flush with the taskbar's right end, so that its position
+        // still reports the output's size instead of a fixed origin. Nothing
+        // reads it in this mode: it paints nothing, takes no input, holds no
+        // exclusive zone and blurs nothing.
+        m_window->setGeometry(base::Rect(output->bounds.right(), output->bounds.bottom() - 1, 1, 1));
         m_window->clearExclusiveZone();
         m_window->setInputRegion(base::Region{});
         m_window->setBackgroundBlur(base::Rect(), 0);
@@ -381,7 +404,9 @@ void StatusBarWindow::updateStatusItemLimits()
     ShellWindow *host = activeWindow();
     const base::Rect geometry = host->geometry();
     items->setBarOrigin(geometry.topLeft());
-    items->setLimits(m_efficientMode ? DockSettings::taskbarHeight : kHeight,
+    const int barHeight = m_dockSettings ? m_dockSettings->taskbarHeight()
+                                         : DockSettings::kDefaultTaskbarHeight;
+    items->setLimits(m_efficientMode ? barHeight : kHeight,
                      std::max(kHeight, geometry.width() / 3));
 }
 
@@ -436,6 +461,7 @@ void StatusBarWindow::updateLook()
     }
     for (StatusIcon *icon : {m_volume, m_network, m_battery, m_control, m_notification})
         icon->updateLook();
+    m_recordingItem->updateLook();
     m_clock->updateLook();
     m_agentControl->updateLook();
 }
@@ -581,8 +607,25 @@ void StatusBarWindow::setDeviceUsage(std::unique_ptr<DeviceUsage> usage)
 void StatusBarWindow::setRecording(bool recording)
 {
     m_recordingActive = recording;
-    m_clock->setRecording(recording);
-    m_clock->setToolTip(recording ? Lingmo::i18n::tr("Stop Screen Recording") : std::string());
+    if (m_efficientMode) {
+        // The taskbar shows a capsule beside the tray; the clock keeps its
+        // colours.
+        m_clock->setRecording(false);
+        m_recordingSeconds = 0;
+        m_recordingItem->setElapsed(0);
+        m_recordingItem->setRecording(recording);
+        if (recording)
+            m_recordingTimer.start();
+        else
+            m_recordingTimer.stop();
+    } else {
+        m_recordingItem->setRecording(false);
+        m_recordingTimer.stop();
+        m_clock->setRecording(recording);
+    }
+    m_clock->setToolTip(recording && !m_efficientMode ? Lingmo::i18n::tr("Stop Screen Recording")
+                                                     : std::string());
+    layoutRow();
 }
 
 void StatusBarWindow::setAgentControl(bool active)
@@ -610,6 +653,7 @@ void StatusBarWindow::layoutRow()
     preferred(m_tray, m_tray->preferredWidth());
     for (StatusIcon *icon : {m_volume, m_network, m_battery, m_control, m_notification})
         preferred(icon, icon->preferredWidth());
+    preferred(m_recordingItem, m_recordingItem->preferredWidth());
     preferred(m_clock, m_clock->preferredWidth());
     if (m_search) {
         m_search->setVisible(m_efficientMode && m_dockSettings

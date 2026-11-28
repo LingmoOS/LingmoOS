@@ -193,7 +193,8 @@ protected:
 
             if (!panel.isEmpty()) {
                 ui::Color background = ui::Theme::current().background;
-                background.a = 230;
+                const double opacity = m_dock->dock().settings().taskbarOpacity();
+                background.a = uint8_t(std::lround(255 * std::clamp(opacity, 0.0, 1.0)));
 
                 // Draw the entire translucent background in one pass. The top
                 // corners are rounded; the bottom edge stays square because it
@@ -403,6 +404,23 @@ DockWindow::DockWindow(Shell *shell, std::unique_ptr<Dock> dock)
         if (!m_dock->settings().bounceOnLaunch())
             m_bounce->clear();
     }));
+    m_subscriptions.push_back(settings.taskbarHeightChanged.connect([this] {
+        resize(false);
+        m_strutSettle.start();
+    }));
+    m_subscriptions.push_back(settings.taskbarOpacityChanged.connect([this] {
+        m_panel->requestPaint();
+        updateGlass();
+    }));
+    m_subscriptions.push_back(settings.taskbarBlurChanged.connect([this] { updateGlass(); }));
+    m_subscriptions.push_back(settings.taskbarMagnificationChanged.connect([this] {
+        configureMagnification();
+        if (!m_dock->settings().taskbarMagnification()) {
+            m_bounce->clear();
+            m_attentionBounce->clear();
+        }
+        resize(false);
+    }));
     m_subscriptions.push_back(m_dock->trash().emptyChanged.connect([this] { rebuild(); }));
     m_subscriptions.push_back(ui::Application::instance()->languageChanged.connect([this] { retranslate(); }));
     m_subscriptions.push_back(m_shell->outputsChanged.connect([this] { resize(false); }));
@@ -510,7 +528,7 @@ base::Rect DockWindow::primaryGeometry() const
 double DockWindow::cornerRadius() const
 {
     if (m_dock->settings().efficientMode())
-        return DockSettings::taskbarRadius;
+        return m_dock->settings().taskbarRadius();
     // From the panel as drawn, which is between two sizes while it resizes;
     // magnification keeps the bar's base thickness, so its corners come from
     // that thickness.
@@ -527,9 +545,10 @@ base::Rect DockWindow::baseWindowRect(int thickness) const
     if (!output)
         return {};
     const base::Rect screen = output->bounds;
-    if (m_dock->settings().efficientMode())
-        return base::Rect(screen.x(), screen.bottom() - DockSettings::taskbarHeight,
-                          screen.width(), DockSettings::taskbarHeight);
+    if (m_dock->settings().efficientMode()) {
+        const int height = m_dock->settings().taskbarHeight();
+        return base::Rect(screen.x(), screen.bottom() - height, screen.width(), height);
+    }
     const base::Rect available = m_shell->workArea(*output);
     const DockSettings &settings = m_dock->settings();
     const int margins = edgeGap();
@@ -575,7 +594,10 @@ base::Rect DockWindow::windowRect(int thickness) const
 
 int DockWindow::magnificationHeadroom() const
 {
-    if (m_dock->settings().efficientMode()) return 0;
+    // The taskbar keeps its height: its icons grow in place, centred in the
+    // plate, rather than lifting out of it as the floating dock's do.
+    if (m_dock->settings().efficientMode())
+        return 0;
     const DockSettings &settings = m_dock->settings();
     const int iconSize = DockMetrics::forIconSize(settings.iconSize()).iconSize;
     const double grows = settings.magnification() ? iconSize * (settings.magnificationFactor() - 1.0) : 0.0;
@@ -590,7 +612,10 @@ int DockWindow::magnificationHeadroom() const
 void DockWindow::configureMagnification()
 {
     const DockSettings &settings = m_dock->settings();
-    m_magnification->setEnabled(settings.magnification());
+    // The taskbar reuses the dock's magnification, with its own switch.
+    const bool enabled = settings.efficientMode() ? settings.taskbarMagnification()
+                                                  : settings.magnification();
+    m_magnification->setEnabled(enabled);
     m_magnification->setFactor(settings.magnificationFactor());
 }
 
@@ -607,8 +632,10 @@ render::GlassParams DockWindow::glass() const
     };
     render::GlassParams glass = fishuiGlass();
     // The glass blur kernel is 30 device pixels wide; a larger sigma truncates.
-    glass.blurSigma = glassFixed(blend(0.6, 1.0, 8.0));
-    glass.displacement = glassFixed(blend(36.0, 36.0, 0.0));
+    const bool taskbar = m_dock->settings().efficientMode();
+    glass.blurSigma = taskbar ? glassFixed(6.0 + 20.0 * m_dock->settings().taskbarBlur())
+                              : glassFixed(blend(0.6, 1.0, 8.0));
+    glass.displacement = taskbar ? glassFixed(0) : glassFixed(blend(36.0, 36.0, 0.0));
     // A colour split along the lip reads as a rainbow fringe next to the rim.
     glass.chroma = 0;
     glass.saturation = glassFixed(blend(1.4, 1.3, 1.0));
@@ -790,6 +817,35 @@ double DockWindow::place(double position, double rest) const
     return rest + std::round((position - rest) * ratio) / ratio;
 }
 
+double DockWindow::taskbarCentredStart() const
+{
+    // The launcher keeps the bar's left edge; the applications that follow it
+    // are centred as a group, so their icon centres' midpoint is the bar's.
+    const int icons = std::max(0, m_dock->applications().count() - 1);
+    return std::floor(m_surfaceLength / 2 - m_drawn.lengthPadding
+                      - m_metrics.pitch() * (icons - 1) / 2.0 - m_metrics.iconSize / 2.0);
+}
+
+double DockWindow::alongOfPosition(double position) const
+{
+    if (!m_dock->settings().efficientMode())
+        return m_start + m_drawn.lengthPadding + position;
+    const double launcherPitch = m_metrics.iconSize + m_metrics.iconGap;
+    if (position < m_metrics.iconSize)
+        return position + m_drawn.lengthPadding;
+    return position - launcherPitch + taskbarCentredStart();
+}
+
+double DockWindow::positionOfAlong(double along) const
+{
+    if (!m_dock->settings().efficientMode())
+        return along - (m_start + m_drawn.lengthPadding);
+    const double launcherPitch = m_metrics.iconSize + m_metrics.iconGap;
+    if (along < m_drawn.lengthPadding + m_metrics.iconSize)
+        return along - m_drawn.lengthPadding;
+    return along - taskbarCentredStart() + launcherPitch;
+}
+
 void DockWindow::updateLayoutStart()
 {
     // DockLayout::update.
@@ -841,7 +897,7 @@ void DockWindow::layoutItems()
     // Everything between two sizes while icons come or go on a full dock.
     m_drawn = DrawnDockMetrics::blend(m_fromMetrics, DrawnDockMetrics::of(m_metrics),
                                       m_applications->resizeProgress());
-    const double drawnThickness = efficient ? DockSettings::taskbarHeight : std::round(m_drawn.thickness);
+    const double drawnThickness = efficient ? m_dock->settings().taskbarHeight() : std::round(m_drawn.thickness);
     const double farPadding = m_drawn.outerPadding + drawnThickness - m_drawn.thickness;
     const double dotArea = m_drawn.edgePadding + m_drawn.dotSize + m_drawn.dotGap;
     const double itemSize = m_metrics.iconSize;
@@ -867,16 +923,12 @@ void DockWindow::layoutItems()
     // The taskbar keeps the launcher at its left edge and centres the rest of
     // its icons in what the launcher leaves; the floating dock centres the
     // whole row.
-    const double launcherPitch = m_metrics.iconSize + m_metrics.iconGap;
-    const double settledLength = m_applications->targetLength() + m_applications->targetTrailingExtent();
-    const double centredStart = std::floor((m_surfaceLength - settledLength) / 2);
     const auto along = [&](double position, double rest) {
         if (!efficient)
             return place(layoutOrigin + position, settled + rest) - layoutOrigin;
         // The launcher stays at the left edge; the app group is centred on
-        // the full taskbar.
-        return position < m_metrics.iconSize ? position + m_drawn.lengthPadding
-                                             : position - launcherPitch + centredStart;
+        // the full taskbar. The drag code inverts this same mapping.
+        return alongOfPosition(position);
     };
     // The taskbar's icons sit against its bottom edge, as the ChromeOS shelf's
     // do, where the floating dock keeps a dot below them and the room for it.
@@ -1026,7 +1078,10 @@ void DockWindow::layoutItems()
     // A drag from the dock, or one arriving over it, holds the icons still.
     const bool dragging = m_drag.has_value() || m_drop.offer;
     if (m_pointerAlong && !dragging)
-        m_magnification->setPointer(*m_pointerAlong - contentOrigin);
+        // The magnification works in the layout's positions, which the
+        // taskbar's drawn coordinates are converted back into.
+        m_magnification->setPointer(efficient ? positionOfAlong(*m_pointerAlong)
+                                              : *m_pointerAlong - contentOrigin);
     else
         m_magnification->setPointer(std::nullopt);
 
@@ -1060,7 +1115,9 @@ void DockWindow::layoutItems()
         const double scale = smoothed ? placements[i].scale : 1;
         const double shift = smoothed ? placements[i].shift : 0;
         const double hop = m_bounce->lift(placed[i].icon) + m_attentionBounce->lift(placed[i].icon);
-        const double lift = (scale - 1) * itemSize / 2 + hop;
+        // The taskbar's icons scale about their own centre inside the plate;
+        // lifting them would need room the bar does not have.
+        const double lift = efficient ? 0 : (scale - 1) * itemSize / 2 + hop;
         const ui::PointF offset = liftOff(lift);
         if (scale != 1 || lift != 0)
             lifted = true;
@@ -1302,7 +1359,7 @@ void DockWindow::updateStrut()
     // The reserved strip runs from the screen edge to the far side of the
     // dock, so it covers the dock plus its edge gap.
     if (settings.efficientMode()) {
-        m_window->setExclusiveZone(wm::ScreenEdge::Bottom, DockSettings::taskbarHeight);
+        m_window->setExclusiveZone(wm::ScreenEdge::Bottom, m_dock->settings().taskbarHeight());
         return;
     }
     constexpr int kStrutExtraPixels = 2;
@@ -1359,7 +1416,16 @@ base::Rect DockWindow::minimizedSlot(int index, int count) const
 
 base::Rect DockWindow::applicationSlot(double position) const
 {
-    const double settledStart = m_dock->settings().efficientMode() ? 0 : std::floor((m_surfaceLength - m_restingLength) / 2);
+    if (m_dock->settings().efficientMode()) {
+        // The taskbar's icon sits where layoutItems draws it: the group is
+        // centred, and the plate's height comes from the setting.
+        const int size = m_metrics.iconSize;
+        const double across = std::round((m_dock->settings().taskbarHeight() - double(size)) / 2);
+        return base::Rect(int(alongOfPosition(position)),
+                          int(m_windowRect.height() - m_dock->settings().taskbarHeight() + across), size,
+                          size);
+    }
+    const double settledStart = std::floor((m_surfaceLength - m_restingLength) / 2);
     const double alongStart = settledStart + m_metrics.lengthPadding + position;
     const DockSettings::Direction direction = m_dock->settings().direction();
     const int thickness = m_metrics.thickness();
@@ -1981,6 +2047,15 @@ bool DockWindow::inApplicationArea(const ui::PointF &position) const
     // across the whole window.
     const bool bottom = m_dock->settings().direction() == DockSettings::Bottom;
     const double along = bottom ? position.x : position.y;
+    if (m_dock->settings().efficientMode()) {
+        // The launcher is pinned to the left edge, so the applications are not
+        // where the plain origin puts them: they start at the centred group.
+        const double launcherPitch = m_metrics.iconSize + m_metrics.iconGap;
+        const double start = taskbarCentredStart();
+        const double end = start + std::max(0.0, m_applications->length() - launcherPitch)
+                + m_drawn.separatorExtent / 2;
+        return along >= start && along < end;
+    }
     const double origin = m_start + m_drawn.lengthPadding;
     return along >= origin - m_drawn.lengthPadding
             && along < origin + m_applications->length() + m_drawn.separatorExtent / 2;
@@ -1988,6 +2063,15 @@ bool DockWindow::inApplicationArea(const ui::PointF &position) const
 
 void DockWindow::anchorApplicationArea()
 {
+    if (m_dock->settings().efficientMode()) {
+        // The centred group's position 0 sits a launcher pitch before its
+        // start, and it does not travel with the animated length as the
+        // floating dock's origin does.
+        m_drop.referenceOrigin = taskbarCentredStart() - (m_metrics.iconSize + m_metrics.iconGap);
+        m_drop.anchored = true;
+        m_drop.hasLastAlong = false;
+        return;
+    }
     // Where position 0 is drawn, compensating for the length still to come
     // as the centred panel grows or shrinks.
     m_drop.referenceOrigin = m_start + m_drawn.lengthPadding
@@ -2046,7 +2130,11 @@ void DockWindow::updateDropSlot()
     // for each slot fewer open now.
     const int anchoredSlots = source >= 0 ? 1 : 0;
     const int openSlots = m_applications->placeholder() >= 0 ? 1 : 0;
-    const double drawnShift = (anchoredSlots - openSlots) * pitch / 2;
+    // On the taskbar the origin is anchored in the group's own coordinates, so
+    // the group does not slide by half a slot as the placeholder opens.
+    const double drawnShift = m_dock->settings().efficientMode()
+            ? 0
+            : (anchoredSlots - openSlots) * pitch / 2;
     // One that can only be pinned takes the whole divider gap; one that can
     // go either way changes sides at the line.
     const bool pinsOnly = m_drop.sourcePinned || external;

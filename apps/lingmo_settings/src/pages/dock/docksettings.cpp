@@ -40,6 +40,10 @@ DockSettings::DockSettings()
     m_bounceOnLaunch = shell.boolValue("Dock/BounceOnLaunch", true);
     m_taskbarAlignment = int(shell.intValue("Dock/TaskbarAlignment", 0));
     m_taskbarSearch = int(shell.intValue("Dock/TaskbarSearch", 0));
+    m_taskbarHeight = std::clamp(int(shell.intValue("Dock/TaskbarHeight", 52)), 40, 96);
+    m_taskbarOpacity = std::clamp(shell.doubleValue("Dock/TaskbarOpacity", 0.85), 0.25, 1.0);
+    m_taskbarBlur = std::clamp(shell.doubleValue("Dock/TaskbarBlur", 0.7), 0.0, 1.0);
+    m_taskbarMagnification = shell.boolValue("Dock/TaskbarMagnification", true);
     m_minimizeStyle = int(shell.intValue("Dock/MinimizeStyle", 0));
 }
 
@@ -150,6 +154,41 @@ void DockSettings::setTaskbarSearch(int value)
     if (value == m_taskbarSearch) return;
     m_dock.send("setTaskbarSearch", int32_t(value));
     m_taskbarSearch = value;
+}
+
+void DockSettings::setTaskbarHeight(int height)
+{
+    height = std::clamp(height, 40, 96);
+    if (height == m_taskbarHeight)
+        return;
+    m_dock.send("setTaskbarHeight", int32_t(height));
+    m_taskbarHeight = height;
+}
+
+void DockSettings::setTaskbarOpacity(double opacity)
+{
+    opacity = std::clamp(opacity, 0.25, 1.0);
+    if (opacity == m_taskbarOpacity)
+        return;
+    m_dock.send("setTaskbarOpacity", opacity);
+    m_taskbarOpacity = opacity;
+}
+
+void DockSettings::setTaskbarBlur(double blur)
+{
+    blur = std::clamp(blur, 0.0, 1.0);
+    if (blur == m_taskbarBlur)
+        return;
+    m_dock.send("setTaskbarBlur", blur);
+    m_taskbarBlur = blur;
+}
+
+void DockSettings::setTaskbarMagnification(bool enabled)
+{
+    if (enabled == m_taskbarMagnification)
+        return;
+    m_dock.send("setTaskbarMagnification", enabled);
+    m_taskbarMagnification = enabled;
 }
 
 void DockSettings::setMinimizeStyle(int style)

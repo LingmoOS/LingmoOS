@@ -7,6 +7,8 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
+#include <filesystem>
 
 #include <linux/input-event-codes.h>
 
@@ -26,6 +28,8 @@
 #include "shell/common/app_launcher.h"
 #include "shell/common/count_badge.h"
 #include "shell/common/task_manager.h"
+#include "shell/dock/dock.h"
+#include "shell/dock/dock_window.h"
 #include "shell/launcher/launcher.h"
 #include "shell/launcher/launcher_cell.h"
 #include "shell/launcher/launcher_folder_view.h"
@@ -72,6 +76,7 @@ protected:
     test::FakeApplications *applications = nullptr;
     std::unique_ptr<shell::Shell> shell;
     shell::Wallpaper *wallpaper = nullptr;
+    shell::DockWindow *dock = nullptr;
     shell::LauncherWindow *launcherWindow = nullptr;
     int statusBar = 0;
     int clock = 1000;
@@ -114,6 +119,16 @@ protected:
         seat.shutdown();
     }
 
+    // A Dock on the efficient mode's taskbar, which the launcher reads its
+    // compact panel off. Existing tests leave it out.
+    void createDock()
+    {
+        auto backend = std::make_unique<shell::Dock>(nullptr, shell->tasks(), shell->launcher(),
+                                                     directory.filePath("shell.conf"));
+        dock = shell->addComponent(std::make_unique<shell::DockWindow>(shell.get(), std::move(backend)));
+        ASSERT_TRUE(test::runUntil([this] { return dock->dock().settings().isReady(); }));
+    }
+
     void open()
     {
         auto launcher = std::make_unique<shell::Launcher>(nullptr, shell->tasks(), shell->launcher(), nullptr,
@@ -124,7 +139,7 @@ protected:
         background.color = ui::Color::rgb(0x336699);
         wallpaper->setBackground(background);
         launcherWindow = shell->addComponent(std::make_unique<shell::LauncherWindow>(
-                shell.get(), std::move(launcher), nullptr, wallpaper));
+                shell.get(), std::move(launcher), dock ? &dock->dock() : nullptr, wallpaper));
         ASSERT_TRUE(test::runUntil([this] { return model().count() == 31; }));
         ASSERT_TRUE(test::runUntil([this] { return launcherWindow->wallpaper().isLoaded(); }));
     }
@@ -262,6 +277,46 @@ TEST_F(LauncherWindowTest, CoversThePrimaryOutputAndTakesTheKeyboard)
     launcher().toggle();
     EXPECT_TRUE(launcher().isShown());
     EXPECT_NE(nullptr, launcherWindow->window()->wmWindow());
+}
+
+TEST_F(LauncherWindowTest, EfficientModeOpensACompactPanelBesideTheTaskbar)
+{
+    createDock();
+    dock->dock().settings().setEfficientMode(true);
+    open();
+    launcher().show();
+    // The page dots fade in over 200 ms.
+    for (int i = 0; i < 30; ++i) { test::runFor(std::chrono::milliseconds(10)); frame(); }
+
+    // Half the output wide, a gap above the shelf and below the screen's top
+    // edge, instead of the whole output.
+    EXPECT_EQ(base::Rect(12, 12, 720, 884), launcherWindow->window()->geometry());
+    // Five columns of four rows, as the reference launcher.
+    const shell::LauncherMetrics &m = view()->metrics();
+    EXPECT_EQ(5, m.columns);
+    EXPECT_EQ(4, m.rows);
+    EXPECT_EQ(2, view()->pageTotal());
+    EXPECT_EQ(2, int(view()->indicatorDots().size()));
+    // An opaque panel: the wallpaper is neither shown nor blurred behind it.
+    EXPECT_EQ(base::Rect(), launcherWindow->window()->surface()->backgroundBlurRect());
+    // The search field spans the panel.
+    EXPECT_EQ(m.content.width(), int(std::lround(view()->searchField()->geometry().width)));
+
+    const char *captures = std::getenv("LINGMO_LAUNCHER_CAPTURES");
+    if (captures) {
+        std::filesystem::create_directories(captures);
+        EXPECT_TRUE(launcherWindow->window()->window()->grab().savePng(
+                std::string(captures) + "/launcher-compact.png"));
+    }
+
+    // The keys still work: escape hides it, and the mode puts it back full size.
+    key(KEY_ESC);
+    EXPECT_FALSE(launcher().isShown());
+    dock->dock().settings().setEfficientMode(false);
+    launcher().show();
+    frame();
+    EXPECT_EQ(kOutput, launcherWindow->window()->geometry());
+    EXPECT_EQ(6, view()->metrics().columns);
 }
 
 TEST_F(LauncherWindowTest, ArrowsSelectAndTurnPages)
@@ -671,4 +726,70 @@ TEST_F(LauncherWindowTest, SpreadingClosesAnOpenLauncherContinuouslyAndCanCancel
     launcherWindow->updateGesture(0.8);
     launcherWindow->endGesture(false);
     ASSERT_TRUE(test::runUntil([&] { frame(); return !launcher().isShown(); }));
+}
+
+TEST_F(LauncherWindowTest, TheFolderOverlayShowsOnlyWhileAFolderIsOpen)
+{
+    open();
+    launcher().show();
+    frame();
+    // Before a folder opens, nothing of the overlay may reach the launcher:
+    // no panel and no blurred rect left behind on its surface.
+    EXPECT_EQ(base::Rect(), launcherWindow->window()->surface()->backgroundBlurRect());
+    EXPECT_DOUBLE_EQ(0.0, view()->folderView()->opacity());
+
+    ASSERT_TRUE(model().makeFolder("app00", "app01"));
+    const auto folder = std::find_if(model().rows().begin(), model().rows().end(),
+                                     [](const shell::LauncherItem &item) { return item.folder; });
+    ASSERT_NE(model().rows().end(), folder);
+    const std::string folderId = folder->id;
+    ASSERT_TRUE(test::runUntil([this, &folderId] { return view()->cell(folderId) != nullptr; }));
+    test::runFor(std::chrono::milliseconds(500));
+    frame();
+    EXPECT_EQ(base::Rect(), launcherWindow->window()->surface()->backgroundBlurRect());
+
+    shell::LauncherCell *folderCell = view()->cell(folderId);
+    const ui::RectF folderIcon = folderCell->iconRect();
+    const ui::PointF icon = folderCell->mapToWindow(
+            {folderIcon.x + folderIcon.width / 2, folderIcon.y + folderIcon.height / 2});
+    click(icon.x, icon.y);
+    ASSERT_TRUE(view()->folderView()->isOpen());
+    // Fading in, it is translucent: the launcher must still paint its own
+    // wallpaper under it, or the desktop shows through as a flash.
+    EXPECT_FALSE(view()->folderView()->panelOpaque());
+    const ui::Image first = launcherWindow->window()->window()->grab();
+    const int centreX = first.width() / 2;
+    const int centreY = first.height() / 2;
+    EXPECT_EQ(255, int(first.pixel(centreX, centreY).a));
+
+    for (int i = 0; i < 40; ++i) {
+        test::runFor(std::chrono::milliseconds(10));
+        frame();
+    }
+    EXPECT_TRUE(view()->folderView()->panelOpaque());
+    EXPECT_DOUBLE_EQ(1.0, view()->folderView()->opacity());
+    // The blur follows the panel, rounded to whole pixels.
+    const ui::RectF panel = view()->folderView()->panelRect();
+    const base::Rect blur = launcherWindow->window()->surface()->backgroundBlurRect();
+    EXPECT_EQ(int(std::lround(panel.x)), blur.x());
+    EXPECT_EQ(int(std::lround(panel.y)), blur.y());
+    EXPECT_EQ(int(std::lround(panel.width)), blur.width());
+    EXPECT_EQ(int(std::lround(panel.height)), blur.height());
+
+    // Closing leaves neither the panel nor its blur on the launcher.
+    click(20, 900);
+    for (int i = 0; i < 40; ++i) {
+        test::runFor(std::chrono::milliseconds(10));
+        frame();
+    }
+    EXPECT_FALSE(view()->folderView()->isOpen());
+    EXPECT_DOUBLE_EQ(0.0, view()->folderView()->opacity());
+    EXPECT_EQ(base::Rect(), launcherWindow->window()->surface()->backgroundBlurRect());
+    const ui::Image last = launcherWindow->window()->window()->grab();
+    const ui::Color before = first.pixel(centreX, centreY);
+    const ui::Color after = last.pixel(centreX, centreY);
+    EXPECT_EQ(int(before.r), int(after.r));
+    EXPECT_EQ(int(before.g), int(after.g));
+    EXPECT_EQ(int(before.b), int(after.b));
+    EXPECT_EQ(255, int(after.a));
 }

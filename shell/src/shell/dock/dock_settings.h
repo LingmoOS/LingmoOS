@@ -45,8 +45,27 @@ public:
     bool efficientMode() const { return m_efficientMode; }
     void setEfficientMode(bool enabled);
     base::Signal<> efficientModeChanged;
-    static constexpr int taskbarHeight = 52;
-    static constexpr int taskbarRadius = taskbarHeight / 2;
+    // The taskbar's height and the radius it rounds its top corners with.
+    // 52 is the design baseline; the settings page may change it.
+    static constexpr int kDefaultTaskbarHeight = 52;
+    static constexpr int kMinTaskbarHeight = 40;
+    static constexpr int kMaxTaskbarHeight = 96;
+    int taskbarHeight() const { return m_taskbarHeight; }
+    void setTaskbarHeight(int height);
+    base::Signal<> taskbarHeightChanged;
+    int taskbarRadius() const { return taskbarHeight() / 2; }
+    // The plate's own fill opacity, 0.25 solid-ish to 1 opaque.
+    double taskbarOpacity() const { return m_taskbarOpacity; }
+    void setTaskbarOpacity(double opacity);
+    base::Signal<> taskbarOpacityChanged;
+    // The plate's blur, 0 to 1; the taskbar blurs more than the floating dock.
+    double taskbarBlur() const { return m_taskbarBlur; }
+    void setTaskbarBlur(double blur);
+    base::Signal<> taskbarBlurChanged;
+    // The dock's own magnification, reused by the taskbar's icons.
+    bool taskbarMagnification() const { return m_taskbarMagnification; }
+    void setTaskbarMagnification(bool enabled);
+    base::Signal<> taskbarMagnificationChanged;
     enum TaskbarAlignment { AlignLeft = 0, AlignCenter = 1 };
     enum TaskbarSearch { SearchHidden = 0, SearchShown = 1 };
     TaskbarAlignment taskbarAlignment() const { return m_taskbarAlignment; }
@@ -93,6 +112,10 @@ public:
 private:
     struct Values {
         bool efficientMode = false;
+        int taskbarHeight = kDefaultTaskbarHeight;
+        double taskbarOpacity = 0.85;
+        double taskbarBlur = 0.7;
+        bool taskbarMagnification = true;
         int iconSize = kBaseIconSize;
         Direction direction = Bottom;
         Visibility visibility = AlwaysShow;
@@ -113,6 +136,10 @@ private:
     bool m_ready = false;
     bool m_efficientMode = false;
     bool m_modeSet = false;
+    int m_taskbarHeight = kDefaultTaskbarHeight;
+    double m_taskbarOpacity = 0.85;
+    double m_taskbarBlur = 0.7;
+    bool m_taskbarMagnification = true;
     int m_iconSize = kBaseIconSize;
     Direction m_direction = Bottom;
     Visibility m_visibility = AlwaysShow;

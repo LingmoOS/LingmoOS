@@ -92,16 +92,20 @@ void LauncherWindow::updateGeometry()
     const bool compact = m_dock && m_dock->settings().efficientMode();
     m_window->setOutput(output->name);
     if (compact) {
-        // Bottom-left panel above the taskbar, like a ChromeOS shelf launcher.
-        const int width = std::min(760, std::max(520, output->bounds.width() * 3 / 5));
-        const int height = std::min(720, std::max(520, output->bounds.height() * 4 / 5));
-        m_window->setGeometry(base::Rect(output->bounds.x(),
-                                         output->bounds.bottom() - DockSettings::taskbarHeight - height,
-                                         width, height));
-        const bool dark = ui::Theme::current().darkMode;
-        m_window->setBackgroundBlur(base::Rect(0, 0, width, height), 24,
-                                    popupGlass(dark ? .13 : .94, dark ? .13 : .94,
-                                               dark ? .14 : .95, .86));
+        // A shelf-anchored panel above the taskbar, as ChromeOS's launcher:
+        // left aligned, nearly the screen's height, with a gap at the top and
+        // above the shelf.
+        const int taskbar = m_dock ? m_dock->settings().taskbarHeight() : DockSettings::kDefaultTaskbarHeight;
+        const int gap = 12;
+        // Half the output wide and the output's height above the shelf, as
+        // ChromeOS's launcher: five columns of four rows fit either way.
+        const int width = std::min(760, std::max(520, output->bounds.width() / 2));
+        const int height = std::max(360, output->bounds.height() - taskbar - 2 * gap);
+        m_window->setGeometry(base::Rect(output->bounds.x() + gap,
+                                         output->bounds.bottom() - taskbar - height - gap, width,
+                                         height));
+        // No wallpaper behind it and no blur: the view paints an opaque panel.
+        m_window->setBackgroundBlur(base::Rect(), 0);
     } else {
         // The normal launcher covers the output, including the top bar.
         m_window->setGeometry(output->bounds);
@@ -114,10 +118,11 @@ void LauncherWindow::updateGeometry()
     m_wallpaper->setSurfaceSize(base::Size(int(std::lround(winRect.width() * output->scale)),
                                            int(std::lround(winRect.height() * output->scale))));
 
-    // Room for the dock on its edge, and a constant 8 at the top.
+    // Room for the dock on its edge, and a constant 8 at the top. The compact
+    // panel already stands above the taskbar, so it needs none.
     LauncherMetrics::Margins margins;
     const base::Rect dock = m_dock && m_dock->primaryGeometry ? m_dock->primaryGeometry() : base::Rect();
-    if (!dock.isEmpty()) {
+    if (!compact && !dock.isEmpty()) {
         switch (m_dock->settings().direction()) {
         case DockSettings::Left:
             margins.left = dock.width();

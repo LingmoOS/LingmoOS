@@ -176,6 +176,14 @@ private:
     base::Rect minimizedSlot(int index, int count) const;
     base::Rect applicationSlot(double position) const;
     double place(double position, double rest) const;
+    // The taskbar's drawn start for the application group: the launcher keeps
+    // the left edge, everything after it is centred on the full bar.
+    double taskbarCentredStart() const;
+    // Between the layout's position along the content and the drawn coordinate
+    // on the taskbar. They differ in efficient mode, where the launcher is
+    // pulled to the left edge; drag and drop must use the drawn one.
+    double alongOfPosition(double position) const;
+    double positionOfAlong(double along) const;
     void showTooltip(DockIcon *icon);
     ui::Bitmap iconImage(DockIcon *icon, double *scale) const;
     base::PointF iconCentre(DockIcon *icon) const;
