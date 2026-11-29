@@ -11,7 +11,7 @@
 #include "ui/test_input.h"
 #include "ui/window.h"
 
-using namespace Lingmo::UI;
+using namespace Lingmo::ui;
 using test::Box;
 
 // A view whose size hint changes, counting its measurements and layouts.

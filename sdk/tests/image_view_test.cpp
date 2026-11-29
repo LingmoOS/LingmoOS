@@ -29,7 +29,7 @@
 #include "ui/painter.h"
 #include "ui/window.h"
 
-using namespace Lingmo::UI;
+using namespace Lingmo::ui;
 namespace fs = std::filesystem;
 
 namespace {

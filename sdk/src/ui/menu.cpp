@@ -336,11 +336,24 @@ protected:
                                                           -kHighlightInsetX, -kHighlightInsetY);
                 const Theme& th = Theme::current();
                 if (th.controlStyle == 1) {
-                    // Liquid Glass: glass selection pill with rim highlight.
-                    painter.drawShadow(highlight, th.smallRadius, 3, Color{0,0,0,32}, {0,1});
-                    painter.drawRoundedRect(highlight, {th.smallRadius, 0, themeCorners()},
-                                            color(ColorId::MenuHighlight), 0.5,
-                                            Color{255,255,255, uint8_t(th.darkMode ? 60 : 100)});
+                    // Liquid Glass: the row under the pointer lifts like any
+                    // other clickable surface. The shadow stays outside the
+                    // translucent pill, and the edge is the button's pair — a
+                    // dark contour, then the lit top and the shaded bottom.
+                    painter.drawOuterShadow(highlight, th.smallRadius, 3, Color{0,0,0,32}, {0,1},
+                                            themeCorners());
+                    painter.fillRoundedRect(highlight, th.smallRadius,
+                                            color(ColorId::MenuHighlight), themeCorners());
+                    const RectF rim = highlight.adjusted(0.5, 0.5, -0.5, -0.5);
+                    const double rimRadius = std::max(0.0, th.smallRadius - 0.5);
+                    painter.strokeRoundedRect(rim, rimRadius,
+                                              Color{0, 0, 0, uint8_t(th.darkMode ? 30 : 18)},
+                                              painter.borderWidth(1), themeCorners());
+                    painter.strokeLitRim(rim.adjusted(0.5, 0.5, -0.5, -0.5),
+                                         std::max(0.0, rimRadius - 0.5),
+                                         Color{255, 255, 255, uint8_t(th.darkMode ? 60 : 140)},
+                                         Color{0, 0, 0, uint8_t(th.darkMode ? 26 : 18)},
+                                         painter.borderWidth(1));
                 } else {
                     painter.drawRoundedRect(highlight, {theme.smallRadius, 0, themeCorners()},
                                             color(ColorId::MenuHighlight));

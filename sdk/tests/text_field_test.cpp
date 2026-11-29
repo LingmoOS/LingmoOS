@@ -15,7 +15,7 @@
 #include "ui/theme.h"
 #include "ui/window.h"
 
-using namespace Lingmo::UI;
+using namespace Lingmo::ui;
 
 // e and a combining acute accent: one grapheme of three bytes.
 static const std::string kAccented = "é";

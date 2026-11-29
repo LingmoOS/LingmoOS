@@ -69,16 +69,30 @@ void SidebarItem::paint(Painter &painter) {
                     : theme.text.withAlpha(theme.darkMode ? 0.065 : 0.05);
     if (theme.controlStyle == 1 && (m_current || m_pressed)) {
         // Liquid Glass: lift the selected/active row with a shadow and rim.
-        painter.drawShadow(localRect(), theme.mediumRadius, 5,
-                           theme.darkMode ? Color{0, 0, 0, 55} : Color{0, 0, 0, 25},
-                           {0, 1.0});
+        painter.drawOuterShadow(localRect(), theme.mediumRadius, 5,
+                                theme.darkMode ? Color{0, 0, 0, 55} : Color{0, 0, 0, 20},
+                                {0, 1.0}, Corners::Circular);
     }
     painter.drawSmoothRectangle(localRect(), theme.mediumRadius, fill);
+    if (theme.controlStyle == 1 && m_current) {
+        // An accent row is a surface too: the same light from above, or the
+        // colour reads as a sticker laid on the pane (rule 7).
+        painter.fillRoundedRect(localRect(), theme.mediumRadius,
+                                LinearGradient::vertical(localRect(), Color{0, 0, 0, 10},
+                                                         Color{255, 255, 255, 26}),
+                                Corners::Circular);
+    }
     if (theme.controlStyle == 1 && (m_current || m_pressed)) {
-        const double rimA = theme.darkMode ? 0.22 : 0.40;
-        painter.strokeRoundedRect(localRect().shrunk({0.5, 0.5, 0.5, 0.5}),
-                                  theme.mediumRadius - 0.5,
-                                  Color{255, 255, 255, uint8_t(rimA * 255)}, 1);
+        // The row is translucent, so the shadow stays outside it and the edge
+        // is the button's pair: dark contour, lit top, shaded bottom.
+        const RectF rim = localRect().shrunk({0.5, 0.5, 0.5, 0.5});
+        const double rimRadius = std::max(0.0, theme.mediumRadius - 0.5);
+        painter.strokeRoundedRect(rim, rimRadius, Color{0, 0, 0, uint8_t(theme.darkMode ? 30 : 18)},
+                                  painter.borderWidth(1), Corners::Circular);
+        painter.strokeLitRim(rim.shrunk({0.5, 0.5, 0.5, 0.5}), std::max(0.0, rimRadius - 0.5),
+                             Color{255, 255, 255, uint8_t(theme.darkMode ? 70 : 150)},
+                             Color{0, 0, 0, uint8_t(theme.darkMode ? 26 : 18)},
+                             painter.borderWidth(1));
     }
   }
   if (m_iconBackgroundVisible) {

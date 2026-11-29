@@ -157,18 +157,22 @@ static void addLiquidGlassColors(ColorMixer& mixer, const Theme& theme)
                                                                : Color::fromArgb(0xDDF2F4F6);
 
     // --- Buttons ---
-    // Light mode: very subtle dark tint (3%) — clearly visible via shadow+rim,
-    // not grey enough to look "coloured" on a white background.
+    // Glass lifts the surface it lies on: a light veil rather than a dark
+    // tint, so a button on a light page reads brighter than the page instead
+    // of grey. It stays translucent — the shadow is kept outside the shape
+    // (Painter::drawOuterShadow), or it would show through and grey the fill.
     // Liquid Glass: ButtonBorder not used (shadow+rim provide the edge).
-    mixer[ColorId::ButtonBackground] = dark ? kWhite.withAlpha(0.10) : kBlack.withAlpha(0.03);
+    mixer[ColorId::ButtonBackground] = dark ? kWhite.withAlpha(0.10) : kWhite.withAlpha(0.62);
     mixer[ColorId::ButtonBorder] = kTransparent;
-    mixer[ColorId::ButtonBackgroundHovered] = dark ? kWhite.withAlpha(0.20) : kBlack.withAlpha(0.06);
-    mixer[ColorId::ButtonBackgroundPressed] = dark ? kWhite.withAlpha(0.08) : kBlack.withAlpha(0.09);
+    mixer[ColorId::ButtonBackgroundHovered] = dark ? kWhite.withAlpha(0.20) : kWhite.withAlpha(0.74);
+    mixer[ColorId::ButtonBackgroundPressed] = dark ? kWhite.withAlpha(0.08) : kWhite.withAlpha(0.58);
     mixer[ColorId::ButtonFocusRing] = withAlpha(ColorId::Highlight, 0.6);
 
     // --- ComboBox (Dropdown) ---
-    mixer[ColorId::ComboBoxBackground] = dark ? kWhite.withAlpha(0.12) : kBlack.withAlpha(0.03);
-    mixer[ColorId::ComboBoxBackgroundPressed] = dark ? kWhite.withAlpha(0.08) : kBlack.withAlpha(0.09);
+    // A dropdown trigger is a button, so it lifts like one: a dark tint next to
+    // a lifted button reads as a disabled or sunken control.
+    mixer[ColorId::ComboBoxBackground] = dark ? kWhite.withAlpha(0.12) : kWhite.withAlpha(0.55);
+    mixer[ColorId::ComboBoxBackgroundPressed] = dark ? kWhite.withAlpha(0.08) : kWhite.withAlpha(0.40);
     mixer[ColorId::ComboBoxFocusBorder] = ColorId::Highlight;
 
     // --- Checkbox / Radio ---

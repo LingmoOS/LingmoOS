@@ -183,9 +183,9 @@ void RoundImageButton::paint(Painter& painter)
         const double plateRadius = std::min(width, height) / 2;
         if (theme.controlStyle == 1) {
             // Liquid Glass: lift the icon plate with a shadow and top-edge rim.
-            painter.drawShadow(plateRect, plateRadius, 5,
-                               theme.darkMode ? Color{0, 0, 0, 55} : Color{0, 0, 0, 25},
-                               {0, 1.0});
+            painter.drawOuterShadow(plateRect, plateRadius, 5,
+                                    theme.darkMode ? Color{0, 0, 0, 55} : Color{0, 0, 0, 25},
+                                    {0, 1.0}, Corners::Circular);
         }
         painter.fillRoundedRect(plateRect, plateRadius, plate);
         if (theme.controlStyle == 1) {

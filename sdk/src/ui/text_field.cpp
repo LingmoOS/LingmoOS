@@ -643,14 +643,40 @@ void TextField::paint(Painter& painter)
     if (d->frameVisible) {
         const Theme& theme = Theme::current();
         if (theme.controlStyle == 1) {
-            // Liquid Glass: translucent input area with rim highlight on focus.
-            const Color bg = theme.darkMode ? Color{255, 255, 255, 30} : Color{255, 255, 255, 140};
+            // Liquid Glass: an input is a well, not a plate. It takes the
+            // recessed token rather than the page's white — rule 5, a well sits
+            // a shade under the page and no more — with the light falling in
+            // from above, and the reverse of a button's edge: dark along the
+            // top, lit along the bottom.
+            const Color well = theme.alternateBackground;
+            const double radius = theme.smallRadius;
+            // A shadow under a translucent fill shows through it as grey; this
+            // one is outside the shape, and only while focused.
             if (focused)
-                painter.drawShadow(bounds, theme.smallRadius, 5,
-                                   Color{0, 0, 0, uint8_t(theme.darkMode ? 48 : 28)}, {0, 1});
-            painter.drawRoundedRect(bounds, {theme.smallRadius, 0, themeCorners()}, bg, 1,
-                                    focused ? color(ColorId::ComboBoxFocusBorder)
-                                            : Color{255, 255, 255, uint8_t(theme.darkMode ? 50 : 100)});
+                painter.drawOuterShadow(bounds, radius, 5,
+                                        Color{0, 0, 0, uint8_t(theme.darkMode ? 48 : 20)}, {0, 1},
+                                        themeCorners());
+            painter.fillRoundedRect(bounds, radius, well, themeCorners());
+            painter.fillRoundedRect(bounds, radius,
+                                    LinearGradient::vertical(bounds, Color{0, 0, 0, 14},
+                                                             Color{255, 255, 255, 26}),
+                                    themeCorners());
+
+            const RectF rim = bounds.adjusted(0.5, 0.5, -0.5, -0.5);
+            const double rimRadius = std::max(0.0, radius - 0.5);
+            if (focused) {
+                painter.strokeRoundedRect(rim, rimRadius, color(ColorId::ComboBoxFocusBorder),
+                                          painter.borderWidth(1), themeCorners());
+            } else {
+                painter.strokeRoundedRect(rim, rimRadius,
+                                          Color{0, 0, 0, uint8_t(theme.darkMode ? 40 : 24)},
+                                          painter.borderWidth(1), themeCorners());
+                painter.strokeLitRim(rim.adjusted(0.5, 0.5, -0.5, -0.5),
+                                     std::max(0.0, rimRadius - 0.5),
+                                     Color{0, 0, 0, 26},
+                                     Color{255, 255, 255, uint8_t(theme.darkMode ? 40 : 90)},
+                                     painter.borderWidth(1));
+            }
             if (focused) {
                 painter.drawRoundedRect(
                     bounds.adjusted(-kFocusRing, -kFocusRing, kFocusRing, kFocusRing),

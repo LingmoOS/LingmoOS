@@ -18,7 +18,7 @@
 #include "ui/window.h"
 
 using namespace Lingmo;
-using namespace Lingmo::UI;
+using namespace Lingmo::ui;
 using namespace std::chrono_literals;
 
 namespace {

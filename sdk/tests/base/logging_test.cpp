@@ -176,7 +176,7 @@ TEST(LoggingDeathTest, FatalAborts)
     EXPECT_DEATH(
         {
             disableCoreDumps();
-            CF_FATAL(category) << "boom";
+            LM_FATAL(category) << "boom";
         },
         "test.fatal: fatal: boom");
 }

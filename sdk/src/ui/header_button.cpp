@@ -100,27 +100,25 @@ void HeaderButton::paint(Painter& painter)
             plate -= 1;
         const Rect plateRect = {icon.x + (icon.width - plate) / 2, icon.y + (icon.height - plate) / 2, plate, plate};
         if (Theme::current().controlStyle == 1) {
-            // Liquid Glass: shadow + glass bead fill + single white rim stroke.
-            // Dark mode: draw a shadow first, then a tint-coloured fill, then 1px rim.
-            // Light mode: same but lighter fill alpha so it doesn't appear white.
-            painter.drawShadow(RectF{double(plateRect.x), double(plateRect.y),
-                                    double(plateRect.width), double(plateRect.height)},
-                               plate / 2.0, 4,
-                               dark ? Color{0, 0, 0, uint8_t(50 * alpha)}
-                                    : Color{0, 0, 0, uint8_t(30 * alpha)},
-                               {0, 1.0});
+            // Liquid Glass: shadow + glass bead fill + rim pair. The shadow is
+            // kept outside the bead: the fill is translucent, and a shadow
+            // underneath it shows through as a grey ring.
+            const RectF bead{double(plateRect.x), double(plateRect.y),
+                             double(plateRect.width), double(plateRect.height)};
+            painter.drawOuterShadow(bead, plate / 2.0, 4,
+                                    dark ? Color{0, 0, 0, uint8_t(50 * alpha)}
+                                         : Color{0, 0, 0, uint8_t(22 * alpha)},
+                                    {0, 1.0}, Corners::Circular);
             const Color glassFill = dark
                 ? Color{255, 255, 255, uint8_t(alpha * 0.55 * 255)}
                 : tint.withAlpha(alpha);
             painter.fillDeviceRoundedRect(plateRect, plate / 2.0, glassFill);
-            // 1px top-edge specular rim — only visible (> 1/255) when alpha > 0.
+            // 1px edge, lit from above: visible only while the bead is shown.
             const double rimA = dark ? 0.28 : 0.35;
-            painter.strokeRoundedRect(
-                RectF{double(plateRect.x) + 0.5, double(plateRect.y) + 0.5,
-                      double(plateRect.width) - 1, double(plateRect.height) - 1},
-                plate / 2.0 - 0.5,
-                Color{255, 255, 255, uint8_t(rimA * alpha * 255)},
-                1);
+            const RectF rim = bead.adjusted(0.5, 0.5, -0.5, -0.5);
+            painter.strokeLitRim(rim, plate / 2.0 - 0.5,
+                                 Color{255, 255, 255, uint8_t(rimA * alpha * 255)},
+                                 Color{0, 0, 0, uint8_t(0.20 * alpha * 255)}, 1);
         } else {
             painter.fillDeviceRoundedRect(plateRect, plate / 2.0, tint.withAlpha(alpha));
         }

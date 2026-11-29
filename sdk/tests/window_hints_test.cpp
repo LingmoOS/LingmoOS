@@ -16,7 +16,7 @@
 #include "ui/window.h"
 #include "ui/window_header.h"
 
-using namespace Lingmo::UI;
+using namespace Lingmo::ui;
 
 TEST(SubsurfaceTest, HeadlessWindowsHaveNone)
 {

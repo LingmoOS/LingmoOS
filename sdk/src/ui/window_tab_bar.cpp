@@ -277,17 +277,30 @@ protected:
         if (fill.a > 0) {
             const Color edge = selected ? m_bar->colors().get(ColorId::WindowTabBarSelectedEdge) : Color{0, 0, 0, 0};
             const Theme& theme = Theme::current();
-            if (theme.controlStyle == 1 && selected) {
-                // Liquid Glass: shadow and rim on the raised tab.
-                painter.drawShadow(pill, pill.height / 2, 5,
-                                   theme.darkMode ? Color{0, 0, 0, 55} : Color{0, 0, 0, 28},
-                                   {0, 1.0});
-            }
-            painter.drawSmoothRectangle(pill, pill.height / 2, fill, edge.a > 0 ? 1 : 0, edge);
-            if (theme.controlStyle == 1 && selected) {
-                const double rimA = theme.darkMode ? 0.22 : 0.40;
-                painter.strokeRoundedRect(pill.adjusted(0.5, 0.5, -0.5, -0.5), pill.height / 2 - 0.5,
-                                          Color{255, 255, 255, uint8_t(rimA * 255)}, 1);
+            const bool glass = theme.controlStyle == 1;
+            const double radius = pill.height / 2;
+            if (glass) {
+                // Liquid Glass: the raised tab is a plate, so it lifts — outside
+                // shadow, fill, then the dark contour and the lit top edge. The
+                // contour holds the silhouette; the tab bar behind it is glass
+                // too, and a pale pill on it has no edge of its own.
+                if (selected)
+                    painter.drawOuterShadow(pill, radius, 5,
+                                            theme.darkMode ? Color{0, 0, 0, 55} : Color{0, 0, 0, 22},
+                                            {0, 1.0}, Corners::Circular);
+                painter.fillRoundedRect(pill, radius, fill, Corners::Circular);
+                if (selected) {
+                    const double rimA = theme.darkMode ? 0.22 : 0.40;
+                    const RectF rim = pill.adjusted(0.5, 0.5, -0.5, -0.5);
+                    painter.strokeRoundedRect(rim, radius - 0.5, Color{0, 0, 0, 18},
+                                              painter.borderWidth(1), Corners::Circular);
+                    painter.strokeLitRim(rim.adjusted(0.5, 0.5, -0.5, -0.5), radius - 1,
+                                         Color{255, 255, 255, uint8_t(std::min(1.0, rimA + 0.20) * 255)},
+                                         Color{0, 0, 0, uint8_t(rimA * 0.45 * 255)},
+                                         painter.borderWidth(1));
+                }
+            } else {
+                painter.drawSmoothRectangle(pill, radius, fill, edge.a > 0 ? 1 : 0, edge);
             }
         }
         // Between two resting tabs only; a raised or hovered pill has its own edge.
@@ -409,10 +422,11 @@ void WindowTabBar::CloseButton::paint(Painter& painter)
         const Color plate = m_pressed ? withAlpha(text, 0.16) : m_bar->hoverColor();
         const Theme& theme = Theme::current();
         if (theme.controlStyle == 1) {
-            // Liquid Glass: subtle shadow under the close button plate.
-            painter.drawShadow(bounds, bounds.height / 2, 3,
-                               theme.darkMode ? Color{0, 0, 0, 50} : Color{0, 0, 0, 22},
-                               {0, 0.5});
+            // Liquid Glass: the close plate is translucent, so its shadow has to
+            // stay outside it or it shows through as a grey disc.
+            painter.drawOuterShadow(bounds, bounds.height / 2, 3,
+                                    theme.darkMode ? Color{0, 0, 0, 50} : Color{0, 0, 0, 18},
+                                    {0, 0.5}, Corners::Circular);
         }
         painter.fillRoundedRect(bounds, bounds.height / 2, plate);
     }

@@ -32,7 +32,7 @@
 #include "ui/window.h"
 #include "ui/window_header.h"
 
-using namespace Lingmo::UI;
+using namespace Lingmo::ui;
 
 static constexpr uint64_t kFrameNs = 16666667;
 // What a translucent pixel can gain or lose in 8-bit channels by being

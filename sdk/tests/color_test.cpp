@@ -8,7 +8,7 @@
 
 #include "ui/geometry.h"
 
-using namespace Lingmo::UI;
+using namespace Lingmo::ui;
 
 static void expectNear(Color actual, Color expected)
 {

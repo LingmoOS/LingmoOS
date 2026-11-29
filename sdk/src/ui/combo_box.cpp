@@ -321,17 +321,33 @@ void ComboBox::paint(Painter& painter)
     const bool focused = m_field ? m_field->hasFocus() : hasFocus();
 
     if (theme.controlStyle == 1) {
-        // Liquid Glass: translucent surface + rim highlight.
+        // Liquid Glass: a trigger lifts like a button — translucent fill, the
+        // shadow outside it, then a dark contour with the light on top. The
+        // accent edge replaces the contour while the menu is open or the field
+        // has focus, rather than being drawn inside a white frame.
         const Color bg = color(enabled && !m_field && m_pressed ? ColorId::ComboBoxBackgroundPressed
                                                                  : ColorId::ComboBoxBackground);
         if (enabled)
-            painter.drawShadow(localRect(), theme.smallRadius, 5, Color{0, 0, 0, uint8_t(theme.darkMode ? 50 : 32)}, {0, 1});
-        painter.drawRoundedRect(localRect(), {theme.smallRadius, 0, themeCorners()}, bg, 1,
-                                enabled && (focused || open) ? color(ColorId::ComboBoxFocusBorder) : Color{255,255,255, uint8_t(theme.darkMode ? 55 : 100)});
-        // Top-edge rim specular.
-        const double rimA = enabled ? (m_pressed ? 0.16 : (m_hovered ? 0.30 : 0.22)) : 0.08;
-        painter.strokeRoundedRect(localRect().adjusted(0.5, 0.5, -0.5, -0.5), theme.smallRadius - 0.5,
-                                  Color{255, 255, 255, uint8_t(rimA * 255)}, painter.borderWidth(1), themeCorners());
+            painter.drawOuterShadow(localRect(), theme.smallRadius, 5,
+                                    Color{0, 0, 0, uint8_t(theme.darkMode ? 50 : 20)}, {0, 1},
+                                    themeCorners());
+        painter.fillRoundedRect(localRect(), theme.smallRadius, bg, themeCorners());
+        const RectF rim = localRect().adjusted(0.5, 0.5, -0.5, -0.5);
+        const double rimRadius = std::max(0.0, theme.smallRadius - 0.5);
+        if (enabled && (focused || open)) {
+            painter.strokeRoundedRect(rim, rimRadius, color(ColorId::ComboBoxFocusBorder),
+                                      painter.borderWidth(1), themeCorners());
+        } else {
+            painter.strokeRoundedRect(rim, rimRadius,
+                                      Color{0, 0, 0, uint8_t(enabled ? 18 : 8)},
+                                      painter.borderWidth(1), themeCorners());
+            const double rimA = enabled ? (m_pressed ? 0.16 : (m_hovered ? 0.30 : 0.22)) : 0.08;
+            painter.strokeLitRim(rim.adjusted(0.5, 0.5, -0.5, -0.5),
+                                 std::max(0.0, rimRadius - 0.5),
+                                 Color{255, 255, 255, uint8_t(std::min(1.0, rimA + 0.18) * 255)},
+                                 Color{0, 0, 0, uint8_t(rimA * 0.5 * 255)},
+                                 painter.borderWidth(1));
+        }
     } else {
         const Color background = color(enabled && !m_field && m_pressed ? ColorId::ComboBoxBackgroundPressed
                                                                         : ColorId::ComboBoxBackground);

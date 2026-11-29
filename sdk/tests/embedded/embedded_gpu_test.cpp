@@ -21,7 +21,7 @@
 #include "ui/text_field.h"
 #include "ui/view.h"
 
-using namespace Lingmo::UI;
+using namespace Lingmo::ui;
 
 namespace {
 

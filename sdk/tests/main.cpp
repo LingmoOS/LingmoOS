@@ -19,11 +19,11 @@ int main(int argc, char** argv)
         if (strcmp(argv[i], "--verify-layout") == 0)
             verifiesLayout = true;
     }
-    Lingmo::UI::Application application(argc, argv,
-                                          Lingmo::UI::Application::Platform::Headless);
-    Lingmo::UI::TestInput::setVerifiesLayout(verifiesLayout);
+    Lingmo::ui::Application application(argc, argv,
+                                          Lingmo::ui::Application::Platform::Headless);
+    Lingmo::ui::TestInput::setVerifiesLayout(verifiesLayout);
     const int result = RUN_ALL_TESTS();
     if (verifiesLayout)
-        printf("%d views laid out differently in full\n", Lingmo::UI::TestInput::layoutMismatches());
+        printf("%d views laid out differently in full\n", Lingmo::ui::TestInput::layoutMismatches());
     return result;
 }

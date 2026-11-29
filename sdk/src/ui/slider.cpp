@@ -152,16 +152,21 @@ void Slider::paint(Painter& painter)
     painter.save();
     if (!isEnabled())
         painter.multiplyOpacity(0.4);
-    painter.drawRoundedRect({start, centreY - trackH / 2, length, trackH}, {trackH / 2}, color(ColorId::SliderTrack));
-    if (glass) {
-        // Inner specular: a slim white line along the top of the groove.
-        painter.drawRoundedRect({start, centreY - trackH / 2, length, trackH * 0.4}, {trackH / 2},
-                                Color{255, 255, 255, 30});
-    }
+    const RectF trough = {start, centreY - trackH / 2, length, trackH};
+    painter.drawRoundedRect(trough, {trackH / 2}, color(ColorId::SliderTrack));
     if (visualPosition() > 0) {
         const double filled = std::max(0.0, bounds.width - kHandle) * visualPosition() + kTrack;
-        painter.drawRoundedRect({start, centreY - trackH / 2, filled, trackH}, {trackH / 2},
+        painter.drawRoundedRect({start, trough.y, filled, trackH}, {trackH / 2},
                                 color(ColorId::SliderTrackFilled));
+    }
+    if (glass) {
+        // The groove is inset the way the switch's is: shadow along its top
+        // inner edge and light along the bottom, laid over the filled part as
+        // well — the accent is the same rail, not a separate object on it.
+        painter.fillRoundedRect(trough, trackH / 2,
+                                LinearGradient::vertical(trough, Color{0, 0, 0, 24},
+                                                         Color{255, 255, 255, 26}),
+                                Corners::Circular);
     }
     if (m_stepped && m_step > 0 && m_to != m_from) {
         const int intervals = int(std::ceil(std::abs(m_to - m_from) / m_step));

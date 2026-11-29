@@ -14,7 +14,7 @@
 #include "ui/test_input.h"
 #include "ui/window.h"
 
-using namespace Lingmo::UI;
+using namespace Lingmo::ui;
 
 namespace {
 

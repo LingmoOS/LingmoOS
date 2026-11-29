@@ -64,12 +64,11 @@ void ProgressBar::paint(Painter& painter)
     const double radius = std::min(bounds.width, bounds.height) / 2;
 
     if (theme.controlStyle == 1) {
-        // Liquid Glass: grooved track with inner highlight.
+        // Liquid Glass: a groove, so the shadow stays outside and the light
+        // wash goes over both the empty and the filled stretch below.
         const Color track = theme.darkMode ? Color{255,255,255,45} : Color{0,0,0,22};
-        painter.drawShadow(bounds, radius, 3, Color{0,0,0,28}, {0,1});
+        painter.drawOuterShadow(bounds, radius, 3, Color{0,0,0,28}, {0,1}, Corners::Circular);
         painter.fillRoundedRect(bounds, radius, track);
-        painter.fillRoundedRect({bounds.x, bounds.y, bounds.width, bounds.height * 0.4}, radius,
-                                Color{255,255,255,22});
     } else {
         painter.fillRoundedRect(bounds, radius, theme.alternateBackground);
     }
@@ -81,11 +80,16 @@ void ProgressBar::paint(Painter& painter)
     } else if (m_value > 0) {
         const double width = std::max(bounds.height, bounds.width * m_value);
         painter.fillRoundedRect({0, 0, width, bounds.height}, radius, theme.highlight);
-        if (theme.controlStyle == 1) {
-            // Specular on the filled portion.
-            painter.fillRoundedRect({0, 0, width, bounds.height * 0.45}, radius,
-                                    Color{255,255,255,45});
-        }
+    }
+
+    if (theme.controlStyle == 1) {
+        // The wash covers the accent too: the fill is the same rail, lit from
+        // above, not a separate bar lying on the groove. A band across the top
+        // of the fill meets the wash at the fill's edge and draws a step there.
+        painter.fillRoundedRect(bounds, radius,
+                                LinearGradient::vertical(bounds, Color{0, 0, 0, 18},
+                                                         Color{255, 255, 255, 26}),
+                                Corners::Circular);
     }
 }
 

@@ -102,11 +102,24 @@ public:
     // A border inside the rect, as RoundedRectangle's.
     void strokeRoundedRect(const RectF& rect, double radius, Color color, int widthPx = 1,
                            Corners corners = Corners::Circular);
+    // A hairline that has a direction: `top` on the top edge and `bottom` on
+    // the bottom one, so a surface reads as lit from above (or, with the pair
+    // swapped, as a well light falls into). One stroke all the way round is a
+    // frame rather than an edge. `rect` is the line's own path, so pass the
+    // shape inset by half the width; the turns are circular arcs of `radius`,
+    // which is what a one-pixel line shows.
+    void strokeLitRim(const RectF& rect, double radius, Color top, Color bottom, double width);
     void fillEllipse(const RectF& rect, Color color);
     // How far past its rect a shadow of this blur shows.
     static double shadowReach(double sigma) { return 3 * sigma; }
     // A blurred copy of the rounded rect, sigma in logical pixels, under what follows.
     void drawShadow(const RectF& rect, double radius, double sigma, Color color, PointF offset = {});
+    // The same shadow, kept outside the rect: a translucent surface draws its
+    // backdrop, so a shadow underneath it would show through and read as a
+    // grey fill. The shape is subtracted from the clip, so the corners keep
+    // their curve rather than being cut on the rect's edges.
+    void drawOuterShadow(const RectF& rect, double radius, double sigma, Color color,
+                         PointF offset = {}, Corners corners = themeCorners());
     void drawHorizontalLine(double x, double y, double width, Color color, int widthPx = 1);
     void drawVerticalLine(double x, double y, double height, Color color, int widthPx = 1);
     // Antialiased and not snapped, for glyph-like strokes.

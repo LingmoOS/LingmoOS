@@ -23,7 +23,7 @@
 #include "wayland/connection.h"
 
 using namespace Lingmo;
-using namespace Lingmo::UI;
+using namespace Lingmo::ui;
 
 namespace {
 

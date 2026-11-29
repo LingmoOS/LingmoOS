@@ -28,22 +28,38 @@ static constexpr double kRingInset = 3;
 static void paintPlate(Painter& painter, const RectF& rect, double radius, bool on, bool focused, bool innerEdge)
 {
     const Theme& theme = Theme::current();
+    if (theme.controlStyle == 1 && !on) {
+        // Liquid Glass: the box is lifted off the page by a shadow that stays
+        // outside it, drawn first — a shadow goes under what it shades.
+        painter.drawOuterShadow(rect, radius, 3, Color{0, 0, 0, 30}, {0, 1}, Corners::Circular);
+    }
     if (focused) {
         painter.drawRoundedRect(rect.adjusted(-kRingInset, -kRingInset, kRingInset, kRingInset), {radius, -kRingInset},
                                 Color{0, 0, 0, 0}, 2, color(ColorId::ToggleFocusRing));
     }
-    painter.drawRoundedRect(rect, {radius}, color(on ? ColorId::ToggleBackgroundChecked : ColorId::ToggleBackground),
-                            1, color(on ? ColorId::ToggleBorderChecked : ColorId::ToggleBorder));
+    if (theme.controlStyle == 1 && on) {
+        // The checked plate carries the accent with the same top-down light as
+        // the switch track: it is the same glass whether it sits in a groove or
+        // stands on the page, and a flat accent square reads as a sticker.
+        painter.fillRoundedRect(rect, radius, color(ColorId::ToggleBackgroundChecked), Corners::Circular);
+        painter.fillRoundedRect(rect, radius,
+                                LinearGradient::vertical(rect, Color{0, 0, 0, 10},
+                                                         Color{255, 255, 255, 26}),
+                                Corners::Circular);
+        painter.strokeRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), std::max(0.0, radius - 0.5),
+                                  color(ColorId::ToggleBorderChecked), painter.borderWidth(1),
+                                  Corners::Circular);
+    } else {
+        painter.drawRoundedRect(rect, {radius},
+                                color(on ? ColorId::ToggleBackgroundChecked : ColorId::ToggleBackground), 1,
+                                color(on ? ColorId::ToggleBorderChecked : ColorId::ToggleBorder));
+    }
     if (innerEdge) {
         // Liquid Glass: use a brighter inner-edge highlight to simulate the glass rim.
         const Color inner = theme.controlStyle == 1
                 ? (on ? Color{255, 255, 255, 60} : Color{255, 255, 255, 40})
                 : color(on ? ColorId::CheckBoxInnerEdgeChecked : ColorId::CheckBoxInnerEdge);
         painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), {radius, 1}, Color{0, 0, 0, 0}, 1, inner);
-    }
-    if (theme.controlStyle == 1 && !on) {
-        // Liquid Glass: soft drop shadow under the box to lift it off the background.
-        painter.drawShadow(rect, radius, 3, Color{0, 0, 0, 30}, {0, 1});
     }
 }
 

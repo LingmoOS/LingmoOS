@@ -184,6 +184,41 @@ void Painter::strokeRoundedRect(const RectF& rect, double radius, Color color, i
     drawRoundedRect(rect, {radius, 0, corners}, Color{0, 0, 0, 0}, widthPx / m_scale, color);
 }
 
+void Painter::strokeLitRim(const RectF& rect, double radius, Color top, Color bottom, double width)
+{
+    const double r = std::max(0.0, std::min({radius, rect.width / 2, rect.height / 2}));
+    const double x = rect.x;
+    const double y = rect.y;
+    const double w = rect.width;
+    const double h = rect.height;
+
+    // From the left edge over the top to the right edge. Positive angles run
+    // anticlockwise on screen, so the turns are negative.
+    Path above;
+    above.moveTo({x, y + r});
+    if (r > 0) {
+        above.arcTo({x, y, 2 * r, 2 * r}, 180, -90);
+        above.lineTo({x + w - r, y});
+        above.arcTo({x + w - 2 * r, y, 2 * r, 2 * r}, 90, -90);
+    } else {
+        above.lineTo({x + w, y});
+    }
+    strokePath(above, top, width, LineCap::Round);
+
+    // The bottom edge, and the two corners under it.
+    Path below;
+    below.moveTo({x + r, y + h});
+    if (r > 0) {
+        below.lineTo({x + w - r, y + h});
+        below.arcTo({x + w - 2 * r, y + h - 2 * r, 2 * r, 2 * r}, 270, 90);
+        below.moveTo({x + r, y + h});
+        below.arcTo({x, y + h - 2 * r, 2 * r, 2 * r}, 270, -90);
+    } else {
+        below.lineTo({x + w, y + h});
+    }
+    strokePath(below, bottom, width, LineCap::Round);
+}
+
 static sk_sp<SkShader> makeShader(const LinearGradient& gradient, PointF offset, double scale, double opacity)
 {
     std::vector<SkColor4f> colors;
@@ -315,6 +350,28 @@ void Painter::drawShadow(const RectF& rect, double radius, double sigma, Color c
     const RectF shifted = {rect.x + offset.x, rect.y + offset.y, rect.width, rect.height};
     const SkScalar r = SkScalar(radius * m_scale);
     m_canvas->drawRRect(SkRRect::MakeRectXY(toSkRect(deviceRect(shifted)), r, r), paint);
+}
+
+void Painter::drawOuterShadow(const RectF& rect, double radius, double sigma, Color color,
+                              PointF offset, Corners corners)
+{
+    if (color.a == 0 || rect.width <= 0 || rect.height <= 0)
+        return;
+
+    // The shape is subtracted from the clip rather than boxed in by four
+    // strips: strips cut on the rect's edges leave the corner notches, which
+    // sit outside the rounded surface but inside its box, unshadowed and
+    // therefore brighter than their surroundings.
+    const SkRect device = toSkRect(snappedRect(rect));
+    const SkScalar r = SkScalar(radius * m_scale);
+
+    m_canvas->save();
+    if (corners == Corners::Continuous)
+        m_canvas->clipPath(roundedRectPath(device, r, true), SkClipOp::kDifference, true);
+    else
+        m_canvas->clipRRect(SkRRect::MakeRectXY(device, r, r), SkClipOp::kDifference, true);
+    drawShadow(rect, radius, sigma, color, offset);
+    m_canvas->restore();
 }
 
 void Painter::drawHorizontalLine(double x, double y, double width, Color color, int widthPx)

@@ -19,7 +19,7 @@
 #include "ui/test_input.h"
 #include "ui/window.h"
 
-using namespace Lingmo::UI;
+using namespace Lingmo::ui;
 using test::Box;
 
 // Mirrors lingmo-framework's scrolling tests, so both toolkits keep one feel.

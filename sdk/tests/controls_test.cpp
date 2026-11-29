@@ -28,7 +28,7 @@
 #include "ui/theme.h"
 #include "ui/window.h"
 
-using namespace Lingmo::UI;
+using namespace Lingmo::ui;
 
 template<typename T>
 static T* host(Window& window, std::unique_ptr<T> view, SizeF size = {300, 120})

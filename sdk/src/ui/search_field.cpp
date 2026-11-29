@@ -83,12 +83,31 @@ void SearchField::paint(Painter& painter)
     const double radius = bounds.height / 2;
     const bool focused = hasFocus();
     if (theme.controlStyle == 1) {
-        // Liquid Glass: lift the search field off the surface with a soft shadow.
-        painter.drawShadow(bounds, radius, 5,
-                           theme.darkMode ? Color{0, 0, 0, 55} : Color{0, 0, 0, 25},
-                           {0, 1.0});
+        // Liquid Glass: a search pill is a field, so it is a well like a text
+        // field's, not a plate — the same recessed token, the same light from
+        // above. A drop shadow under it would say the opposite, that the pill
+        // floats above the page, and it would grey the translucent fill.
+        const Color well = m_fill ? fill : theme.alternateBackground;
+        painter.fillRoundedRect(bounds, radius, well, Corners::Circular);
+        painter.fillRoundedRect(bounds, radius,
+                                LinearGradient::vertical(bounds, Color{0, 0, 0, 14},
+                                                         Color{255, 255, 255, 26}),
+                                Corners::Circular);
+        // The same edge as the text field's: dark along the top, lit below.
+        // One stroke all the way round would read as a border, not a recess.
+        if (focused) {
+            painter.strokeRoundedRect(bounds.adjusted(0.5, 0.5, -0.5, -0.5), radius - 0.5,
+                                      theme.highlight, painter.borderWidth(1), Corners::Circular);
+        } else {
+            painter.strokeLitRim(bounds.adjusted(0.5, 0.5, -0.5, -0.5), radius - 0.5,
+                                 Color{0, 0, 0, 24},
+                                 Color{255, 255, 255, uint8_t(theme.darkMode ? 40 : 90)},
+                                 painter.borderWidth(1));
+        }
+    } else {
+        painter.drawRoundedRect(bounds, {radius, 0, Corners::Circular}, fill, 1,
+                                focused ? theme.highlight : fill);
     }
-    painter.drawRoundedRect(bounds, {radius, 0, Corners::Circular}, fill, 1, focused ? theme.highlight : fill);
     if (focused) {
         painter.drawRoundedRect(bounds.adjusted(-kFocusRing, -kFocusRing, kFocusRing, kFocusRing),
                                 {radius, -kFocusRing, Corners::Circular}, Color{0, 0, 0, 0}, 2,

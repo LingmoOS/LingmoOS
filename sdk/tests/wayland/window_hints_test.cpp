@@ -32,7 +32,7 @@
 #include "wayland/shell_surface.h"
 
 using namespace Lingmo;
-using namespace Lingmo::UI;
+using namespace Lingmo::ui;
 
 namespace {
 

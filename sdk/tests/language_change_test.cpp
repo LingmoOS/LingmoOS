@@ -9,7 +9,7 @@
 
 #include "ui/application.h"
 
-using namespace Lingmo::UI;
+using namespace Lingmo::ui;
 
 TEST(LanguageChangeTest, OnlyAChangeNotifies)
 {

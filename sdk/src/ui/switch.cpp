@@ -67,23 +67,56 @@ void Switch::paintIndicator(Painter& painter, const RectF& rect)
     if (!isEnabled())
         painter.multiplyOpacity(0.5);
 
+    const double radius = rect.height / 2;
     const Color trackColor = mix(color(ColorId::SwitchTrack), color(ColorId::SwitchTrackOn), m_color);
     // Hover brightens the track slightly for a tactile preview.
-    const Color displayTrack = isHovered()
+    Color displayTrack = isHovered()
         ? mix(trackColor, Color{255, 255, 255, trackColor.a}, theme.darkMode ? 0.12 : 0.10)
         : trackColor;
-    painter.drawSmoothRectangle(rect, rect.height / 2, displayTrack);
+    if (isPressed())
+        displayTrack = mix(displayTrack, Color{0, 0, 0, displayTrack.a}, theme.darkMode ? 0.10 : 0.06);
+
+    // Glass draws the track and the bead through the snapped shape the rim uses,
+    // so the gradient, the fill and the contour land on the same pixels; one
+    // antialiased edge against a snapped one leaves a fringe of its own.
+    if (theme.controlStyle == 1) {
+        painter.fillRoundedRect(rect, radius, displayTrack, Corners::Circular);
+        // The track is a groove, and light falls into it from above: the top
+        // inner edge sits in shadow and the bottom edge catches light. A flat
+        // fill reads as a decal rather than as something the bead sits in.
+        painter.fillRoundedRect(rect, radius,
+                                LinearGradient::vertical(rect, Color{0, 0, 0, 10},
+                                                         Color{255, 255, 255, 26}),
+                                Corners::Circular);
+    } else {
+        painter.drawSmoothRectangle(rect, radius, displayTrack);
+    }
 
     const double travel = rect.width - kHandle - 2 * kHandleMargin;
     const RectF handle = {rect.x + kHandleMargin + travel * m_handle,
                           rect.y + (rect.height - kHandle) / 2, kHandle, kHandle};
 
     if (theme.controlStyle == 1) {
-        // Liquid Glass: soft drop shadow under the handle bead for lift.
-        // No rim or specular on the thumb — the white circle already reads as glass.
-        painter.drawShadow(handle, kHandle / 2, 3, Color{0, 0, 0, 50}, {0, 1});
+        // Liquid Glass: the bead floats in the groove, so its shadow stays
+        // outside the bead and inside the track — unclipped it would spill
+        // onto the page past the pill's end.
+        painter.save();
+        painter.clipRoundedRect(rect, radius, Corners::Circular);
+        painter.drawOuterShadow(handle, kHandle / 2, 2,
+                                Color{0, 0, 0, uint8_t(theme.darkMode ? 60 : 34)}, {0, 1},
+                                Corners::Circular);
+        painter.restore();
+        painter.fillRoundedRect(handle, kHandle / 2, color(ColorId::SwitchHandle), Corners::Circular);
+        // A white bead on the pale off-track has no edge of its own; on the
+        // accent it does, and a contour there would only thicken the shadow's
+        // ring into a grey halo.
+        if (m_color < 0.5) {
+            painter.strokeRoundedRect(handle.adjusted(0.5, 0.5, -0.5, -0.5), kHandle / 2 - 0.5,
+                                      Color{0, 0, 0, 22}, painter.borderWidth(1), Corners::Circular);
+        }
+    } else {
+        painter.drawSmoothRectangle(handle, kHandle / 2, color(ColorId::SwitchHandle));
     }
-    painter.drawSmoothRectangle(handle, kHandle / 2, color(ColorId::SwitchHandle));
     painter.restore();
 }
 

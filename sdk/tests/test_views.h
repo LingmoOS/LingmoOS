@@ -6,7 +6,7 @@
 
 #include "ui/view.h"
 
-namespace Lingmo::UI::test {
+namespace Lingmo::ui::test {
 
 // A view with a fixed size hint.
 class Box : public View
@@ -23,4 +23,4 @@ private:
     SizeF m_size;
 };
 
-} // namespace Lingmo::UI::test
+} // namespace Lingmo::ui::test

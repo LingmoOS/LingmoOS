@@ -11,7 +11,7 @@
 #include "ui/text_area.h"
 #include "ui/window.h"
 
-using namespace Lingmo::UI;
+using namespace Lingmo::ui;
 
 namespace {
 

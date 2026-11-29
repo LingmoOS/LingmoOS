@@ -8,7 +8,7 @@
 
 #include "ui/clipboard.h"
 
-using namespace Lingmo::UI;
+using namespace Lingmo::ui;
 
 static bool contains(const std::vector<std::string>& types, const std::string& type)
 {

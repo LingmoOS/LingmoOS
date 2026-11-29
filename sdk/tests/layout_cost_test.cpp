@@ -22,7 +22,7 @@
 #include "ui/theme.h"
 #include "ui/window.h"
 
-using namespace Lingmo::UI;
+using namespace Lingmo::ui;
 
 // This thread's CPU time, so the tests running beside this one do not count.
 static double threadMilliseconds()

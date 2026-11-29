@@ -22,7 +22,7 @@
 #include "ui/theme.h"
 #include "ui/view.h"
 
-using namespace Lingmo::UI;
+using namespace Lingmo::ui;
 using namespace std::chrono_literals;
 
 extern Lingmo::Base::EventLoop* g_hostLoop;

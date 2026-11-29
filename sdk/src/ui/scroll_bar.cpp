@@ -117,9 +117,12 @@ void ScrollBar::paint(Painter& painter)
         handle = {handleStart(), kPadding, handleLength(), width};
 
     if (theme.controlStyle == 1) {
-        // Liquid Glass: slightly rounded pill with a subtle rim.
+        // Liquid Glass: slightly rounded pill with a subtle rim. The thumb is
+        // translucent, so its shadow stays outside it; under it, it would show
+        // through and darken the thumb itself rather than the page beside it.
         const double r = std::min(handle.width, handle.height) / 2;
-        painter.drawShadow(handle, r, 2, Color{0, 0, 0, uint8_t(0.14 * m_opacity * 255)}, {0, 1});
+        painter.drawOuterShadow(handle, r, 2, Color{0, 0, 0, uint8_t(0.14 * m_opacity * 255)}, {0, 1},
+                                Corners::Circular);
         painter.drawSmoothRectangle(handle, r, color, 0.5,
                                     Color{255, 255, 255, uint8_t(0.22 * m_opacity * 255)});
     } else {

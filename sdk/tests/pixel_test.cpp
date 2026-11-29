@@ -12,7 +12,7 @@
 #include "ui/view.h"
 #include "ui/window.h"
 
-using namespace Lingmo::UI;
+using namespace Lingmo::ui;
 
 static constexpr Color kBackground = Color::rgb(0xF5F6FA);
 static constexpr Color kLine = Color::rgb(0xE3E4E8);

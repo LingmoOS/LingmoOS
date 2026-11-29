@@ -18,6 +18,18 @@
 
 namespace Lingmo::ui {
 
+namespace {
+
+// Either end, by the amount: a state layer's two colours differ in alpha.
+Color mix(Color from, Color to, double amount)
+{
+    const double k = std::clamp(amount, 0.0, 1.0);
+    const auto step = [k](uint8_t a, uint8_t b) { return uint8_t(a + (b - a) * k + 0.5); };
+    return {step(from.r, to.r), step(from.g, to.g), step(from.b, to.b), step(from.a, to.a)};
+}
+
+} // namespace
+
 static constexpr double kMinimumWidth = 64;
 static constexpr double kMinimumHeight = 32;
 static constexpr double kFocusInset = 3;
@@ -82,38 +94,72 @@ void Button::paint(Painter& painter)
     const double radius = theme.mediumRadius;
 
     if (theme.controlStyle == 1) {
-        // Liquid Glass: semi-transparent glass surface with an edge highlight.
+        // Liquid Glass: a translucent surface that lifts its backdrop instead
+        // of tinting it, with an edge highlight.
         Color surface = color(ColorId::ButtonBackground);
+        if (m_pressed)
+            surface = color(ColorId::ButtonBackgroundPressed);
+        else if (m_hoverAmount > 0)
+            surface = mix(surface, color(ColorId::ButtonBackgroundHovered), m_hoverAmount);
         if (!enabled)
             surface = surface.withAlpha(surface.a / 255.0 * 0.28);
 
-        // Drop shadow for lift effect.
+        // The shadow is kept outside the shape: the surface is translucent
+        // enough to show what lies under it, and a shadow under it would read
+        // as a grey body rather than as a shadow. It is light, because the
+        // surface already sits above the page: the shadow only has to say how
+        // far it floats.
         if (enabled)
-            painter.drawShadow(bounds, radius, 6, Color{0, 0, 0, uint8_t(theme.darkMode ? 60 : 40)}, {0, 1});
+            painter.drawOuterShadow(bounds, radius, 8,
+                                    Color{0, 0, 0, uint8_t(theme.darkMode ? 60 : 16)}, {0, 2});
 
         painter.fillRoundedRect(bounds, radius, surface, themeCorners());
 
-        // Top-edge specular highlight (the lit rim of the glass).
+        // Pressed, in light mode, the surface cannot get any darker by taking
+        // less white: the page under it is what is left, and that is only a few
+        // levels below the plate. The press is a state layer instead — one flat
+        // wash, no edge anywhere, which is what the ripple alone could not give.
+        if (enabled && m_pressed && !theme.darkMode)
+            painter.fillRoundedRect(bounds, radius, Color{0, 0, 0, 14}, themeCorners());
+
+        // The edge, in the order light falls on it: a dark contour outermost to
+        // hold the silhouette, then the lit top rim against it, then the shaded
+        // bottom. A bright surface gives a white line nothing to be bright
+        // against, so the contour comes first and the light sits inside it.
+        const RectF rimRect = bounds.adjusted(0.5, 0.5, -0.5, -0.5);
+        const double rimRadius = std::max(0.0, radius - 0.5);
         const double rimAlpha = enabled ? (m_pressed ? 0.18 : (m_hoverAmount > 0 ? 0.32 + m_hoverAmount * 0.12 : 0.24)) : 0.10;
-        const Color rimColor = Color{255, 255, 255, uint8_t(rimAlpha * 255)};
-        // A thin line along the top edge using strokeRoundedRect inset by half a pixel.
-        painter.strokeRoundedRect(bounds.adjusted(0.5, 0.5, -0.5, -0.5), radius - 0.5, rimColor,
+        painter.strokeRoundedRect(rimRect, rimRadius,
+                                  Color{0, 0, 0, uint8_t(enabled ? 18 : 8)},
                                   painter.borderWidth(1), themeCorners());
 
-        // Press: add a brief brightness shift.
-        if (enabled && m_pressed)
-            painter.fillRoundedRect(bounds, radius, Color{0, 0, 0, 20}, themeCorners());
+        const RectF litRect = rimRect.adjusted(0.5, 0.5, -0.5, -0.5);
+        painter.strokeLitRim(litRect, std::max(0.0, rimRadius - 0.5),
+                             Color{255, 255, 255, uint8_t(std::min(1.0, rimAlpha + 0.22) * 255)},
+                             // The shade follows the state: a pressed or disabled button
+                             // must not keep the edge weight of one at rest.
+                             Color{0, 0, 0, uint8_t(rimAlpha * 0.35 * 255)}, painter.borderWidth(1));
 
-        // Ripple.
+        // Ripple: a pulse at the touch, not a flood. A wash that spreads to
+        // the ends has to stop somewhere, and on a plate this pale the place
+        // it stops is a straight-edged band — the surface is nearly white, so
+        // the only thing the ripple can do is darken. This one is the height
+        // of the button, local to the finger, and it thins out as it grows, so
+        // it is gone before any rim can be read. The pressed colour above is
+        // the state; this is only the touch.
         if (enabled && m_rippleOpacity > 0 && m_rippleProgress > 0) {
-            const double farX = std::max(m_rippleOrigin.x, bounds.width - m_rippleOrigin.x);
-            const double farY = std::max(m_rippleOrigin.y, bounds.height - m_rippleOrigin.y);
-            const double maxR = std::hypot(farX, farY);
-            const double rNow = std::max(1.0 / painter.scale(), maxR * m_rippleProgress);
+            const double reach = std::min(bounds.height * 1.2, bounds.width * 0.5);
+            const double rNow = std::max(1.0 / painter.scale(), reach * m_rippleProgress);
+            const double thin = std::pow(1.0 - m_rippleProgress, 1.5);
+            // A shadow on the light plate, light on the dark one: the pulse is
+            // the touch, and on either surface it has to move away from it.
+            const Color wave = theme.darkMode
+                ? Color{255, 255, 255, uint8_t(0.10 * thin * m_rippleOpacity * 255)}
+                : Color{0, 0, 0, uint8_t(0.07 * thin * m_rippleOpacity * 255)};
             painter.save();
             painter.clipRoundedRect(bounds, radius, themeCorners());
             painter.fillEllipse({m_rippleOrigin.x - rNow, m_rippleOrigin.y - rNow, rNow * 2, rNow * 2},
-                                 Color{255, 255, 255, uint8_t(0.14 * m_rippleOpacity * 255)});
+                                 wave);
             painter.restore();
         }
     } else {

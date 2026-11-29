@@ -9,3 +9,9 @@ add_executable(lingmo-sdk-gallery
 )
 
 target_link_libraries(lingmo-sdk-gallery PRIVATE lingmo-sdk)
+
+add_executable(lingmo-sdk-states
+    states/main.cpp
+)
+
+target_link_libraries(lingmo-sdk-states PRIVATE lingmo-sdk)

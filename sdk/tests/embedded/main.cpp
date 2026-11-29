@@ -15,7 +15,7 @@ int main(int argc, char** argv)
     // As the compositor does: the host's loop exists first and is shared.
     Lingmo::Base::EventLoop hostLoop;
     g_hostLoop = &hostLoop;
-    Lingmo::UI::Application application(argc, argv,
-                                          Lingmo::UI::Application::Platform::Embedded);
+    Lingmo::ui::Application application(argc, argv,
+                                          Lingmo::ui::Application::Platform::Embedded);
     return RUN_ALL_TESTS();
 }

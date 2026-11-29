@@ -152,10 +152,16 @@ double SegmentedControl::implicitItemWidth(size_t index) const
 
 SizeF SegmentedControl::sizeHint() const
 {
-    double width = 0;
+    // The buttons share the width given equally, so the widest label sets the
+    // width every one of them needs; adding the labels up instead would leave
+    // the longest one truncated as soon as their widths differ. The label fills
+    // its button, so each share carries the text plus its breathing room —
+    // without that the labels of two neighbours sit against each other.
+    double widest = 0;
     for (size_t i = 0; i < m_segments.size(); ++i)
-        width += implicitItemWidth(i);
-    return {width + 2 * padding() + Theme::current().smallSpacing, m_contentHeight + 2 * padding()};
+        widest = std::max(widest, implicitItemWidth(i));
+    const double item = widest + 2 * Theme::current().smallSpacing;
+    return {item * double(m_segments.size()) + 2 * padding(), m_contentHeight + 2 * padding()};
 }
 
 // Buttons without a width of their own get equal shares.
@@ -189,16 +195,34 @@ void SegmentedControl::paint(Painter& painter)
     const double tabRadius = theme.smallRadius + 2;
 
     if (theme.controlStyle == 1) {
-        // Liquid Glass: glass tray with more pronounced plate.
+        // Liquid Glass: the tray is a groove and the selected item is a plate
+        // inside it, so the two take opposite light — the tray's top inner edge
+        // is shaded and its bottom edge lit, the plate's top edge caught by the
+        // light and its bottom shaded.
         const Color track = m_trackColor ? m_trackColor->resolve() : color(ColorId::SegmentedControlTrack);
-        if (m_style == Style::Segmented) {
-            painter.drawShadow(bounds, bounds.height / 2, 4, Color{0, 0, 0, uint8_t(theme.darkMode ? 42 : 24)}, {0, 1});
-            painter.drawSmoothRectangle(bounds, bounds.height / 2, track, 0.5, Color{255, 255, 255, uint8_t(theme.darkMode ? 44 : 80)});
-        } else {
-            painter.drawShadow(bounds, tabRadius, 4, Color{0, 0, 0, uint8_t(theme.darkMode ? 42 : 24)}, {0, 1});
-            painter.drawRoundedRect(bounds, {tabRadius, 0, themeCorners()}, color(ColorId::SegmentedTabBackground), 0.5,
-                                    Color{255, 255, 255, uint8_t(theme.darkMode ? 44 : 80)});
-        }
+        const bool segmented = m_style == Style::Segmented;
+        const Corners trayCorners = segmented ? Corners::Circular : themeCorners();
+        const double trayRadius = segmented ? bounds.height / 2 : tabRadius;
+        painter.drawOuterShadow(bounds, trayRadius, 4,
+                                Color{0, 0, 0, uint8_t(theme.darkMode ? 42 : 24)}, {0, 1},
+                                trayCorners);
+        painter.fillRoundedRect(bounds, trayRadius,
+                                segmented ? track : color(ColorId::SegmentedTabBackground),
+                                trayCorners);
+        painter.fillRoundedRect(bounds, trayRadius,
+                                LinearGradient::vertical(bounds, Color{0, 0, 0, 14},
+                                                         Color{255, 255, 255, 26}),
+                                trayCorners);
+        const RectF trayRim = bounds.adjusted(0.5, 0.5, -0.5, -0.5);
+        painter.strokeRoundedRect(trayRim, std::max(0.0, trayRadius - 0.5),
+                                  Color{0, 0, 0, uint8_t(theme.darkMode ? 34 : 20)},
+                                  painter.borderWidth(1), trayCorners);
+        painter.strokeLitRim(trayRim.adjusted(0.5, 0.5, -0.5, -0.5),
+                             std::max(0.0, trayRadius - 1),
+                             Color{0, 0, 0, 26},
+                             Color{255, 255, 255, uint8_t(theme.darkMode ? 40 : 90)},
+                             painter.borderWidth(1));
+
         // Hover: a subtle glow on the item under the pointer if it is not current.
         if (m_hovered >= 0 && m_hovered < int(m_segments.size()) && m_hovered != m_current && m_hovered != m_pressed) {
             const RectF hi = itemRect(size_t(m_hovered)).adjusted(kPlateInset, kPlateInset, -kPlateInset, -kPlateInset);
@@ -212,16 +236,26 @@ void SegmentedControl::paint(Painter& painter)
             return;
         const RectF item = itemRect(size_t(m_current));
         const RectF highlight = item.adjusted(kPlateInset, kPlateInset, -kPlateInset, -kPlateInset);
-        if (m_style == Style::Segmented) {
-            painter.drawShadow(highlight, highlight.height / 2, 2.5, color(ColorId::SegmentedControlPlateShadow), {0, 1});
-            painter.drawSmoothRectangle(highlight, highlight.height / 2, plate, 0.5,
-                                        Color{255, 255, 255, uint8_t(theme.darkMode ? 70 : 160)});
-        } else {
-            if (color(ColorId::SegmentedTabPlateShadow).a > 0)
-                painter.drawShadow(highlight, theme.smallRadius, 1.2, color(ColorId::SegmentedTabPlateShadow));
-            painter.drawRoundedRect(highlight, {tabRadius, kPlateInset, themeCorners()}, plate, 0.5,
-                                    Color{255, 255, 255, uint8_t(theme.darkMode ? 70 : 160)});
-        }
+        const double plateRadius = segmented ? highlight.height / 2
+                                             : std::max(0.0, tabRadius - kPlateInset);
+        const Corners corners = segmented ? Corners::Circular : themeCorners();
+        // The plate is translucent, so its shadow goes outside it: underneath
+        // it would show through the fill and read as a grey slab.
+        painter.drawOuterShadow(highlight, plateRadius,
+                                m_style == Style::Segmented ? 2.5 : 1.2,
+                                color(m_style == Style::Segmented ? ColorId::SegmentedControlPlateShadow
+                                                                 : ColorId::SegmentedTabPlateShadow),
+                                {0, 1}, corners);
+        painter.fillRoundedRect(highlight, plateRadius, plate, corners);
+        const RectF plateRim = highlight.adjusted(0.5, 0.5, -0.5, -0.5);
+        painter.strokeRoundedRect(plateRim, std::max(0.0, plateRadius - 0.5),
+                                  Color{0, 0, 0, uint8_t(theme.darkMode ? 30 : 18)},
+                                  painter.borderWidth(1), corners);
+        painter.strokeLitRim(plateRim.adjusted(0.5, 0.5, -0.5, -0.5),
+                             std::max(0.0, plateRadius - 1),
+                             Color{255, 255, 255, uint8_t(theme.darkMode ? 90 : 190)},
+                             Color{0, 0, 0, uint8_t(theme.darkMode ? 24 : 16)},
+                             painter.borderWidth(1));
     } else {
         if (m_style == Style::Segmented) {
             painter.drawRoundedRect(bounds, {bounds.height / 2},
