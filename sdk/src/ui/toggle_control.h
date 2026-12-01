@@ -5,6 +5,7 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -12,6 +13,7 @@
 
 namespace Lingmo::ui {
 
+class Animation;
 class Label;
 
 // A control with an indicator and an optional label beside it that the user
@@ -50,6 +52,9 @@ protected:
 
     bool isPressed() const { return m_pressed; }
     bool isHovered() const { return m_hovered; }
+    // How far in the mark is: 0 hidden, 1 shown. A check or a dot fades in
+    // when the user turns it on, and is simply there when code sets it.
+    double markAmount() const { return m_mark; }
     RectF indicatorRect() const;
     Margins padding() const;
     // The user's action; a radio button only turns on.
@@ -68,6 +73,8 @@ protected:
     bool keyRelease(const KeyEvent& event) override;
 
 private:
+    void animateMark(bool shown, bool animated);
+
     Label* m_label;
     SizeF m_indicator;
     double m_padding;
@@ -76,6 +83,10 @@ private:
     bool m_checked = false;
     bool m_pressed = false;
     bool m_hovered = false;
+    std::unique_ptr<Animation> m_markAnimation;
+    double m_mark = 0;
+    double m_markFrom = 0;
+    double m_markTo = 0;
 };
 
 } // namespace Lingmo::ui

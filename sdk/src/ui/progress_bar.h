@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 
+#include "ui/motion.h"
 #include "ui/view.h"
 
 namespace Lingmo::ui {
@@ -63,7 +64,7 @@ protected:
 private:
     bool m_running = true;
     double m_angle = 0;
-    std::chrono::milliseconds m_duration{1000};
+    std::chrono::milliseconds m_duration{Motion::spin()};
     std::optional<Color> m_color;
     std::unique_ptr<Animation> m_animation;
 };

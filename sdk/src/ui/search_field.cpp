@@ -5,6 +5,7 @@
 #include "ui/color_provider.h"
 #include "ui/search_field.h"
 
+#include "ui/glass_surface.h"
 #include "ui/icon.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
@@ -48,6 +49,11 @@ SearchField::SearchField(std::string placeholder)
 {
     setPlaceholder(std::move(placeholder));
     setFrameVisible(false);
+    // The glyphs are the placeholder's colour, not the label's: a magnifier
+    // drawn in full ink beside a placeholder at 40% reads as a foreign mark,
+    // and the eye goes to it first. macOS keeps both at the same secondary.
+    m_search->setColor(ColorId::TextFieldPlaceholder);
+    m_clear->setColor(ColorId::TextFieldPlaceholder);
     m_clear->setVisible(false);
     updateMargins();
 }
@@ -60,8 +66,12 @@ void SearchField::setFill(std::optional<ColorRecipe> fill)
 
 void SearchField::setGlyphColor(std::optional<ColorRecipe> color)
 {
-    m_search->setColor(color);
-    m_clear->setColor(color);
+    // None is the field's own colour, which is the placeholder's: clearing an
+    // override has to come back here rather than to the label's ink.
+    const std::optional<ColorRecipe> ink =
+        color ? color : std::optional<ColorRecipe>(ColorId::TextFieldPlaceholder);
+    m_search->setColor(ink);
+    m_clear->setColor(ink);
 }
 
 void SearchField::setIconMetrics(double inset, double gap, double hitMargin)
@@ -83,35 +93,22 @@ void SearchField::paint(Painter& painter)
     const double radius = bounds.height / 2;
     const bool focused = hasFocus();
     if (theme.controlStyle == 1) {
-        // Liquid Glass: a search pill is a field, so it is a well like a text
-        // field's, not a plate — the same recessed token, the same light from
-        // above. A drop shadow under it would say the opposite, that the pill
-        // floats above the page, and it would grey the translucent fill.
-        const Color well = m_fill ? fill : theme.alternateBackground;
-        painter.fillRoundedRect(bounds, radius, well, Corners::Circular);
-        painter.fillRoundedRect(bounds, radius,
-                                LinearGradient::vertical(bounds, Color{0, 0, 0, 14},
-                                                         Color{255, 255, 255, 26}),
-                                Corners::Circular);
-        // The same edge as the text field's: dark along the top, lit below.
-        // One stroke all the way round would read as a border, not a recess.
-        if (focused) {
-            painter.strokeRoundedRect(bounds.adjusted(0.5, 0.5, -0.5, -0.5), radius - 0.5,
-                                      theme.highlight, painter.borderWidth(1), Corners::Circular);
-        } else {
-            painter.strokeLitRim(bounds.adjusted(0.5, 0.5, -0.5, -0.5), radius - 0.5,
-                                 Color{0, 0, 0, 24},
-                                 Color{255, 255, 255, uint8_t(theme.darkMode ? 40 : 90)},
-                                 painter.borderWidth(1));
-        }
+        // A search pill is a field, so it is flat and edgeless like the text
+        // field's, and for the same reason: the pill is where the query goes,
+        // not a groove the eye looks into. A shadow under it at rest would
+        // claim it floats, which a field does not.
+        paintGlassWell(painter, bounds, radius, Corners::Circular,
+                       m_fill ? fill : (theme.darkMode ? Color{255, 255, 255, 18}
+                                                      : Color{0, 0, 0, 16}),
+                       focused);
     } else {
         painter.drawRoundedRect(bounds, {radius, 0, Corners::Circular}, fill, 1,
                                 focused ? theme.highlight : fill);
-    }
-    if (focused) {
-        painter.drawRoundedRect(bounds.adjusted(-kFocusRing, -kFocusRing, kFocusRing, kFocusRing),
-                                {radius, -kFocusRing, Corners::Circular}, Color{0, 0, 0, 0}, 2,
-                                color(ColorId::TextFieldFocusRing));
+        if (focused) {
+            painter.drawRoundedRect(bounds.adjusted(-kFocusRing, -kFocusRing, kFocusRing, kFocusRing),
+                                    {radius, -kFocusRing, Corners::Circular}, Color{0, 0, 0, 0}, 2,
+                                    color(ColorId::TextFieldFocusRing));
+        }
     }
     TextField::paint(painter);
 }

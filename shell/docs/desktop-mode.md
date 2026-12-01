@@ -3,17 +3,21 @@
 Settings → Desktop & Dock → Desktop mode selects Normal or Efficient without
 logging out. `org.lingmo.Dock` at `/Dock` exposes `setEfficientMode(b)` and the
 read-only `efficientMode` property, with PropertiesChanged notifications.
-`Desktop/Mode` in shell.conf persists 0 (Normal, default) or 1 (Efficient).
+`Desktop/Mode` in shell.conf persists 0 (Normal, default) or 1 (Efficient),
+and the mode the desktop was left in is the one it starts in; a first run
+starts in Normal.
 The settings client waits for confirmed service state, disables the control
 while unavailable/pending, and refreshes after a service restart.
-For this release, startup begins in Normal mode without overwriting the saved
-selection; Efficient mode remains available to activate at runtime.
 
 Efficient mode applies a bottom taskbar on the primary logical output:
 
 - One full-width taskbar surface owns the unified glass background and rounded
-  52px capsule. The launcher stays at the left; application icons are centred
-  on the taskbar, with fixed 32px base icons that shrink when space is limited.
+  52px capsule. The launcher stays at the left; application icons follow it
+  when `Dock/TaskbarAlignment` is left, or are centred on the bar when it is
+  centre (the default). `Dock/TaskbarIconSize` sets their size, 24–48 px with
+  32 as the baseline; icons still shrink below it when space runs out. The
+  status area keeps the right end in both alignments: the setting moves the
+  application group, as a desktop taskbar's does, not the tray.
 - The existing tray, custom status items, volume/network/battery, control
   center, notification button and two-line clock/date occupy the right area.
 - The status controls are hosted by the taskbar surface while retaining their
@@ -34,16 +38,19 @@ Efficient mode applies a bottom taskbar on the primary logical output:
   are restored on exit.
 
 Appearance is stored with the mode: `Dock/TaskbarHeight` (40–96, default 52),
-`Dock/TaskbarOpacity` (0.25–1, default 0.85), `Dock/TaskbarBlur` (0–1, default
-0.7, mapped to a 6–26 px blur sigma) and `Dock/TaskbarMagnification` (default
-on). `org.lingmo.Dock` exposes matching setters and read-only properties; the
-Settings page shows them only while efficient mode is active. The taskbar
-reuses the dock's own magnification, scaling icons about their centre inside
-the plate rather than lifting them out of the bar, so the bar keeps its height.
+`Dock/TaskbarIconSize` (24–48, default 32), `Dock/TaskbarOpacity` (0.25–1,
+default 0.85), `Dock/TaskbarBlur` (0–1, default 0.7, mapped to a 6–26 px blur
+sigma) and `Dock/TaskbarMagnification` (default on). `org.lingmo.Dock` exposes
+matching setters and read-only properties; the Settings page shows them only
+while efficient mode is active. The taskbar reuses the dock's own
+magnification, scaling icons about their centre inside the plate rather than
+lifting them out of the bar, so the bar keeps its height.
 
 The launcher in efficient mode is a shelf-anchored panel above the taskbar,
 not a full-screen wallpaper sheet: half the output wide and as tall as the
-space above the shelf, with a gap on either side. It paints an opaque themed
+space above the shelf, with a gap on either side. Its geometry follows the
+taskbar's height and the mode change, not only the dock's place.
+It paints an opaque themed
 surface and draws no wallpaper or blur inside it. Its grid is fixed at five
 columns (the panel is narrower than the output, which alone would give four),
 its search field spans the panel with its placeholder at the left edge, and
@@ -71,7 +78,17 @@ switch back, and it is parked on the output's far corner so its position still
 follows the output's size. Nothing reads that geometry in this mode; it paints
 nothing, takes no input, holds no exclusive zone and blurs nothing. This is an icon-based taskbar, not a copy of all Windows
 taskbar features. Existing Dock context menus, pinning and application-window
-grouping remain in use.
+grouping remain in use. An icon's tooltip names the application; on the
+taskbar it also names the window a click would bring forward, and a running
+application's bubble carries a picture of that window above the name. The
+picture is taken by the compositor itself, a frame or two after the pointer
+rests, and kept for a second so moving back and forth does not take it again;
+a minimized window uses the picture taken as it went. An application with two
+or more windows shows a list instead of the tooltip: one row per window, each
+with its picture and title, the active one highlighted, and a click brings
+that window forward. The list is a popup that takes input; it stays up while
+the pointer crosses the gap from the icon and closes once the pointer has
+left it too, so rows can be reached as well as read.
 
 Tests: Dock settings and D-Bus persistence, registrar release/reacquisition,
 repeated layout switching, work-area restoration, output resize, and bottom

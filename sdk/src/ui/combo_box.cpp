@@ -4,6 +4,7 @@
 
 #include "ui/color_provider.h"
 #include "ui/combo_box.h"
+#include "ui/glass_surface.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,10 +13,12 @@
 #include <unicode/uchar.h>
 #include <unicode/unistr.h>
 
+#include "ui/animation.h"
 #include "ui/icon.h"
 #include "ui/keys.h"
 #include "ui/label.h"
 #include "ui/menu.h"
+#include "ui/motion.h"
 #include "ui/painter.h"
 #include "ui/text_field.h"
 #include "ui/theme.h"
@@ -29,6 +32,8 @@ static constexpr double kChevron = 16;
 static constexpr double kIcon = 22;
 // Half the small spacing between the box and its list.
 static constexpr double kMenuGap = 3;
+// How far outside the trigger the focus ring sits, as a button's.
+static constexpr double kFocusInset = 3;
 
 // An editable box's field, as FishUI's contentItem: a bare text input.
 class ComboBox::EditField : public TextField
@@ -308,9 +313,18 @@ void ComboBox::layout()
     // A disabled combo box greys its text and arrow; the label
     // fades on its own, the arrow as far.
     m_label->setColor(enabled ? theme.text : theme.disabledText);
-    m_chevron->setColor(enabled ? theme.text : theme.disabledText);
+    // The arrow is a hint, not the content: it sits a step below the label, as
+    // a menu's does, so the eye reads the current item first.
+    m_chevron->setColor(enabled ? color(ColorId::ComboBoxChevron) : theme.disabledText);
     m_chevron->setOpacity(enabled ? 1 : 0.6);
     m_icon->setOpacity(enabled ? 1 : 0.6);
+}
+
+bool ComboBox::showsBackdrop() const
+{
+    // A field that types into the box paints its own well inside the trigger;
+    // only the trigger itself is glass.
+    return Theme::current().controlStyle == 1;
 }
 
 void ComboBox::paint(Painter& painter)
@@ -321,32 +335,20 @@ void ComboBox::paint(Painter& painter)
     const bool focused = m_field ? m_field->hasFocus() : hasFocus();
 
     if (theme.controlStyle == 1) {
-        // Liquid Glass: a trigger lifts like a button — translucent fill, the
-        // shadow outside it, then a dark contour with the light on top. The
-        // accent edge replaces the contour while the menu is open or the field
-        // has focus, rather than being drawn inside a white frame.
-        const Color bg = color(enabled && !m_field && m_pressed ? ColorId::ComboBoxBackgroundPressed
-                                                                 : ColorId::ComboBoxBackground);
-        if (enabled)
-            painter.drawOuterShadow(localRect(), theme.smallRadius, 5,
-                                    Color{0, 0, 0, uint8_t(theme.darkMode ? 50 : 20)}, {0, 1},
-                                    themeCorners());
-        painter.fillRoundedRect(localRect(), theme.smallRadius, bg, themeCorners());
-        const RectF rim = localRect().adjusted(0.5, 0.5, -0.5, -0.5);
-        const double rimRadius = std::max(0.0, theme.smallRadius - 0.5);
+        // The trigger is a lifted surface like a button's, drawn by the same
+        // material: the frame behind it, blurred, a veil for legibility and a
+        // lit edge. An open list keeps the trigger down — the list belongs to
+        // it — and the focus is the same ring a button draws, outside the
+        // shape, rather than a coloured border on it.
+        paintGlassSurface(painter, localRect(), theme.smallRadius, themeCorners(),
+                          {.enabled = enabled, .pressed = m_pressed || open,
+                           .hover = m_hoverAmount},
+                          color(enabled && !m_field && m_pressed ? ColorId::ComboBoxBackgroundPressed
+                                                                 : ColorId::ComboBoxBackground));
         if (enabled && (focused || open)) {
-            painter.strokeRoundedRect(rim, rimRadius, color(ColorId::ComboBoxFocusBorder),
-                                      painter.borderWidth(1), themeCorners());
-        } else {
-            painter.strokeRoundedRect(rim, rimRadius,
-                                      Color{0, 0, 0, uint8_t(enabled ? 18 : 8)},
-                                      painter.borderWidth(1), themeCorners());
-            const double rimA = enabled ? (m_pressed ? 0.16 : (m_hovered ? 0.30 : 0.22)) : 0.08;
-            painter.strokeLitRim(rim.adjusted(0.5, 0.5, -0.5, -0.5),
-                                 std::max(0.0, rimRadius - 0.5),
-                                 Color{255, 255, 255, uint8_t(std::min(1.0, rimA + 0.18) * 255)},
-                                 Color{0, 0, 0, uint8_t(rimA * 0.5 * 255)},
-                                 painter.borderWidth(1));
+            painter.strokeRoundedRect(localRect().adjusted(-kFocusInset, -kFocusInset, kFocusInset, kFocusInset),
+                                      theme.smallRadius + kFocusInset, color(ColorId::ComboBoxFocusBorder),
+                                      painter.borderWidth(2), themeCorners());
         }
     } else {
         const Color background = color(enabled && !m_field && m_pressed ? ColorId::ComboBoxBackgroundPressed
@@ -390,14 +392,34 @@ void ComboBox::openMenu(bool fromKeyboard)
     requestPaint();
 }
 
+void ComboBox::animateHover(double target)
+{
+    if (!window()) {
+        m_hoverAmount = target;
+        requestPaint();
+        return;
+    }
+    const double from = m_hoverAmount;
+    if (!m_hoverAnimation) {
+        m_hoverAnimation = std::make_unique<Animation>(window());
+        m_hoverAnimation->setSpring(Motion::state());
+    }
+    m_hoverAnimation->stop();
+    m_hoverAnimation->onUpdate = [this, from, target](double value) {
+        m_hoverAmount = from + (target - from) * value;
+        requestPaint();
+    };
+    m_hoverAnimation->start();
+}
+
 void ComboBox::pointerEnter()
 {
-    m_hovered = true;
+    animateHover(1);
 }
 
 void ComboBox::pointerLeave()
 {
-    m_hovered = false;
+    animateHover(0);
 }
 
 void ComboBox::pointerPress(const PointerEvent& event)

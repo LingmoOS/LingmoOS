@@ -11,6 +11,7 @@
 
 #include "ui/animation.h"
 #include "ui/frame_client.h"
+#include "ui/motion.h"
 
 namespace Lingmo::Shell {
 
@@ -173,8 +174,10 @@ public:
     double target() const { return m_to; }
 
 private:
-    // Radians per second: a 0.25 s response, nearly still after 0.2 s.
-    static constexpr double kFrequency = 2 * 3.14159265358979 / 0.25;
+    // Radians per second, from the shell's spring for something travelling
+    // into place: critically damped, so it eases out of rest and never passes
+    // its target.
+    inline static const double kFrequency = std::sqrt(ui::Motion::selection().stiffness);
     static constexpr double kRestDistance = 0.1;
     static constexpr double kRestSpeed = 5.0;
 

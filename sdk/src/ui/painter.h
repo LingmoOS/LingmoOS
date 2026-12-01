@@ -102,12 +102,13 @@ public:
     // A border inside the rect, as RoundedRectangle's.
     void strokeRoundedRect(const RectF& rect, double radius, Color color, int widthPx = 1,
                            Corners corners = Corners::Circular);
-    // A hairline that has a direction: `top` on the top edge and `bottom` on
-    // the bottom one, so a surface reads as lit from above (or, with the pair
-    // swapped, as a well light falls into). One stroke all the way round is a
-    // frame rather than an edge. `rect` is the line's own path, so pass the
-    // shape inset by half the width; the turns are circular arcs of `radius`,
-    // which is what a one-pixel line shows.
+    // A hairline that has a direction: `top` on the top edge, fading down the
+    // sides, and `bottom` rising at the bottom one, so a surface reads as lit
+    // from above (or, with the pair swapped, as a well light falls into). The
+    // fade is continuous — a rim drawn in two halves ends in a cap, a dot on
+    // the side where the light runs out. `rect` is the line's own path, so pass
+    // the shape inset by half the width; the turns are circular arcs of
+    // `radius`, which is what a one-pixel line shows.
     void strokeLitRim(const RectF& rect, double radius, Color top, Color bottom, double width);
     void fillEllipse(const RectF& rect, Color color);
     // How far past its rect a shadow of this blur shows.
@@ -132,11 +133,27 @@ public:
     // An Image, 0xAARRGGBB words not premultiplied, the same way.
     void drawImage(const Image& image, const RectF& rect);
 
+    // The frame's content under the controls that show it through, without
+    // those controls: what the window painted before them, in device pixels
+    // from the window's origin. Not owned — the window keeps it alive for the
+    // frame.
+    void setBackdrop(const SkImage* backdrop) { m_backdrop = backdrop; }
+    const SkImage* backdrop() const { return m_backdrop; }
+    // The backdrop under `rect` (logical, as this painter draws it), blurred by
+    // `sigma` logical pixels and clipped to the rounded shape, with `tint` laid
+    // over it. A control that shows the frame through itself draws this where
+    // it would otherwise fill.
+    void drawBackdrop(const RectF& rect, double radius, double sigma, Corners corners, Color tint);
+
     // Paths are antialiased and not snapped; widths are logical.
     void fillPath(const Path& path, Color color);
     void fillPath(const Path& path, const LinearGradient& gradient);
     void strokePath(const Path& path, Color color, double width, LineCap cap = LineCap::Round,
                     LineJoin join = LineJoin::Round);
+    // The same, its colour taken along a line: a stroke that has to change as
+    // it goes, as a lit rim does.
+    void strokePath(const Path& path, const LinearGradient& gradient, double width,
+                    LineCap cap = LineCap::Round, LineJoin join = LineJoin::Round);
 
     // An SVG file rasterised at the device size of the rect, which it fills;
     // a single-colour drawing takes the tint where it has coverage.
@@ -152,6 +169,7 @@ private:
     };
 
     SkCanvas* m_canvas;
+    const SkImage* m_backdrop = nullptr;
     double m_scale;
     PointF m_offset;
     double m_opacity = 1;

@@ -1,3 +1,109 @@
+lingmo-aurora (5.2.18+lingmo5u1) unstable; urgency=medium
+
+  * An application with two or more windows shows a list of them when its
+    icon is hovered, where the tooltip showed one name. One row per window:
+    its picture and its title, the active one highlighted, and a click brings
+    that window forward. A group is now told apart and reached without opening
+    its menu.
+  * The list is a popup that takes input, so the pointer can travel from the
+    icon to a row. It stays up while it crosses the gap and closes only after
+    the pointer has left the list too; a row that was clicked closes it at
+    once and activates its window.
+  * Each row's picture comes from the compositor's own grab, as the tooltip's
+    does, and shares the same per-window one-second cache and minimized-window
+    snapshot. A new DockThumbnailView paints the picture in both places, so
+    the tooltip and the list render a window the same way; the conversion was
+    moved out of the tooltip into it.
+
+ -- Lingmo OS Team <team@lingmo.org>  Tue, 01 Dec 2026 15:20:00 +0800
+
+
+lingmo-aurora (5.2.17+lingmo5u1) unstable; urgency=medium
+
+  * A running application's dock tooltip shows the window it would bring
+    forward, not only its name. The picture is the compositor's own grab of
+    that window, taken the same way the workspace's tiles are, so it shows the
+    window rather than whatever is on screen in front of it. A minimized
+    window uses the picture taken of it as it was minimized.
+  * The picture is asked for only after the pointer has rested 120 ms on the
+    icon, so sweeping across the dock does not capture every window on the
+    way, and it is kept for a second: moving back and forth between icons does
+    not ask again. The name is shown at once and the bubble grows into the
+    picture when the grab arrives, which is a frame or two later.
+  * The image is scaled to 512 px before it is converted for painting; the
+    conversion is per pixel, and a 4K window would cost more than a 224 px
+    preview is worth. DockTooltip::showPreview carries the picture and the
+    aspect the bubble is laid out by; without a grabber the tooltip stays text
+    only, which is what the tests and the manual dock have.
+
+ -- Lingmo OS Team <team@lingmo.org>  Tue, 01 Dec 2026 15:05:00 +0800
+
+
+lingmo-aurora (5.2.16+lingmo5u1) unstable; urgency=medium
+
+  * Efficient mode starts where it was left. The loader forced the mode to
+    Normal at every start while the taskbar was being refined, so the setting
+    a user chose only lasted until logout. Desktop/Mode is read now, the first
+    run of a machine is Normal, and everything the mode owns — the taskbar
+    plate, the status area inside it, the launcher's compact panel — is in
+    place from the first frame rather than after a manual switch. The window
+    manager's dock preferences read the same key, so they no longer disagree
+    with the dock about which mode is on.
+  * Taskbar alignment means what a taskbar's does: it moves the application
+    group. Left puts the icons next to the launcher, Center (the default, and
+    what the bar drew before) centres them on it. The status area stayed at
+    the right either way; before, choosing Center moved the tray into the
+    middle of the bar, under the icons that are always centred there.
+  * The taskbar's icons have a size of their own: Dock/TaskbarIconSize, 24 to
+    48 px, default 32, with setTaskbarIconSize and a taskbarIconSize property
+    on org.lingmo.Dock. The floating dock keeps Dock/IconSize; the two no
+    longer share one number, so a large dock does not force a large strip.
+  * A taskbar icon's tooltip now names the window the click would bring
+    forward, not only the application, so a group of windows is readable
+    without opening its menu.
+  * The launcher's compact panel is anchored above the shelf, so it follows
+    the taskbar's height and the mode change; it used to be laid out once and
+    stay at the old geometry when the bar grew.
+
+ -- Lingmo OS Team <team@lingmo.org>  Tue, 01 Dec 2026 14:40:00 +0800
+
+
+lingmo-aurora (5.2.15+lingmo5u1) unstable; urgency=medium
+
+  * The shell's motion is on the toolkit's numbers now, not on its own. It had
+    five of them: render-layer springs in response seconds, a notification
+    tween on a 380 ms bezier, the launcher's own tween and spring, the dock's
+    hand-rolled row choreography, and a scattering of 120 to 400 ms
+    ui::Animation calls across the status bar, the dock, the stage, the
+    control centre and the login screen.
+  * scene/motion.h carries the toolkit's six primitives — spatial and effects,
+    fast, default and slow — converted from Material's stiffness to this
+    layer's response: response = 2 pi / sqrt(stiffness). The shell's table is
+    the desktop's Standard scheme. tests/motion_tokens_test.cpp holds the two
+    headers to each other, so a change on either side that forgets the other
+    fails to build rather than drifting quietly.
+  * Every ui::Animation in the shell now names an intent from ui/motion.h:
+    the tray's chevron and its rows, the dock icon's running dot and its
+    badge, the tooltip, the OSD level track, the stage's tiles, the control
+    centre's height, the login screen's colours and picker. Colour and opacity
+    go on the effects springs, positions and sizes on the spatial ones.
+  * Shell::Tween — the notification centre's own value tween — drives
+    Motion::Solver now. The 380 ms bezier is gone, its rows retarget from
+    where they are with the speed they have, and a row dismissing no longer
+    needs a second duration of its own.
+  * Window opening takes the slow spatial spring (334 ms) and closing the
+    default one, since an exit needs less time than the arrival it follows;
+    a desk switch takes the slow one, and the launcher's cells read their
+    frequency from the selection spring.
+  * What stays on curves, deliberately: the recording and stopwatch pulses,
+    which loop and so have no end to settle at; the login screen's rejected
+    password shake, an oscillation with no single target; and the dock's drag
+    choreography and the launcher's page turns, which are timelines of key
+    frames rather than one change.
+
+ -- Lingmo OS Team <team@lingmo.org>  Tue, 01 Dec 2026 13:20:00 +0800
+
+
 lingmo-aurora (5.2.14+lingmo5u1) unstable; urgency=medium
 
   * Launcher folder overlay: keep it fully hidden while no folder is open,

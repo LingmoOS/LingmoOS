@@ -107,7 +107,7 @@ private:
 
 NotificationCard::NotificationCard(ui::Window *window)
     : m_surface(ui::Theme::current().background)
-    , m_progress(std::make_unique<Tween>(window, std::chrono::milliseconds(200), outCubic))
+    , m_progress(std::make_unique<Tween>(window))
 {
     setTracksHover(true);
 

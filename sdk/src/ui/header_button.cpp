@@ -14,6 +14,7 @@
 
 #include "ui/animation.h"
 #include "ui/icon_loader.h"
+#include "ui/motion.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
 #include "ui/window.h"
@@ -48,7 +49,14 @@ void HeaderButton::setChecked(bool checked)
     if (m_checked == checked)
         return;
     m_checked = checked;
+    paintState();
+}
+
+void HeaderButton::paintState()
+{
     requestPaint();
+    if (!m_plateVisible && parent())
+        parent()->requestPaint();
 }
 
 void HeaderButton::setHighlighted(bool highlighted)
@@ -56,7 +64,15 @@ void HeaderButton::setHighlighted(bool highlighted)
     if (m_highlighted == highlighted)
         return;
     m_highlighted = highlighted;
-    requestPaint();
+    paintState();
+}
+
+void HeaderButton::setPlateVisible(bool visible)
+{
+    if (m_plateVisible == visible)
+        return;
+    m_plateVisible = visible;
+    paintState();
 }
 
 void HeaderButton::setPlateAlphas(PlateAlphas light, PlateAlphas dark)
@@ -91,7 +107,7 @@ void HeaderButton::paint(Painter& painter)
     // The plate keeps the icon's parity, so both stay centred on the same pixel.
     const bool pressed = m_pressed || m_checked;
     const double effectiveHover = pressed ? 1.0 : m_hoverAmount;
-    if (isEnabled() && (pressed || effectiveHover > 0 || m_highlighted)) {
+    if (m_plateVisible && isEnabled() && (pressed || effectiveHover > 0 || m_highlighted)) {
         const PlateAlphas& alphas = dark ? m_dark : m_light;
         const double alpha = pressed ? alphas.pressed : alphas.hovered * effectiveHover;
         const int margin = int(std::lround(m_size * 0.1 * painter.scale()));
@@ -147,14 +163,13 @@ void HeaderButton::animateHover(double target)
     }
     if (!m_hoverAnimation) {
         m_hoverAnimation = std::make_unique<Animation>(window());
-        m_hoverAnimation->setDuration(std::chrono::milliseconds(110));
-        m_hoverAnimation->setEasing(Animation::Easing::OutCubic);
+        m_hoverAnimation->setSpring(Motion::state());
     }
     const double from = m_hoverAmount;
     m_hoverAnimation->stop();
     m_hoverAnimation->onUpdate = [this, from, target](double v) {
         m_hoverAmount = from + (target - from) * v;
-        requestPaint();
+        paintState();
     };
     m_hoverAnimation->start();
 }
@@ -176,7 +191,7 @@ void HeaderButton::pointerPress(const PointerEvent& event)
     if (event.button != MouseButton::Left)
         return;
     m_pressed = true;
-    requestPaint();
+    paintState();
 }
 
 void HeaderButton::pointerRelease(const PointerEvent& event)
@@ -184,7 +199,7 @@ void HeaderButton::pointerRelease(const PointerEvent& event)
     if (!m_pressed)
         return;
     m_pressed = false;
-    requestPaint();
+    paintState();
     if (localRect().contains(event.position) && onClicked)
         onClicked();
 }

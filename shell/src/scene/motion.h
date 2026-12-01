@@ -5,6 +5,8 @@
 #ifndef LINGMO_SCENE_MOTION_H_
 #define LINGMO_SCENE_MOTION_H_
 
+#include <numbers>
+
 namespace Lingmo::Scene::Motion {
 
 // How a spring moves, in the response / damping-ratio form. `response` is the
@@ -15,6 +17,43 @@ struct SpringParameters {
     double response = 0.35;
     double dampingRatio = 1;
 };
+
+namespace detail {
+
+// constexpr Newton, so the table below can be written from the stiffnesses the
+// toolkit publishes rather than from numbers someone converted by hand.
+constexpr double sqrtOf(double value)
+{
+    double guess = value > 1 ? value : 1;
+    for (int i = 0; i < 64; ++i)
+        guess = (guess + value / guess) / 2;
+    return guess;
+}
+
+} // namespace detail
+
+// The toolkit's six primitives, converted: ui/motion.h describes a spring by
+// Material's damping ratio and stiffness, this layer by response and damping
+// ratio, and they are the same curve — response = 2 * pi / sqrt(stiffness).
+// These are the desktop's scheme, Standard; the expressive pair lives in
+// ui/motion.h and the render layer, which is warped to a duration anyway, does
+// not switch to it. tests/motion_tokens_test.cpp holds the two headers to each
+// other, so a change on either side that forgets the other fails to build.
+inline constexpr SpringParameters kSpatialFast{2 * std::numbers::pi_v<double> / detail::sqrtOf(1400), 0.9};
+inline constexpr SpringParameters kSpatialDefault{2 * std::numbers::pi_v<double> / detail::sqrtOf(700), 0.9};
+inline constexpr SpringParameters kSpatialSlow{2 * std::numbers::pi_v<double> / detail::sqrtOf(300), 0.9};
+
+// Colour and opacity: critically damped, and never the same spring as a move.
+inline constexpr SpringParameters kEffectsFast{2 * std::numbers::pi_v<double> / detail::sqrtOf(3800), 1};
+inline constexpr SpringParameters kEffectsDefault{2 * std::numbers::pi_v<double> / detail::sqrtOf(1600), 1};
+inline constexpr SpringParameters kEffectsSlow{2 * std::numbers::pi_v<double> / detail::sqrtOf(800), 1};
+
+// What a piece of the shell is doing, as ui/motion.h names it.
+inline constexpr SpringParameters kState = kEffectsFast;     // a hover layer arriving
+inline constexpr SpringParameters kHover = kSpatialFast;     // a hover that scales or lifts
+inline constexpr SpringParameters kSelection = kSpatialFast; // something travelling into place
+inline constexpr SpringParameters kFade = kEffectsDefault;   // a fade, a scroll bar going quiet
+inline constexpr SpringParameters kSheet = kSpatialDefault;  // a panel arriving or leaving
 
 // --animation-duration-scale stretches every spring and tween, the way
 // ui::ScopedAnimationDurationScaleMode stretches Chromium's animations, so

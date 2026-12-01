@@ -114,11 +114,12 @@ TEST(WindowHintsTest, CenteredHeaderButtons)
     window.setContentView(std::move(column));
     window.show();
     window.grab();
-    // Close, maximize and minimize from the end, 4 px from it, 6 px down.
+    // Close, maximize and minimize from the end, 4 px from it, 6 px down, and
+    // touching: they are one group, so there is no pixel between them.
     const std::string dump = window.layoutDump();
-    EXPECT_NE(dump.find("logical 264 6 32 32"), std::string::npos) << dump;
-    EXPECT_NE(dump.find("logical 231 6 32 32"), std::string::npos) << dump;
-    EXPECT_NE(dump.find("logical 198 6 32 32"), std::string::npos) << dump;
+    EXPECT_NE(dump.find("device 264 6 32 32"), std::string::npos) << dump;
+    EXPECT_NE(dump.find("device 232 6 32 32"), std::string::npos) << dump;
+    EXPECT_NE(dump.find("device 200 6 32 32"), std::string::npos) << dump;
 }
 
 TEST(WindowHintsTest, ScrollBarDarkModeOverridesTheTheme)

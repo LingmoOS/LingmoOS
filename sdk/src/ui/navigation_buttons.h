@@ -13,7 +13,9 @@ namespace Lingmo::ui {
 class NavigationButtons : public HeaderButtonGroup
 {
 public:
-    NavigationButtons();
+    // `segment` is the square each of the two takes, `glyphSize` the chevron's:
+    // a file manager's header is 32 square, a settings window's the same.
+    explicit NavigationButtons(double segment = HeaderButtonGroup::kSegment, double glyphSize = 16);
 
     HeaderButton* back() const { return m_back; }
     HeaderButton* forward() const { return m_forward; }

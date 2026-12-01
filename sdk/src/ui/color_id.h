@@ -44,6 +44,9 @@ enum class ColorId : uint16_t {
     ComboBoxBackground,
     ComboBoxBackgroundPressed,
     ComboBoxFocusBorder,
+    // The arrow of a combo box's trigger: a hint beside the current item, not
+    // part of it, so it is drawn a step below the label.
+    ComboBoxChevron,
 
     // Check box and radio button indicators.
     ToggleBackground,

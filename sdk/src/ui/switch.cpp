@@ -9,6 +9,7 @@
 #include <chrono>
 
 #include "ui/animation.h"
+#include "ui/motion.h"
 #include "ui/painter.h"
 
 namespace Lingmo::ui {
@@ -40,15 +41,13 @@ void Switch::checkedChanged(bool animated)
     }
     if (!m_handleAnimation) {
         m_handleAnimation = std::make_unique<Animation>(window());
-        m_handleAnimation->setDuration(std::chrono::milliseconds(250));
-        m_handleAnimation->setEasing(Animation::Easing::OutSine);
+        m_handleAnimation->setSpring(Motion::toggle());
         m_handleAnimation->onUpdate = [this](double value) {
             m_handle = m_handleFrom + ((isChecked() ? 1 : 0) - m_handleFrom) * value;
             requestPaint();
         };
         m_colorAnimation = std::make_unique<Animation>(window());
-        m_colorAnimation->setDuration(std::chrono::milliseconds(125));
-        m_colorAnimation->setEasing(Animation::Easing::InOutCubic);
+        m_colorAnimation->setSpring(Motion::toggleColour());
         m_colorAnimation->onUpdate = [this](double value) {
             m_color = m_colorFrom + ((isChecked() ? 1 : 0) - m_colorFrom) * value;
             requestPaint();

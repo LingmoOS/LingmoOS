@@ -1,3 +1,262 @@
+lingmo-sdk (5.2.0+lingmo5u1) unstable; urgency=medium
+
+  * Motion is one language now, in ui/motion.h, instead of a duration and a
+    curve chosen inside each control. A change is a spring, as in Material 3
+    Expressive: stiffness and damping, measured in behaviour rather than in
+    milliseconds. A spring is interruptible — retarget one mid-flight and it
+    carries on from where it is, with the speed it has — and it is driven by
+    the frame interval, so it does not run faster on a 144 Hz screen.
+  * Two axes, and a control has to know which one it is on. Spatial moves —
+    position, size, radius — may overshoot, the way an object with mass does.
+    Effects, meaning colour and opacity, never may: an opacity past 1 is a
+    flash and a colour past its end is a glitch. The effects springs are the
+    same in both schemes.
+  * Two schemes, set by the product rather than by a control. Standard is the
+    default — 0.2% overshoot, felt as weight, because a glass surface that
+    bounces reads as a toy. Expressive is Material's own: the same springs,
+    less damping, a 9.5% peak on the fastest one.
+  * Ten intents are the only names a widget may use: state, hover, ripple,
+    rippleFade, selection, toggle, toggleColour, mark, fade, sheet. Each maps
+    onto one of six primitives; none is a number a widget may change.
+  * Animation gained setSpring: the same class drives a spring or a loop, and
+    reports exactly 1 when it settles, so a control that has finished paints
+    its resting pixels and a screenshot matches the still state.
+  * The ComboBox trigger's hover was a boolean: the plate jumped where a
+    button's eased in, on the same material, in the same window. It is a
+    measured amount now, on the same spring as every other hover.
+  * SegmentedControl's selected plate travels to its new item instead of
+    cutting, and each item's hover tint fades in and out of its own accord
+    rather than appearing under a pointer that has already left.
+  * CheckBox's tick and RadioButton's dot fade in as the plate fills, and are
+    simply there when code sets the value: a page loading its settings does
+    not animate at the user.
+  * A toast is now two springs, because it is two things: a place, which may
+    overshoot, and an opacity, which may not.
+  * The loops keep a duration and a curve — a loop has no end to settle at,
+    so a spring cannot drive it. Motion::indeterminate() and Motion::spin()
+    are the only two durations left in the toolkit.
+  * MotionTest covers the axes, both schemes, the settle times, the absence of
+    effects overshoot, the stability of one long frame and retargeting.
+
+ -- Lingmo OS Team <team@lingmo.org>  Tue, 01 Dec 2026 12:55:00 +0800
+
+
+lingmo-sdk (5.1.21+lingmo5u1) unstable; urgency=medium
+
+  * Applications installed by Flatpak were in no menu, and their icons were
+    missing: paths::dataDirectories() returned {"/usr/local/share",
+    "/usr/share"} outright. It never read XDG_DATA_DIRS, which is where a
+    session puts every other data directory, and Flatpak keeps its exported
+    entries, icons and MIME types in two of its own.
+  * It reads the variable now, with the pair it used to return as the default,
+    so a session that sets nothing sees exactly what it saw before.
+  * Flatpak's two export directories are added ahead of the rest, where
+    /etc/profile.d/flatpak.sh puts them, when they exist and the variable does
+    not name them: the shell is started by the display manager rather than by a
+    login shell, so that script may never have run.
+  * paths::dataHome() reads XDG_DATA_HOME for the same reason; unset, it is
+    ~/.local/share as before.
+
+ -- Lingmo OS Team <team@lingmo.org>  Tue, 01 Dec 2026 12:45:00 +0800
+
+lingmo-sdk (5.1.20+lingmo5u1) unstable; urgency=medium
+
+  * NavigationButtons takes the segment size and the glyph size it was fixed
+    to — 26 square, 16 glyph. A file manager's header is 32 square and a
+    chooser's 30, so the class was unusable where navigation buttons actually
+    live, and three applications had gone around it.
+  * A glyph button added to a group kept its own plate, so the pointer over it
+    drew a bead inside the plate — a circle laid on a pill, the very thing the
+    group exists to prevent. addButton(glyph) turns the button's plate off, as
+    addButton(button) already did.
+
+ -- Lingmo OS Team <team@lingmo.org>  Tue, 01 Dec 2026 12:05:00 +0800
+
+lingmo-sdk (5.1.19+lingmo5u1) unstable; urgency=medium
+
+  * The close, minimize and maximize buttons are one group now — one plate with
+    hairline dividers, as the toolbar's buttons already were. Three beads in a
+    row beside a title read as three more things on the header; a single plate
+    reads as one control. The row is 96 pixels wide rather than 98, because a
+    group has no gaps between its segments.
+  * HeaderButtonGroup takes its segment size (26 for glyphs, 32 for the window
+    controls) and can take a button of the caller's, so the maximize button
+    keeps swapping between "maximize" and "restore" while it sits in the group.
+  * The group draws its segments' hover and held states itself. A bead per
+    glyph inside a shared plate is a control laid on another control, which is
+    what the first attempt looked like. Segment corners are the theme's small
+    radius and their ends follow the plate's curve through a clip, so the middle
+    segment is a rounded rect rather than a circle.
+
+ -- Lingmo OS Team <team@lingmo.org>  Tue, 01 Dec 2026 11:40:00 +0800
+
+lingmo-sdk (5.1.18+lingmo5u1) unstable; urgency=medium
+
+  * examples/controls: a page for the controls the states page never showed —
+    a header's buttons and their group, a round image button, the window tab
+    bar, the sidebar, a settings row's choice, a list, a text area, dialog
+    buttons and a menu. --capture writes the page in both styles, and the menu
+    in the window of its own that it drops. Until now a change to a token or a
+    material was only ever looked at on the ten controls states carries.
+  * DialogButton::setDestructive(true) did nothing on a secondary button: the
+    flag only reached the fill of a primary one, and a secondary button keeps
+    its plain background, so "Delete" drew exactly the button "Cancel" draws.
+    The label takes DestructiveAction now, as macOS does; a primary destructive
+    button keeps the red fill it already had.
+
+ -- Lingmo OS Team <team@lingmo.org>  Tue, 01 Dec 2026 00:20:00 +0800
+
+lingmo-sdk (5.1.17+lingmo5u1) unstable; urgency=medium
+
+  * The lit rim ended in a cap: strokeLitRim() drew the top edge and the bottom
+    edge as two separate arcs with one flat colour each, so the light ran out at
+    mid-height on both sides of every control, in a round cap — a bright dot,
+    and then a side with nothing on it. The light looked cut off, because it
+    was.
+  * The rim is one stroke round the whole shape now, coloured by a vertical
+    gradient: full along the top and the turns under it, given up down the sides
+    by a little past halfway, and the bottom's shade rising to meet it. Nothing
+    on the edge begins or ends.
+  * Painter grows strokePath(path, gradient, width) for it.
+
+ -- Lingmo OS Team <team@lingmo.org>  Mon, 30 Nov 2026 20:35:00 +0800
+
+lingmo-sdk (5.1.16+lingmo5u1) unstable; urgency=medium
+
+  * The glass edge was lit all the way round: strokeLitRim() was given a bottom
+    colour at 55% of the top's white, so a plate had a white line under it as
+    well as over it. On a pale page that bottom line is the *most* visible part
+    of the edge, because the drop shadow sits in the pixel right below it: the
+    plate read as a bevel lit from both sides, not as something lit from above.
+  * The bottom is now the far end of the same light — a hairline of black 3.5%
+    in light mode, and in dark the same white at 45%, where a shade over a
+    near-black fill has nothing to darken. The top keeps its 0.50 and the dark
+    theme its 0.32 scale.
+  * This is not the all-round contour the material forbids: it is one side of a
+    directional edge, and with the white line gone it is what gives the plate a
+    bottom at all.
+
+ -- Lingmo OS Team <team@lingmo.org>  Mon, 30 Nov 2026 18:55:00 +0800
+
+lingmo-sdk (5.1.15+lingmo5u1) unstable; urgency=medium
+
+  * The combo box trigger read as a text field with a white outline, and the
+    outline was not a matter of taste: paintGlassSurface() drew the lit rim and
+    then a second, darker contour 2.5px inside it. Two parallel lines a couple
+    of pixels apart are a border however faint either one is, and at 35px tall
+    the pair merged into one grey frame. The contour is gone; the surface ends
+    at the light, as a glass edge does, and the shadow outside separates it from
+    the page. Buttons lose the same contour, which is where it came from.
+  * In dark mode the rim was white at 50% over a fill near 40, i.e. a visible
+    grey stroke all the way round every glass control, while the segmented
+    plate and the tab bar had already settled at 14-16% for the same reason.
+    The glass edge now carries a third of the light in dark mode too.
+  * The chevron was drawn in the label's ink at 16px, so it weighed more than
+    the item it points at. It takes a new ComboBoxChevron token: the text
+    colour at 65% in light mode, 70% in dark, as a menu's arrow does.
+  * Hover did nothing on the trigger: pointerEnter() and pointerLeave() set a
+    flag and never asked for a repaint, so the one surface that has to answer
+    the pointer was the one that did not. Both repaint now.
+  * Focus and an open list put a 1px accent border on the trigger while a
+    button draws a 2px ring outside itself; the trigger was the odd one out and
+    the border read as a blue outline rather than as focus. It now uses the
+    same ring, and an open list holds the trigger down.
+
+ -- Lingmo OS Team <team@lingmo.org>  Mon, 30 Nov 2026 14:20:00 +0800
+
+lingmo-sdk (5.1.14+lingmo5u1) unstable; urgency=medium
+
+  * Make the tab bar a track with a plate in it, instead of a white veil under
+    a white plate. In light mode its tray was 50% white, which on a light page
+    is the page's own colour; the plate's shadow was transparent; and the 1px
+    dark contour round the plate was the only thing separating the two. That
+    reads as a white sticker with a grey outline, and the more so the wider the
+    control.
+  * The tray is now a well: black 3.5% in light mode, white 7% in dark, the
+    same order as a field's and a track's. The plate takes a real shadow
+    (3.0 sigma, black 12% in light) and no contour; its edge is light alone,
+    and in dark mode only a hint, where a full-strength rim on a plate a few
+    levels above the tray turned into an outline.
+  * The tray loses its strokes as well: a dark one all the way round plus a lit
+    one framed the whole bar and put a second line beside the plate's edge.
+  * Give the tab style a 4px plate inset rather than the capsule's 2px: at two
+    pixels a plate's corner nearly touches the tray's and the gap reads
+    unevenly, which is what a capsule avoids by being a capsule.
+
+ -- Lingmo OS Team <team@lingmo.org>  Mon, 30 Nov 2026 13:10:00 +0800
+
+lingmo-sdk (5.1.13+lingmo5u1) unstable; urgency=medium
+
+  * Give SearchField's glyphs the placeholder's colour. They defaulted to the
+    label's ink while the placeholder sat at 40%, so a search pill drew a black
+    magnifier next to a pale word: two different semantics in one control, and
+    the eye went to the mark first. macOS keeps both at the same secondary, and
+    so does this; setGlyphColor() still overrides, and clearing the override
+    (none) returns to that placeholder colour rather than to the label's ink,
+    which is what it used to fall back to.
+
+ -- Lingmo OS Team <team@lingmo.org>  Mon, 30 Nov 2026 12:05:00 +0800
+
+lingmo-sdk (5.1.12+lingmo5u1) unstable; urgency=medium
+
+  * Flatten the Glass text field and search field. Both drew a well the way a
+    track is drawn — an 8-level vertical ramp, a dark 1px top edge and a lit
+    1px bottom one — which on a 40px-high box a thousand pixels wide reads as a
+    trench rather than as somewhere to type. A field is now one thin flat fill
+    (light mode black 16/255, dark mode white 18/255, about fifteen levels
+    under the page, the same as iOS's 12% field fill), with no outline and no
+    directional light; focus adds the 2px accent ring and a shadow outside and
+    changes nothing inside.
+  * Add paintGlassWell() to ui/glass_surface.h, so the other family has one
+    implementation too: the fill and the focus ring were copied in both fields,
+    and the ring's geometry is now shared rather than repeated.
+  * Keep the directional light where the eye looks into the shape: the switch
+    and slider tracks and the progress bar are unchanged.
+
+ -- Lingmo OS Team <team@lingmo.org>  Mon, 30 Nov 2026 11:20:00 +0800
+
+lingmo-sdk (5.1.11+lingmo5u1) unstable; urgency=medium
+
+  * Move the glass surface into one implementation, ui/glass_surface.h:
+    paintGlassSurface() draws the backdrop, the veil over it, the shadow
+    outside the shape and the lit edge, and falls back to a solid fill where
+    there is no copy of the frame. Button and the ComboBox trigger now call it
+    instead of each carrying its own copy of the material, so the two agree by
+    construction rather than by review.
+  * Paint the backdrop copy over the glass views' own rects instead of the
+    whole window (collectBackdropRegion, two device pixels of outset). A window
+    with one small glass button pays for that button's area, not for a second
+    full paint; the parts of the copy nobody samples are never drawn.
+  * Give the ComboBox trigger the button's edge: 1.5px lit rim with a direction
+    and no dark contour, and the accent edge alone while the box has focus or
+    its list is open. Its 1px white line plus contour read as a frame next to
+    the button's glass.
+  * Drop the selected tab's dark contour for the same reason: the outer shadow
+    holds its silhouette, and the contour only outlined it.
+
+ -- Lingmo OS Team <team@lingmo.org>  Mon, 30 Nov 2026 10:40:00 +0800
+
+lingmo-sdk (5.1.10+lingmo5u1) unstable; urgency=medium
+
+  * Give the Glass button a backdrop to be glass over. Its fill was a white
+    veil, which is a frosted panel rather than Liquid Glass: measured, the
+    button read 251 on a 245 page while an iOS 26 glass capsule on white reads
+    240-243, darker than the page and with no outline. The window now paints
+    one copy of the frame without the glass controls (Window::Backdrop), and a
+    control that shows it through itself samples its own part, blurs it by 12
+    logical pixels (Painter::drawBackdrop) and lays a faint tint over it: light
+    mode black 10/255, dark mode white 14/255.
+  * Add View::showsBackdrop(), false by default and overridden by Button in the
+    glass level. The backdrop pass runs only when a visible view asks for one,
+    and leaves those views and their children out of the copy, so a window
+    without glass paints what it painted before.
+  * Keep a solid fallback where no offscreen surface is available, and say so:
+    without a backdrop the control is an approximation, not the material.
+  * Add the glass-over-content band to the state page, since a backdrop over a
+    flat page is indistinguishable from a flat fill.
+
+ -- Lingmo OS Team <team@lingmo.org>  Mon, 30 Nov 2026 09:05:00 +0800
+
 lingmo-sdk (5.1.9+lingmo5u1) unstable; urgency=medium
 
   * Rework the Glass button's ripple. A filled circle can only darken a plate

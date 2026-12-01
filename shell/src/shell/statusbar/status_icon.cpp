@@ -250,6 +250,8 @@ void ClockItem::setRecording(bool recording)
     m_label->setDropShadow(false);
     if (ui::Window *surface = window()) {
         m_recordingAnimation = std::make_unique<ui::Animation>(surface);
+        // A loop has no end to settle at, so it keeps a duration and a curve;
+        // the toolkit's only two durations are indeterminate() and spin().
         m_recordingAnimation->setDuration(std::chrono::milliseconds(1400));
         m_recordingAnimation->setEasing(ui::Animation::Easing::InOutQuad);
         m_recordingAnimation->setLoops(ui::Animation::Infinite);
@@ -337,6 +339,7 @@ void RecordingItem::setRecording(bool recording)
     setElapsed(0);
     if (ui::Window *surface = window()) {
         m_pulse = std::make_unique<ui::Animation>(surface);
+        // A loop, as above: a curve, not a spring.
         m_pulse->setDuration(std::chrono::milliseconds(1400));
         m_pulse->setEasing(ui::Animation::Easing::InOutQuad);
         m_pulse->setLoops(ui::Animation::Infinite);

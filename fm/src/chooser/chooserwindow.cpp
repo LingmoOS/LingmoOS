@@ -22,6 +22,7 @@
 #include "ui/combo_box.h"
 #include "ui/dialog_window.h"
 #include "ui/header_button.h"
+#include "ui/navigation_buttons.h"
 #include "ui/icon.h"
 #include "ui/keys.h"
 #include "ui/label.h"
@@ -328,14 +329,11 @@ public:
         m_places = std::make_unique<PlacesModel>();
         places = addChild<ChooserPlaces>(chooser, *m_places);
 
-        back = addChild<ui::HeaderButton>(std::string(), 30);
-        back->setGlyph("chevron-left", 16);
+        navigation = addChild<ui::NavigationButtons>(30);
+        back = navigation->back();
+        forward = navigation->forward();
         back->onClicked = [this] { m_chooser.back(); };
-        forward = addChild<ui::HeaderButton>(std::string(), 30);
-        forward->setGlyph("chevron-right", 16);
         forward->onClicked = [this] { m_chooser.forward(); };
-        for (ui::HeaderButton* button : {back, forward})
-            button->setPlateAlphas({0.17, 0.26}, {0.21, 0.15});
         pathBar = addChild<ChooserPathBar>(chooser);
         pathBar->onClosed = [this] { list->contentView()->setFocus(); };
 
@@ -471,6 +469,7 @@ public:
     }
 
     ChooserPlaces* places;
+    ui::NavigationButtons* navigation;
     ui::HeaderButton* back;
     ui::HeaderButton* forward;
     ChooserPathBar* pathBar;
@@ -502,10 +501,9 @@ protected:
         back->setEnabled(m_chooser.folder().canGoBack());
         forward->setEnabled(m_chooser.folder().canGoForward());
         double x = left + kLargeSpacing;
-        back->setGeometry({x, y, 30, 30});
-        x += 30 + kSmallSpacing / 2;
-        forward->setGeometry({x, y, 30, 30});
-        x += 30 + kSmallSpacing / 2 + kSmallSpacing / 2;
+        // One plate: two 30-pixel squares with no pixel between them.
+        navigation->setGeometry({x, y, 60, 30});
+        x += 60 + kSmallSpacing;
         pathBar->setGeometry({x, y, left + width - kLargeSpacing - x, 30});
         y += 30 + kLargeSpacing;
 

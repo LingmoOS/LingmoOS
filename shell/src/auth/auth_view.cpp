@@ -18,6 +18,7 @@
 #include "base/i18n.h"
 #include "base/locale.h"
 #include "ui/animation.h"
+#include "ui/motion.h"
 #include "ui/application.h"
 #include "ui/image_view.h"
 #include "ui/label.h"
@@ -70,19 +71,19 @@ ui::Color mix(ui::Color from, ui::Color to, double t)
 }
 
 // A change of the target animates from where the value is now. The first
-// value is taken as it is.
+// value is taken as it is. The motion is the shell's: a spring from
+// ui/motion.h, named by what is changing rather than by how long it takes.
 template<typename T>
 class Behavior
 {
 public:
-    Behavior(ui::Window *window, int milliseconds, ui::Animation::Easing easing,
+    Behavior(ui::Window *window, ui::Motion::Spring spring,
              std::function<T(T, T, double)> interpolate, std::function<void()> changed)
         : m_animation(window)
         , m_interpolate(std::move(interpolate))
         , m_changed(std::move(changed))
     {
-        m_animation.setDuration(std::chrono::milliseconds(milliseconds));
-        m_animation.setEasing(easing);
+        m_animation.setSpring(spring);
         m_animation.onUpdate = [this](double t) {
             m_value = m_interpolate(m_from, m_to, t);
             m_changed();
@@ -216,7 +217,7 @@ public:
     static constexpr double kSize = 64;
 
     explicit Avatar(ui::Window *window)
-        : m_hover(window, 140, ui::Animation::Easing::Linear, numberInterpolation(), [this] {
+        : m_hover(window, ui::Motion::state(), numberInterpolation(), [this] {
             // A picture shows through the dim; an initial would cross the arrows.
             m_initial->setOpacity(1 - m_hover.value());
             m_overlay->requestPaint();
@@ -963,9 +964,9 @@ class PasswordField final : public ui::View
 {
 public:
     explicit PasswordField(ui::Window *window)
-        : m_fill(window, 140, ui::Animation::Easing::Linear, colorInterpolation(),
+        : m_fill(window, ui::Motion::state(), colorInterpolation(),
                  [this] { m_pill->requestPaint(); })
-        , m_border(window, 140, ui::Animation::Easing::Linear, colorInterpolation(),
+        , m_border(window, ui::Motion::state(), colorInterpolation(),
                    [this] { m_pill->requestPaint(); })
         , m_shake(window)
     {
@@ -990,6 +991,8 @@ public:
         };
         m_go = m_pill->addChild<GoButton>(window, this);
 
+        // A shake is an oscillation with no single target to settle at, so it
+        // is a curve and a duration; a spring cannot ring that way.
         m_shake.setDuration(std::chrono::milliseconds(400));
         m_shake.setEasing(ui::Animation::Easing::Linear);
         m_shake.onUpdate = [this](double t) { setShakeOffset(shakeAt(t * 400)); };
@@ -1090,9 +1093,9 @@ private:
     public:
         GoButton(ui::Window *window, PasswordField *field)
             : m_field(field)
-            , m_color(window, 120, ui::Animation::Easing::Linear, colorInterpolation(),
+            , m_color(window, ui::Motion::state(), colorInterpolation(),
                       [this] { requestPaint(); })
-            , m_opacity(window, 140, ui::Animation::Easing::Linear, numberInterpolation(), [this] {
+            , m_opacity(window, ui::Motion::fade(), numberInterpolation(), [this] {
                 setOpacity(m_opacity.value());
                 setVisible(m_opacity.value() > 0);
             })
@@ -1175,7 +1178,7 @@ class ErrorLabel final : public ui::View
 {
 public:
     explicit ErrorLabel(ui::Window *window)
-        : m_opacity(window, 180, ui::Animation::Easing::OutCubic, numberInterpolation(),
+        : m_opacity(window, ui::Motion::fade(), numberInterpolation(),
                     [this] { setOpacity(m_opacity.value()); })
     {
         m_label = addChild<RaisedLabel>(13, 400, ui::Color {255, 184, 184, 255},
@@ -1252,8 +1255,7 @@ AuthScreen::AuthScreen(ui::Window *window, AuthController *controller)
     m_picker->setEnabled(false);
     m_picker->setOpacity(0);
     m_pickerFade = std::make_unique<ui::Animation>(window);
-    m_pickerFade->setDuration(std::chrono::milliseconds(180));
-    m_pickerFade->setEasing(ui::Animation::Easing::OutCubic);
+    m_pickerFade->setSpring(ui::Motion::fade());
     m_pickerFade->onUpdate = [this](double t) {
         m_pickerProgress = m_pickerFrom + ((m_pickerOpen ? 1 : 0) - m_pickerFrom) * t;
         updatePicker();

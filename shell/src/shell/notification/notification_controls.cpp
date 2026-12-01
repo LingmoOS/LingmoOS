@@ -78,7 +78,7 @@ static void paintCross(ui::Painter &painter, ui::PointF centre, double length, u
 ClearButton::ClearButton(ui::Window *window, Kind kind)
     : m_kind(kind)
     , m_confirm(kind == Kind::Clear)
-    , m_progress(std::make_unique<Tween>(window, std::chrono::milliseconds(240), outCubic))
+    , m_progress(std::make_unique<Tween>(window))
 {
     m_label = addChild<ui::Label>(tr("Clear"));
     m_label->setWeight(500);

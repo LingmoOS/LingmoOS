@@ -38,6 +38,7 @@ DockSettings::DockSettings(std::string path)
                                  const bool opacity = values.taskbarOpacity != m_taskbarOpacity;
                                  const bool blur = values.taskbarBlur != m_taskbarBlur;
                                  const bool magnify = values.taskbarMagnification != m_taskbarMagnification;
+                                 const bool taskbarIcons = values.taskbarIconSize != m_taskbarIconSize;
                                  const bool mode = !m_modeSet && values.efficientMode != m_efficientMode;
                                  if (!m_modeSet) m_efficientMode = values.efficientMode;
                                  m_iconSize = values.iconSize;
@@ -51,6 +52,7 @@ DockSettings::DockSettings(std::string path)
                                  m_bounceOnLaunch = values.bounceOnLaunch;
                                  m_taskbarAlignment = values.taskbarAlignment;
                                  m_taskbarSearch = values.taskbarSearch;
+                                 m_taskbarIconSize = values.taskbarIconSize;
                                  m_taskbarHeight = values.taskbarHeight;
                                  m_taskbarOpacity = values.taskbarOpacity;
                                  m_taskbarBlur = values.taskbarBlur;
@@ -80,6 +82,10 @@ DockSettings::DockSettings(std::string path)
                                  if (opacity) taskbarOpacityChanged();
                                  if (blur) taskbarBlurChanged();
                                  if (magnify) taskbarMagnificationChanged();
+                                 if (taskbarIcons) {
+                                     taskbarIconSizeChanged();
+                                     iconSizeChanged();
+                                 }
                              });
 }
 
@@ -106,9 +112,11 @@ DockSettings::Values DockSettings::load(const std::string &path)
     if (!settings.contains("Dock/BounceOnLaunch"))
         settings.setValue("Dock/BounceOnLaunch", true);
     if (!settings.contains("Dock/TaskbarAlignment"))
-        settings.setValue("Dock/TaskbarAlignment", int(AlignLeft));
+        settings.setValue("Dock/TaskbarAlignment", int(AlignCenter));
     if (!settings.contains("Dock/TaskbarSearch"))
         settings.setValue("Dock/TaskbarSearch", int(SearchHidden));
+    if (!settings.contains("Dock/TaskbarIconSize"))
+        settings.setValue("Dock/TaskbarIconSize", kTaskbarIconSize);
     if (!settings.contains("Dock/TaskbarHeight"))
         settings.setValue("Dock/TaskbarHeight", kDefaultTaskbarHeight);
     if (!settings.contains("Dock/TaskbarOpacity"))
@@ -120,10 +128,8 @@ DockSettings::Values DockSettings::load(const std::string &path)
     settings.sync();
 
     Values values;
-    // Efficient mode is temporarily disabled while the taskbar/start-menu
-    // implementation is being refined. Keep the persisted value intact so it
-    // can be restored when the feature is enabled again.
-    values.efficientMode = false;
+    // The mode the desktop was left in; a first run starts in Normal.
+    values.efficientMode = settings.intValue("Desktop/Mode", 0) == 1;
     values.iconSize = int(settings.intValue("Dock/IconSize", kBaseIconSize));
     values.direction = Direction(settings.intValue("Dock/Direction", Bottom));
     values.visibility = Visibility(settings.intValue("Dock/Visibility", AlwaysShow));
@@ -134,8 +140,10 @@ DockSettings::Values DockSettings::load(const std::string &path)
     const double factor = settings.doubleValue("Dock/MagnificationFactor", 1.5);
     values.magnificationFactor = std::clamp(std::isfinite(factor) ? factor : 1.5, 1.0, 2.0);
     values.bounceOnLaunch = settings.boolValue("Dock/BounceOnLaunch", true);
-    values.taskbarAlignment = TaskbarAlignment(settings.intValue("Dock/TaskbarAlignment", AlignLeft));
+    values.taskbarAlignment = TaskbarAlignment(settings.intValue("Dock/TaskbarAlignment", AlignCenter));
     values.taskbarSearch = TaskbarSearch(settings.intValue("Dock/TaskbarSearch", SearchHidden));
+    values.taskbarIconSize = std::clamp(int(settings.intValue("Dock/TaskbarIconSize", kTaskbarIconSize)),
+                                        kMinTaskbarIconSize, kMaxTaskbarIconSize);
     values.taskbarHeight = std::clamp(int(settings.intValue("Dock/TaskbarHeight", kDefaultTaskbarHeight)),
                                       kMinTaskbarHeight, kMaxTaskbarHeight);
     values.taskbarOpacity = std::clamp(settings.doubleValue("Dock/TaskbarOpacity", 0.85), 0.25, 1.0);
@@ -258,6 +266,17 @@ void DockSettings::setTaskbarSearch(TaskbarSearch search)
     m_taskbarSearch = search;
     write("Dock/TaskbarSearch", search);
     taskbarSearchChanged();
+}
+
+void DockSettings::setTaskbarIconSize(int size)
+{
+    size = std::clamp(size, kMinTaskbarIconSize, kMaxTaskbarIconSize);
+    if (size == m_taskbarIconSize) return;
+    m_taskbarIconSize = size;
+    write("Dock/TaskbarIconSize", size);
+    taskbarIconSizeChanged();
+    // The dock's metrics and its strut follow the size it is drawn at.
+    iconSizeChanged();
 }
 
 void DockSettings::setTaskbarHeight(int height)

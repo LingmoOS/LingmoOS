@@ -4,6 +4,7 @@
 #pragma once
 
 
+#include <algorithm>
 #include <string>
 
 #include "base/signal.h"
@@ -34,8 +35,11 @@ public:
     // The icon size the dock's metrics scale from.
     static constexpr int kBaseIconSize = 54;
     // The icon size of the efficient taskbar, where the bar is a full-width
-    // strip rather than a floating dock.
+    // strip rather than a floating dock. The settings page may change it
+    // within these bounds.
     static constexpr int kTaskbarIconSize = 32;
+    static constexpr int kMinTaskbarIconSize = 24;
+    static constexpr int kMaxTaskbarIconSize = 48;
 
     // `path` is shell.conf.
     explicit DockSettings(std::string path);
@@ -68,11 +72,22 @@ public:
     base::Signal<> taskbarMagnificationChanged;
     enum TaskbarAlignment { AlignLeft = 0, AlignCenter = 1 };
     enum TaskbarSearch { SearchHidden = 0, SearchShown = 1 };
+    // Where the taskbar's application group sits: at the launcher's right, or
+    // centred on the bar. The status area keeps the right end either way.
     TaskbarAlignment taskbarAlignment() const { return m_taskbarAlignment; }
     void setTaskbarAlignment(TaskbarAlignment alignment);
     TaskbarSearch taskbarSearch() const { return m_taskbarSearch; }
     void setTaskbarSearch(TaskbarSearch search);
-    int iconSize() const { return m_efficientMode ? kTaskbarIconSize : m_iconSize; }
+    // The taskbar's own icon size, independent of the dock's.
+    int taskbarIconSize() const { return m_taskbarIconSize; }
+    void setTaskbarIconSize(int size);
+    base::Signal<> taskbarIconSizeChanged;
+    // Never taller than the strip it sits in: a 48 px icon in a 40 px bar
+    // would be drawn above it.
+    int iconSize() const
+    {
+        return m_efficientMode ? std::min(m_taskbarIconSize, m_taskbarHeight - 8) : m_iconSize;
+    }
     // Written once the size has stopped changing for a moment, as a slider
     // drags it.
     void setIconSize(int iconSize);
@@ -125,8 +140,9 @@ private:
         bool magnification = true;
         double magnificationFactor = 1.5;
         bool bounceOnLaunch = true;
-        TaskbarAlignment taskbarAlignment = AlignLeft;
+        TaskbarAlignment taskbarAlignment = AlignCenter;
         TaskbarSearch taskbarSearch = SearchHidden;
+        int taskbarIconSize = kTaskbarIconSize;
     };
 
     static Values load(const std::string &path);
@@ -149,8 +165,9 @@ private:
     bool m_magnification = true;
     double m_magnificationFactor = 1.5;
     bool m_bounceOnLaunch = true;
-    TaskbarAlignment m_taskbarAlignment = AlignLeft;
+    TaskbarAlignment m_taskbarAlignment = AlignCenter;
     TaskbarSearch m_taskbarSearch = SearchHidden;
+    int m_taskbarIconSize = kTaskbarIconSize;
     base::Timer m_iconSizeSave;
     base::Job m_load;
 };

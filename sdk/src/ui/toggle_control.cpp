@@ -7,8 +7,10 @@
 #include <algorithm>
 #include <utility>
 
+#include "ui/animation.h"
 #include "ui/keys.h"
 #include "ui/label.h"
+#include "ui/motion.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
 
@@ -119,8 +121,30 @@ void ToggleControl::toggle()
         onToggled(m_checked);
 }
 
-void ToggleControl::checkedChanged(bool)
+void ToggleControl::checkedChanged(bool animated)
 {
+    animateMark(isChecked(), animated);
+}
+
+void ToggleControl::animateMark(bool shown, bool animated)
+{
+    m_markTo = shown ? 1 : 0;
+    if (!animated || !window()) {
+        m_mark = m_markTo;
+        requestPaint();
+        return;
+    }
+    if (!m_markAnimation) {
+        m_markAnimation = std::make_unique<Animation>(window());
+        m_markAnimation->setSpring(Motion::mark());
+        m_markAnimation->onUpdate = [this](double value) {
+            m_mark = m_markFrom + (m_markTo - m_markFrom) * value;
+            requestPaint();
+        };
+    }
+    m_markFrom = m_mark;
+    m_markAnimation->stop();
+    m_markAnimation->start();
 }
 
 void ToggleControl::pointerEnter()

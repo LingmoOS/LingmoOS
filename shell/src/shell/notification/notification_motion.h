@@ -4,34 +4,26 @@
 #pragma once
 
 
-#include <chrono>
 #include <cstdint>
 #include <functional>
 
 #include "ui/frame_client.h"
+#include "ui/motion.h"
 
 namespace Lingmo::Shell {
 
-// The notifications' motion: 380 ms on cubic-bezier(0.25, 1, 0.5, 1).
-inline constexpr std::chrono::milliseconds kMotionDuration {380};
-double motionEasing(double progress);
-// Out cubic: 1 - (1 - t)^3.
-double outCubic(double progress);
-
-// One value animated on its window's frames: a new target starts from what
-// is drawn now; without animation
-// it is there at once.
+// One value animated on its window's frames, by a spring from ui/motion.h —
+// the same springs the toolkit's controls use. A new target bends the move
+// from where the value is, with the speed it has, instead of restarting it;
+// without animation the value is there at once.
 class Tween : public ui::FrameClient
 {
 public:
-    using Easing = double (*)(double);
+    explicit Tween(ui::Window *window, ui::Motion::Spring spring = ui::Motion::sheet());
 
-    explicit Tween(ui::Window *window, std::chrono::milliseconds duration = kMotionDuration,
-                   Easing easing = motionEasing);
-
-    double value() const { return m_value; }
+    double value() const { return m_solver.position(); }
     double target() const { return m_to; }
-    void setDuration(std::chrono::milliseconds duration) { m_duration = duration; }
+    void setSpring(ui::Motion::Spring spring) { m_solver.setSpring(spring); }
 
     void setTarget(double target, bool animate);
     // Stops where it is going.
@@ -45,13 +37,9 @@ protected:
     void tick(uint64_t frameTimeNs) override;
 
 private:
-    std::chrono::milliseconds m_duration;
-    Easing m_easing;
-    double m_value = 0;
-    double m_from = 0;
+    ui::Motion::Solver m_solver;
     double m_to = 0;
-    uint64_t m_startNs = 0;
+    uint64_t m_lastNs = 0;
 };
 
 } // namespace Lingmo::Shell
-

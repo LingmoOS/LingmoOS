@@ -280,10 +280,10 @@ protected:
             const bool glass = theme.controlStyle == 1;
             const double radius = pill.height / 2;
             if (glass) {
-                // Liquid Glass: the raised tab is a plate, so it lifts — outside
-                // shadow, fill, then the dark contour and the lit top edge. The
-                // contour holds the silhouette; the tab bar behind it is glass
-                // too, and a pale pill on it has no edge of its own.
+                // The raised tab is a plate, so it lifts: the shadow outside the
+                // shape, the fill, and an edge that is light with a direction.
+                // No dark contour — the shadow already holds the silhouette, and
+                // a contour is what turned the pale plates into outlines.
                 if (selected)
                     painter.drawOuterShadow(pill, radius, 5,
                                             theme.darkMode ? Color{0, 0, 0, 55} : Color{0, 0, 0, 22},
@@ -291,13 +291,11 @@ protected:
                 painter.fillRoundedRect(pill, radius, fill, Corners::Circular);
                 if (selected) {
                     const double rimA = theme.darkMode ? 0.22 : 0.40;
-                    const RectF rim = pill.adjusted(0.5, 0.5, -0.5, -0.5);
-                    painter.strokeRoundedRect(rim, radius - 0.5, Color{0, 0, 0, 18},
-                                              painter.borderWidth(1), Corners::Circular);
-                    painter.strokeLitRim(rim.adjusted(0.5, 0.5, -0.5, -0.5), radius - 1,
+                    const RectF rim = pill.adjusted(0.75, 0.75, -0.75, -0.75);
+                    painter.strokeLitRim(rim, radius - 0.75,
                                          Color{255, 255, 255, uint8_t(std::min(1.0, rimA + 0.20) * 255)},
-                                         Color{0, 0, 0, uint8_t(rimA * 0.45 * 255)},
-                                         painter.borderWidth(1));
+                                         Color{255, 255, 255, uint8_t(rimA * 0.30 * 255)},
+                                         1.5);
                 }
             } else {
                 painter.drawSmoothRectangle(pill, radius, fill, edge.a > 0 ? 1 : 0, edge);

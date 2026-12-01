@@ -6,9 +6,10 @@
 
 namespace Lingmo::ui {
 
-NavigationButtons::NavigationButtons()
-    : m_back(addButton("chevron-left"))
-    , m_forward(addButton("chevron-right"))
+NavigationButtons::NavigationButtons(double segment, double glyphSize)
+    : HeaderButtonGroup(segment)
+    , m_back(addButton("chevron-left", glyphSize))
+    , m_forward(addButton("chevron-right", glyphSize))
 {
 }
 

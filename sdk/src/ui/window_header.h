@@ -12,6 +12,7 @@
 namespace Lingmo::ui {
 
 class HeaderButton;
+class HeaderButtonGroup;
 
 // A window header: a bar that moves the window, toggles maximize on a
 // double click, and holds the window buttons at its end, with room for a
@@ -54,9 +55,12 @@ private:
     double m_buttonMargin = 4;
     bool m_buttonsCentered = false;
     View* m_content = nullptr;
-    HeaderButton* m_minimize;
-    HeaderButton* m_maximize;
-    HeaderButton* m_close;
+    // One plate for the three, as a toolbar group: three separate beads beside
+    // a window's content read as three more things on it.
+    HeaderButtonGroup* m_buttons;
+    HeaderButton* m_minimize = nullptr;
+    HeaderButton* m_maximize = nullptr;
+    HeaderButton* m_close = nullptr;
 };
 
 } // namespace Lingmo::ui

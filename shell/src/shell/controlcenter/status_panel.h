@@ -44,8 +44,6 @@ inline constexpr double kBackgroundRadius = kWindowRadius - kBackgroundMargin;
 inline constexpr double kHeaderHeight = 28;
 inline constexpr double kSectionSpacing = 8;
 inline constexpr double kSeparatorSpacing = 12;
-// The height animation: FrameTween's.
-inline constexpr std::chrono::milliseconds kHeightDuration {380};
 } // namespace status_panel
 
 // A list row of the status panels: an ItemDelegate with a round badge, a

@@ -20,6 +20,7 @@
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkGradient.h"
+#include "include/effects/SkImageFilters.h"
 
 #include "ui/icon_loader.h"
 #include "ui/image.h"
@@ -192,31 +193,35 @@ void Painter::strokeLitRim(const RectF& rect, double radius, Color top, Color bo
     const double w = rect.width;
     const double h = rect.height;
 
-    // From the left edge over the top to the right edge. Positive angles run
-    // anticlockwise on screen, so the turns are negative.
-    Path above;
-    above.moveTo({x, y + r});
+    // One stroke round the whole shape, not two arcs with ends: the light has a
+    // direction, and a direction that stops is a cap — a dot on the side where
+    // the top edge runs out. Drawn as a gradient, the light gives itself up as
+    // it goes down the sides and the bottom's shade rises to meet it, so there
+    // is no place on the edge where anything begins or ends.
+    Path rim;
+    rim.moveTo({x + r, y});
+    rim.lineTo({x + w - r, y});
     if (r > 0) {
-        above.arcTo({x, y, 2 * r, 2 * r}, 180, -90);
-        above.lineTo({x + w - r, y});
-        above.arcTo({x + w - 2 * r, y, 2 * r, 2 * r}, 90, -90);
+        rim.arcTo({x + w - 2 * r, y, 2 * r, 2 * r}, 90, -90);
+        rim.lineTo({x + w, y + h - r});
+        rim.arcTo({x + w - 2 * r, y + h - 2 * r, 2 * r, 2 * r}, 0, -90);
+        rim.lineTo({x + r, y + h});
+        rim.arcTo({x, y + h - 2 * r, 2 * r, 2 * r}, 270, -90);
+        rim.lineTo({x, y + r});
+        rim.arcTo({x, y, 2 * r, 2 * r}, 180, -90);
     } else {
-        above.lineTo({x + w, y});
+        rim.lineTo({x + w, y + h});
+        rim.lineTo({x, y + h});
     }
-    strokePath(above, top, width, LineCap::Round);
+    rim.close();
 
-    // The bottom edge, and the two corners under it.
-    Path below;
-    below.moveTo({x + r, y + h});
-    if (r > 0) {
-        below.lineTo({x + w - r, y + h});
-        below.arcTo({x + w - 2 * r, y + h - 2 * r, 2 * r, 2 * r}, 270, 90);
-        below.moveTo({x + r, y + h});
-        below.arcTo({x, y + h - 2 * r, 2 * r, 2 * r}, 270, -90);
-    } else {
-        below.lineTo({x + w, y + h});
-    }
-    strokePath(below, bottom, width, LineCap::Round);
+    // The top edge and the turns under it keep the light, the sides have given
+    // it up by a little past halfway, and the shade takes the bottom quarter.
+    const Color none = top.withAlpha(0.0);
+    const LinearGradient light{{x, y}, {x, y + h},
+                               {{0.0, top}, {0.18, top}, {0.55, none},
+                                {0.70, bottom.withAlpha(0.0)}, {1.0, bottom}}};
+    strokePath(rim, light, width, LineCap::Round);
 }
 
 static sk_sp<SkShader> makeShader(const LinearGradient& gradient, PointF offset, double scale, double opacity)
@@ -268,6 +273,25 @@ void Painter::fillPath(const Path& path, const LinearGradient& gradient)
         return;
     SkPaint paint;
     paint.setAntiAlias(true);
+    paint.setShader(makeShader(gradient, m_offset, m_scale, m_opacity));
+    m_canvas->drawPath(toSkPath(path), paint);
+}
+
+void Painter::strokePath(const Path& path, const LinearGradient& gradient, double width, LineCap cap,
+                         LineJoin join)
+{
+    if (gradient.stops.empty())
+        return;
+    SkPaint paint;
+    paint.setAntiAlias(true);
+    paint.setStyle(SkPaint::kStroke_Style);
+    paint.setStrokeWidth(SkScalar(width * m_scale));
+    paint.setStrokeCap(cap == LineCap::Butt   ? SkPaint::kButt_Cap
+                       : cap == LineCap::Round ? SkPaint::kRound_Cap
+                                               : SkPaint::kSquare_Cap);
+    paint.setStrokeJoin(join == LineJoin::Miter   ? SkPaint::kMiter_Join
+                        : join == LineJoin::Round ? SkPaint::kRound_Join
+                                                  : SkPaint::kBevel_Join);
     paint.setShader(makeShader(gradient, m_offset, m_scale, m_opacity));
     m_canvas->drawPath(toSkPath(path), paint);
 }
@@ -340,6 +364,36 @@ void Painter::drawSmoothRectangle(const RectF& rect, double radius, Color fill, 
 void Painter::fillEllipse(const RectF& rect, Color color)
 {
     m_canvas->drawOval(toSkRect(deviceRect(rect)), makePaint(color, m_opacity, true));
+}
+
+void Painter::drawBackdrop(const RectF& rect, double radius, double sigma, Corners corners,
+                           Color tint)
+{
+    if (!m_backdrop || rect.width <= 0 || rect.height <= 0)
+        return;
+    const Rect dst = deviceRect(rect);
+    if (dst.width <= 0 || dst.height <= 0)
+        return;
+
+    // Sampled one device pixel to one, so the blur's sigma is the only scale
+    // the backdrop goes through: the window's pixels are already the frame's.
+    const SkRect source = SkRect::MakeXYWH(SkScalar(dst.x), SkScalar(dst.y),
+                                           SkScalar(dst.width), SkScalar(dst.height));
+    SkPaint paint;
+    paint.setAlphaf(float(m_opacity));
+    paint.setAntiAlias(true);
+    if (sigma > 0) {
+        paint.setImageFilter(SkImageFilters::Blur(SkScalar(sigma * m_scale),
+                                                  SkScalar(sigma * m_scale), nullptr));
+    }
+    save();
+    clipRoundedRect(rect, radius, corners);
+    m_canvas->drawImageRect(m_backdrop, source, toSkRect(dst),
+                            SkSamplingOptions(SkFilterMode::kLinear), &paint,
+                            SkCanvas::kFast_SrcRectConstraint);
+    if (tint.a > 0)
+        fillRoundedRect(rect, radius, tint, corners);
+    restore();
 }
 
 void Painter::drawShadow(const RectF& rect, double radius, double sigma, Color color,

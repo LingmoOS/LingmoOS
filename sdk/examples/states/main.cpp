@@ -27,6 +27,7 @@
 #include "ui/keys.h"
 #include "ui/label.h"
 #include "ui/layout.h"
+#include "ui/painter.h"
 #include "ui/progress_bar.h"
 #include "ui/search_field.h"
 #include "ui/segmented_control.h"
@@ -49,7 +50,7 @@ constexpr uint64_t kMs = 1000000;
 // Detail for viewing a control's edge light and its ripple.
 constexpr double kScale = 2.0;
 
-enum class Mode { Idle, Hover, Press };
+enum class Mode { Idle, Hover, Press, ComboHover, ComboOpen };
 
 // The page: one row per control family, plus the controls the pointer and the
 // keyboard work. `group` owns the radio group the rows point at.
@@ -59,6 +60,7 @@ struct Page
     std::shared_ptr<ButtonGroup> group;
     Button *hero = nullptr;
     Button *focused = nullptr;
+    ComboBox *combo = nullptr;
     double height = 0;
 };
 
@@ -76,6 +78,46 @@ Row *row(Column *column)
     line->setLayoutHints({.fillWidth = true});
     return line;
 }
+
+// Content under glass: a band of colour and light with the glass control on
+// top of it. On a flat page the backdrop and the page are the same colour, so
+// a glass control looks like a plain pill; here the button has something to
+// show through itself, which is the whole point of the material.
+class GlassOverContent : public View
+{
+public:
+    GlassOverContent()
+    {
+        m_button = addChild<Button>("玻璃压在内容上");
+    }
+
+    SizeF sizeHint() const override { return {0, 92}; }
+
+protected:
+    void layout() override
+    {
+        const RectF bounds = localRect();
+        m_button->setGeometry({std::round((bounds.width - 200) / 2), 30, 200, 32});
+    }
+
+    void paint(Painter& painter) override
+    {
+        const RectF bounds = localRect();
+        painter.fillRoundedRect(bounds, 12,
+                                LinearGradient::vertical(bounds, Color{0x2F, 0x6B, 0xFF},
+                                                         Color{0xB4, 0x3F, 0xD8}),
+                                Corners::Circular);
+        // Bands stand in for text and pictures: a blur has to have something to
+        // blur, and a flat fill would look the same blurred or not.
+        const Color ink{255, 255, 255, 150};
+        painter.fillRoundedRect({24, 16, 320, 10}, 5, ink, Corners::Circular);
+        painter.fillRoundedRect({24, 34, 520, 10}, 5, ink.withAlpha(0.5), Corners::Circular);
+        painter.fillRoundedRect({24, 66, 240, 10}, 5, ink.withAlpha(0.75), Corners::Circular);
+    }
+
+private:
+    Button* m_button = nullptr;
+};
 
 Page buildPage()
 {
@@ -97,6 +139,8 @@ Page buildPage()
     Row *rippleRow = row(body);
     page.hero = rippleRow->addChild<Button>("按住看涟漪");
     page.hero->setLayoutHints({.fillWidth = true});
+
+    body->addChild<GlassOverContent>()->setLayoutHints({.fillWidth = true});
 
     heading(body, "开关");
     Row *toggles = row(body);
@@ -126,7 +170,12 @@ Page buildPage()
     heading(body, "选择");
     Row *choices = row(body);
     choices->addChild<SegmentedControl>(std::vector<std::string>{"Day", "Week", "Month"});
-    choices->addChild<ComboBox>(std::vector<std::string>{"自动", "浅色", "深色"});
+    page.combo = choices->addChild<ComboBox>(std::vector<std::string>{"自动", "浅色", "深色"});
+    // The resting, the hovered and the disabled trigger, side by side: a
+    // pop-up button that is greyed or that shows no hover is a dead control.
+    Row *pickers = row(body);
+    pickers->addChild<ComboBox>(std::vector<std::string>{"英文", "中文"});
+    pickers->addChild<ComboBox>(std::vector<std::string>{"禁用"})->setEnabled(false);
 
     heading(body, "文本");
     SearchField *search = body->addChild<SearchField>("搜索");
@@ -169,24 +218,43 @@ bool render(const std::string &path, const Theme &theme, Mode mode)
         page.focused->setFocus(FocusReason::Keyboard);
 
     if (mode != Mode::Idle) {
-        const RectF hero = page.hero->geometry();
-        const PointF centre = page.hero->parent()->mapToWindow(
-                {hero.x + hero.width / 2, hero.y + hero.height / 2});
+        // The dropdown's own states: hover, and the list open with the trigger
+        // held down. Both go through the pointer, as a person would.
+        View *target = page.hero;
+        if (mode == Mode::ComboHover || mode == Mode::ComboOpen)
+            target = page.combo;
+        const RectF box = target->geometry();
+        const PointF centre = target->parent()->mapToWindow(
+                {box.x + box.width / 2, box.y + box.height / 2});
         TestInput::movePointer(window, centre);
-        // Past the 110ms hover and its easing.
+        // The frame that anchors the hover spring; it settles about a quarter
+        // of a second after it, which the capture below is well past.
         window.grab(kFrameNs + 200 * kMs);
+        if (mode == Mode::ComboOpen) {
+            TestInput::click(window, centre);
+            const Image shot = window.grab(kFrameNs + 800 * kMs);
+            // The list is a window of its own, so the page shows the trigger
+            // held down and the list is grabbed beside it.
+            for (Window *other : Application::instance()->windows()) {
+                if (other == &window || other->size().width <= 0 || other->size().height <= 0)
+                    continue;
+                other->grab(kFrameNs + 800 * kMs)
+                        .savePng(path.substr(0, path.size() - 4) + "-list.png");
+            }
+            return shot.savePng(path);
+        }
         if (mode == Mode::Press) {
             TestInput::press(window, centre);
-            // The next frame anchors the 220ms ripple, so the capture below
+            // The next frame anchors the ripple spring, so the capture below
             // catches it halfway out rather than already filling the button.
             window.grab(kFrameNs + 260 * kMs);
             // The wavefront is a ring that dims as it travels: 40ms into the
-            // 220ms sweep is where it reads most clearly.
+            // sweep is where it reads most clearly.
             return window.grab(kFrameNs + 300 * kMs).savePng(path);
         }
     }
 
-    return window.grab(kFrameNs + 420 * kMs).savePng(path);
+    return window.grab(kFrameNs + 800 * kMs).savePng(path);
 }
 
 int capture(const std::string &directory)
@@ -209,6 +277,8 @@ int capture(const std::string &directory)
     shot("classic-press", light, Mode::Press);
     shot("glass-idle", glass, Mode::Idle);
     shot("glass-press", glass, Mode::Press);
+    shot("glass-combo-hover", glass, Mode::ComboHover);
+    shot("glass-combo-open", glass, Mode::ComboOpen);
 
     Theme::setCurrent(light);
     return failures ? 1 : 0;

@@ -41,6 +41,7 @@ DockSettings::DockSettings()
     m_taskbarAlignment = int(shell.intValue("Dock/TaskbarAlignment", 0));
     m_taskbarSearch = int(shell.intValue("Dock/TaskbarSearch", 0));
     m_taskbarHeight = std::clamp(int(shell.intValue("Dock/TaskbarHeight", 52)), 40, 96);
+    m_taskbarIconSize = std::clamp(int(shell.intValue("Dock/TaskbarIconSize", 32)), 24, 48);
     m_taskbarOpacity = std::clamp(shell.doubleValue("Dock/TaskbarOpacity", 0.85), 0.25, 1.0);
     m_taskbarBlur = std::clamp(shell.doubleValue("Dock/TaskbarBlur", 0.7), 0.0, 1.0);
     m_taskbarMagnification = shell.boolValue("Dock/TaskbarMagnification", true);
@@ -163,6 +164,15 @@ void DockSettings::setTaskbarHeight(int height)
         return;
     m_dock.send("setTaskbarHeight", int32_t(height));
     m_taskbarHeight = height;
+}
+
+void DockSettings::setTaskbarIconSize(int size)
+{
+    size = std::clamp(size, 24, 48);
+    if (size == m_taskbarIconSize)
+        return;
+    m_dock.send("setTaskbarIconSize", int32_t(size));
+    m_taskbarIconSize = size;
 }
 
 void DockSettings::setTaskbarOpacity(double opacity)

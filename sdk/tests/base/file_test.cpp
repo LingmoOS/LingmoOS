@@ -4,9 +4,11 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <cstdlib>
+#include <optional>
 #include <filesystem>
 #include <fcntl.h>
 #include <malloc.h>
@@ -189,6 +191,103 @@ TEST(PathsTest, StandardDirectories)
     EXPECT_EQ(paths::lingmoConfig("calendar"), paths::home() + "/.config/lingmo/calendar.conf");
     EXPECT_EQ(paths::findExecutable("sh").empty(), false);
     EXPECT_TRUE(paths::findExecutable("no-such-program-anywhere").empty());
+}
+
+// The environment a test sets, put back as it was.
+namespace {
+class SavedEnvironment
+{
+public:
+    explicit SavedEnvironment(const char* name)
+        : m_name(name)
+        , m_value(std::getenv(name) ? std::optional<std::string>(std::getenv(name)) : std::nullopt)
+    {
+    }
+
+    ~SavedEnvironment()
+    {
+        if (m_value)
+            setenv(m_name.c_str(), m_value->c_str(), 1);
+        else
+            unsetenv(m_name.c_str());
+    }
+
+    void set(const char* value) { setenv(m_name.c_str(), value, 1); }
+    void clear() { unsetenv(m_name.c_str()); }
+
+private:
+    std::string m_name;
+    std::optional<std::string> m_value;
+};
+
+std::vector<std::string>::const_iterator findPath(const std::vector<std::string>& dirs, const std::string& path)
+{
+    return std::find(dirs.begin(), dirs.end(), path);
+}
+} // namespace
+
+// XDG_DATA_DIRS is the list, in its order: an application distribution that
+// writes into a data directory of its own is found because of it.
+TEST(PathsTest, DataDirectoriesFollowTheVariable)
+{
+    SavedEnvironment directories("XDG_DATA_DIRS");
+    directories.set("/tmp/one:/tmp/two/");
+    const std::vector<std::string> dirs = paths::dataDirectories();
+
+    const auto one = findPath(dirs, "/tmp/one");
+    const auto two = findPath(dirs, "/tmp/two");
+    EXPECT_NE(one, dirs.end());
+    EXPECT_NE(two, dirs.end());
+    EXPECT_LT(one, two);
+    // The variable names no system directory, so none is invented.
+    EXPECT_EQ(findPath(dirs, "/usr/share"), dirs.end());
+    EXPECT_EQ(findPath(dirs, "/usr/local/share"), dirs.end());
+}
+
+// Unset, it is the pair of system directories the toolkit used to return
+// outright, so a session that sets nothing sees what it always saw.
+TEST(PathsTest, DataDirectoriesDefaultToTheSystemPair)
+{
+    SavedEnvironment directories("XDG_DATA_DIRS");
+    directories.clear();
+    const std::vector<std::string> dirs = paths::dataDirectories();
+
+    const auto local = findPath(dirs, "/usr/local/share");
+    const auto share = findPath(dirs, "/usr/share");
+    EXPECT_NE(local, dirs.end());
+    EXPECT_NE(share, dirs.end());
+    EXPECT_LT(local, share);
+}
+
+TEST(PathsTest, DataHomeFollowsTheVariable)
+{
+    SavedEnvironment data("XDG_DATA_HOME");
+    data.set("/tmp/data-home");
+    EXPECT_EQ(paths::dataHome(), "/tmp/data-home");
+
+    data.clear();
+    EXPECT_EQ(paths::dataHome(), paths::home() + "/.local/share");
+}
+
+// Flatpak's entries and icons live in export directories of its own. A session
+// gets them through /etc/profile.d/flatpak.sh, which the shell never reads —
+// it is started by the display manager — so they are found anyway, and ahead
+// of the system directories, where that script would have put them.
+TEST(PathsTest, DataDirectoriesFindFlatpakExports)
+{
+    const std::string system = "/var/lib/flatpak/exports/share";
+    if (access(system.c_str(), R_OK) != 0)
+        GTEST_SKIP() << "this machine has no system-wide Flatpak exports";
+
+    SavedEnvironment directories("XDG_DATA_DIRS");
+    directories.clear();
+    const std::vector<std::string> dirs = paths::dataDirectories();
+
+    const auto flatpak = findPath(dirs, system);
+    const auto share = findPath(dirs, "/usr/share");
+    ASSERT_NE(flatpak, dirs.end()) << "a Flatpak export directory is a data directory";
+    ASSERT_NE(share, dirs.end());
+    EXPECT_LT(flatpak, share);
 }
 
 // A reader that went: EPIPE, and the process carries on.

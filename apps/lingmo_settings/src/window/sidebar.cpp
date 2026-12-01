@@ -382,6 +382,13 @@ private:
 
 // A short gradient at the top or bottom of the scrolling list, so the rows
 // fade into the sidebar instead of meeting the search field or the window edge.
+//
+// It lays the sidebar's own colour on again, and that colour is translucent:
+// over a row that second layer is what hides it, but over nothing it is only a
+// second layer — the band under the search field, brighter than the sidebar
+// above it by as much as the window lets through. Its strength therefore
+// follows how much is actually cut off beneath it, so a list at its top shows
+// none of it.
 class SidebarFade : public View
 {
 public:
@@ -390,18 +397,32 @@ public:
     {
     }
 
+    // 0 paints nothing, 1 is the full veil.
+    void setStrength(double strength)
+    {
+        const double clamped = std::clamp(strength, 0.0, 1.0);
+        if (clamped == m_strength)
+            return;
+        m_strength = clamped;
+        requestPaint();
+    }
+
 protected:
     void paint(Painter& painter) override
     {
+        if (m_strength <= 0)
+            return;
         const Color background = color(SettingsColor::SidebarBackground);
-        const Color clear = background.withAlpha(0);
+        const Color veil = background.withAlpha(background.a / 255.0 * m_strength);
+        const Color clear = veil.withAlpha(0);
         painter.fillRoundedRect(localRect(), 0,
-                                LinearGradient::vertical(localRect(), m_top ? background : clear,
-                                                         m_top ? clear : background));
+                                LinearGradient::vertical(localRect(), m_top ? veil : clear,
+                                                         m_top ? clear : veil));
     }
 
 private:
     bool m_top;
+    double m_strength = 0;
 };
 
 Sidebar::Sidebar()
@@ -427,6 +448,10 @@ Sidebar::Sidebar()
             onActivated(entry.page->id, entry.rootPage->id);
     };
     m_resultsScroll = addChild<ScrollView>();
+    // The veils' strength follows the scrolled distance, so they appear as the
+    // rows start to run under the search field and the window's edge.
+    m_listScroll->onScrolled = [this] { updateFades(); };
+    m_resultsScroll->onScrolled = [this] { updateFades(); };
     m_resultsScroll->setVisible(false);
     m_resultsList = m_resultsScroll->setContent<SidebarList>();
     m_resultsList->setNamePrefix("result:");
@@ -744,6 +769,27 @@ void Sidebar::layout()
     const SizeF noResults = m_noResults->sizeHint();
     m_noResults->setGeometry({std::round((width - noResults.width) / 2), listTop + metrics::sidebarCategorySpacing,
                               noResults.width, noResults.height});
+    updateFades();
+}
+
+// How much of a list is cut off under each veil: nothing at the top of the
+// list, nothing at the bottom of one that fits. The content's own height is
+// asked of the list rather than the scroll view, which has not laid out the
+// content yet when this runs.
+void Sidebar::updateFades()
+{
+    ScrollView* scroll = m_resultsScroll && m_resultsScroll->isVisible() ? m_resultsScroll : m_listScroll;
+    View* content = scroll ? scroll->contentView() : nullptr;
+    if (!content)
+        return;
+    const double viewport = scroll->geometry().height;
+    const double reach = content->sizeHint().height - viewport;
+    const double offset = scroll->scrollPosition().y;
+    // Over one veil's height the strength goes from none to full, so it does
+    // not appear in one step.
+    const double fade = std::max(1.0, m_topFade->geometry().height);
+    m_topFade->setStrength(offset / fade);
+    m_bottomFade->setStrength((reach - offset) / fade);
 }
 
 void Sidebar::paint(Painter& painter)

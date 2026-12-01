@@ -19,6 +19,7 @@ namespace settings {
 
 struct PageInfo;
 class SearchField;
+class SidebarFade;
 class SidebarList;
 
 // The window's left column: its title, a search field, and the pages by
@@ -63,6 +64,9 @@ protected:
     bool keyPress(const Lingmo::ui::KeyEvent& event) override;
 
 private:
+    // The veils' strength, from how much each list is cut off under them.
+    void updateFades();
+
     struct Result
     {
         const PageInfo* page;
@@ -84,8 +88,8 @@ private:
     SidebarList* m_list;
     Lingmo::ui::ScrollView* m_resultsScroll;
     SidebarList* m_resultsList;
-    Lingmo::ui::View* m_topFade;
-    Lingmo::ui::View* m_bottomFade;
+    SidebarFade* m_topFade;
+    SidebarFade* m_bottomFade;
     Lingmo::ui::Label* m_noResults;
 };
 

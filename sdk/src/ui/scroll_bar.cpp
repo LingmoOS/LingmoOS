@@ -11,6 +11,7 @@
 #include "base/event_loop.h"
 #include "ui/animation.h"
 #include "ui/application.h"
+#include "ui/motion.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
 
@@ -19,7 +20,6 @@ namespace Lingmo::ui {
 static constexpr double kPadding = 1;
 // Two lines of the default font, so long content keeps a handle to grab.
 static constexpr double kMinimumHandleLength = 32;
-static constexpr auto kFadeDuration = std::chrono::milliseconds(250);
 static constexpr auto kHideDelay = std::chrono::milliseconds(1000);
 
 ScrollBar::ScrollBar(Orientation orientation)
@@ -214,8 +214,7 @@ void ScrollBar::fadeTo(double opacity)
     }
     if (!m_fade) {
         m_fade = std::make_unique<Animation>(window());
-        m_fade->setDuration(kFadeDuration);
-        m_fade->setEasing(Animation::Easing::Linear);
+        m_fade->setSpring(Motion::fade());
         m_fade->onUpdate = [this](double value) {
             m_opacity = m_fadeFrom + (m_fadeTo - m_fadeFrom) * value;
             requestPaint();

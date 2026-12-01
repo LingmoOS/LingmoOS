@@ -17,6 +17,7 @@
 #include "ui/event.h"
 #include "ui/header_backdrop.h"
 #include "ui/header_button.h"
+#include "ui/navigation_buttons.h"
 #include "ui/keys.h"
 #include "ui/label.h"
 #include "ui/painter.h"
@@ -62,20 +63,19 @@ public:
     {
         m_row = addChild<RowLayout>();
         m_row->setSpacing(kButtonsSpacing);
-        back = m_row->addChild<HeaderButton>(std::string(), kButtonSize);
-        back->setGlyph("chevron-left", 16);
+        // Back and forward share one plate; two plates a pixel apart read as
+        // two controls, and the pair is one.
+        navigation = m_row->addChild<NavigationButtons>(kButtonSize);
+        back = navigation->back();
         back->setName("back");
-        forward = m_row->addChild<HeaderButton>(std::string(), kButtonSize);
-        forward->setGlyph("chevron-right", 16);
+        forward = navigation->forward();
         forward->setName("forward");
-        // Settings' NavigationButton plates.
-        for (HeaderButton* button : {back, forward})
-            button->setPlateAlphas({0.17, 0.26}, {0.21, 0.15});
         title = m_row->addChild<Label>();
         title->setName("title");
         title->setFontSize(metrics::points(metrics::headerTitlePointSize));
     }
 
+    NavigationButtons* navigation;
     HeaderButton* back;
     HeaderButton* forward;
     Label* title;
@@ -95,13 +95,13 @@ protected:
         const double capCenter = snap(snap(textBaseline) - title->capHeight() / 2);
         const double buttonTop = capCenter + titleRaise - kButtonSize / 2;
 
-        LayoutHints button{.preferredWidth = kButtonSize, .preferredHeight = kButtonSize,
-                           .verticalAlignment = Alignment::Start};
-        button.margins.top = buttonTop;
-        if (!(back->layoutHints().margins == button.margins)) {
-            back->setLayoutHints(button);
-            forward->setLayoutHints(button);
-        }
+        // The pair is one item in the row now: two squares wide, centred on the
+        // title's capitals as the buttons were.
+        LayoutHints buttons{.preferredWidth = kButtonSize * 2, .preferredHeight = kButtonSize,
+                            .verticalAlignment = Alignment::Start};
+        buttons.margins.top = buttonTop;
+        if (!(navigation->layoutHints().margins == buttons.margins))
+            navigation->setLayoutHints(buttons);
         LayoutHints text{.fillWidth = true, .verticalAlignment = Alignment::Start};
         text.margins = {theme.smallSpacing, snap(textBaseline - title->baselineOffset()), 0, 0};
         if (!(title->layoutHints().margins == text.margins))

@@ -71,10 +71,11 @@ public:
     static constexpr int kQuickAnimationDurationMs = 150;
     static constexpr int kQuickFadeInAnimationDurationMs = 100;
     static constexpr int kGlideDurationMs = 320;
-    // Critically damped springs, response in seconds: a keyboard switch from
-    // rest, and the strip settling once the fingers let go.
-    static constexpr double kSwitchResponse = 0.5;
-    static constexpr double kSettleResponse = 0.4;
+    // The shell's springs: a keyboard switch from rest, and the strip settling
+    // once the fingers let go. A desk fills the screen, so both take the slow
+    // one, as Material takes the slow spring for a full-screen transition.
+    static constexpr double kSwitchResponse = motion::kSpatialSlow.response;
+    static constexpr double kSettleResponse = motion::kSpatialSlow.response;
     // Released faster than this, in desks per second, the strip goes on to the
     // next desk that way; slower, it settles on the nearest.
     static constexpr double kFlickVelocity = 0.5;

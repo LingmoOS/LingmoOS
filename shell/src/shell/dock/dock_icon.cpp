@@ -13,6 +13,7 @@
 #include "shell/dock/dock_window.h"
 #include "shell/shell_window.h"
 #include "ui/animation.h"
+#include "ui/motion.h"
 #include "ui/embedded_window.h"
 #include "ui/icon.h"
 #include "ui/painter.h"
@@ -228,8 +229,8 @@ void DockIcon::setActive(bool active)
     m_activeAnimation->stop();
     const double from = m_activeProgress;
     const double to = active ? 1.0 : 0.0;
-    m_activeAnimation->setDuration(std::chrono::milliseconds(160));
-    m_activeAnimation->setEasing(ui::Animation::Easing::OutCubic);
+    // The running dot is a width, so it grows on the shell's spatial spring.
+    m_activeAnimation->setSpring(ui::Motion::selection());
     m_activeAnimation->onUpdate = [this, from, to](double value) {
         m_activeProgress = from + (to - from) * value;
         requestPaint();
@@ -280,8 +281,7 @@ void DockIcon::setBadgeOpacity(double opacity)
     }
     if (!m_badgeFade) {
         m_badgeFade = std::make_unique<ui::Animation>(m_dock->window()->window());
-        m_badgeFade->setDuration(std::chrono::milliseconds(140));
-        m_badgeFade->setEasing(ui::Animation::Easing::OutCubic);
+        m_badgeFade->setSpring(ui::Motion::fade());
         m_badgeFade->onUpdate = [this](double value) {
             m_badgeOpacity = m_badgeFrom + (m_badgeTarget - m_badgeFrom) * value;
             applyBadgeOpacity();

@@ -14,6 +14,7 @@
 #include "shell/statusbar/status_notifier_item.h"
 #include "shell/statusbar/system_tray_model.h"
 #include "shell/shell_data.h"
+#include "ui/motion.h"
 #include "ui/drag.h"
 #include "ui/icon.h"
 #include "ui/menu.h"
@@ -54,8 +55,8 @@ public:
         }
         if (!m_animation) {
             m_animation = std::make_unique<ui::Animation>(window);
-            m_animation->setDuration(std::chrono::milliseconds(180));
-            m_animation->setEasing(ui::Animation::Easing::InOutQuad);
+            // The chevron turns; a rotation is a spatial move, and a small one.
+            m_animation->setSpring(ui::Motion::selection());
             m_animation->onUpdate = [this](double value) {
                 m_angle = m_from + (m_to - m_from) * value;
                 requestPaint();
@@ -383,8 +384,8 @@ void SystemTrayView::layout()
         if (!m_moves.empty()) {
             if (!m_moveAnimation) {
                 m_moveAnimation = std::make_unique<ui::Animation>(window());
-                m_moveAnimation->setDuration(std::chrono::milliseconds(200));
-                m_moveAnimation->setEasing(ui::Animation::Easing::InOutQuad);
+                // Items sliding into their new slots: a position.
+                m_moveAnimation->setSpring(ui::Motion::selection());
                 m_moveAnimation->onUpdate = [this](double value) {
                     m_moveProgress = value;
                     requestLayout();

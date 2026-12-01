@@ -18,6 +18,7 @@
 #include "ui/view.h"
 
 class SkCanvas;
+class SkImage;
 struct SkIRect;
 class SkRegion;
 
@@ -433,6 +434,13 @@ private:
     static int layoutMismatches();
     // Everything inside the region, or everything without one.
     void paintContent(SkCanvas* canvas, const SkRegion* region);
+    // The frame's content without the views that show it through, for those
+    // views to sample; empty when nothing asks for one. Rebuilt per paint.
+    struct Backdrop;
+    const SkImage* backdrop() const;
+    // True while that backdrop is being painted: the views that show it are
+    // left out of it.
+    bool paintingBackdrop() const { return m_paintingBackdrop; }
     void updateHover();
     void updateHoverChain();
     void updateCursor();
@@ -532,6 +540,8 @@ private:
     bool m_framePending = false;
     bool m_renderPosted = false;
     bool m_rendering = false;
+    std::shared_ptr<Backdrop> m_backdrop;
+    bool m_paintingBackdrop = false;
     FrameStatistics m_statistics;
     uint64_t m_frameTimeNs = 0;
     uint64_t m_refreshNs = 16666667;

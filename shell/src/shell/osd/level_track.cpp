@@ -8,6 +8,7 @@
 #include <cmath>
 
 #include "ui/animation.h"
+#include "ui/motion.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
 #include "toolkit/compositor_colors.h"
@@ -33,8 +34,8 @@ void LevelTrack::setPosition(double position)
     }
     if (!m_animation) {
         m_animation = std::make_unique<ui::Animation>(window());
-        m_animation->setDuration(std::chrono::milliseconds(120));
-        m_animation->setEasing(ui::Animation::Easing::OutCubic);
+        // The level is a length, so it travels on the spatial spring.
+        m_animation->setSpring(ui::Motion::selection());
         m_animation->onUpdate = [this](double value) {
             m_drawn = m_from + (m_target - m_from) * value;
             requestPaint();

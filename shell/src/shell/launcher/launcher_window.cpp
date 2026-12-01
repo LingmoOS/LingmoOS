@@ -63,8 +63,13 @@ LauncherWindow::LauncherWindow(Shell *shell, std::unique_ptr<Launcher> launcher,
     m_subscriptions.push_back(model.applicationLaunched.connect([this] { m_launcher->hide(); }));
     m_subscriptions.push_back(m_view->dismissRequested.connect([this] { m_launcher->hide(); }));
     m_subscriptions.push_back(m_shell->outputsChanged.connect([this] { updateGeometry(); }));
-    if (m_dock)
+    if (m_dock) {
         m_subscriptions.push_back(m_dock->primaryGeometryChanged.connect([this] { updateGeometry(); }));
+        // The panel is anchored above the taskbar, so its place follows the
+        // shelf's height and the mode that decides whether there is one.
+        m_subscriptions.push_back(m_dock->settings().taskbarHeightChanged.connect([this] { updateGeometry(); }));
+        m_subscriptions.push_back(m_dock->settings().efficientModeChanged.connect([this] { updateGeometry(); }));
+    }
 
     // Laid out and decoded while hidden, so the first show has its pages.
     updateGeometry();

@@ -20,6 +20,7 @@
 #include "ui/application.h"
 #include "ui/clipboard.h"
 #include "ui/editable_text.h"
+#include "ui/glass_surface.h"
 #include "ui/keys.h"
 #include "ui/menu.h"
 #include "ui/painter.h"
@@ -643,46 +644,14 @@ void TextField::paint(Painter& painter)
     if (d->frameVisible) {
         const Theme& theme = Theme::current();
         if (theme.controlStyle == 1) {
-            // Liquid Glass: an input is a well, not a plate. It takes the
-            // recessed token rather than the page's white — rule 5, a well sits
-            // a shade under the page and no more — with the light falling in
-            // from above, and the reverse of a button's edge: dark along the
-            // top, lit along the bottom.
-            const Color well = theme.alternateBackground;
-            const double radius = theme.smallRadius;
-            // A shadow under a translucent fill shows through it as grey; this
-            // one is outside the shape, and only while focused.
-            if (focused)
-                painter.drawOuterShadow(bounds, radius, 5,
-                                        Color{0, 0, 0, uint8_t(theme.darkMode ? 48 : 20)}, {0, 1},
-                                        themeCorners());
-            painter.fillRoundedRect(bounds, radius, well, themeCorners());
-            painter.fillRoundedRect(bounds, radius,
-                                    LinearGradient::vertical(bounds, Color{0, 0, 0, 14},
-                                                             Color{255, 255, 255, 26}),
-                                    themeCorners());
-
-            const RectF rim = bounds.adjusted(0.5, 0.5, -0.5, -0.5);
-            const double rimRadius = std::max(0.0, radius - 0.5);
-            if (focused) {
-                painter.strokeRoundedRect(rim, rimRadius, color(ColorId::ComboBoxFocusBorder),
-                                          painter.borderWidth(1), themeCorners());
-            } else {
-                painter.strokeRoundedRect(rim, rimRadius,
-                                          Color{0, 0, 0, uint8_t(theme.darkMode ? 40 : 24)},
-                                          painter.borderWidth(1), themeCorners());
-                painter.strokeLitRim(rim.adjusted(0.5, 0.5, -0.5, -0.5),
-                                     std::max(0.0, rimRadius - 0.5),
-                                     Color{0, 0, 0, 26},
-                                     Color{255, 255, 255, uint8_t(theme.darkMode ? 40 : 90)},
-                                     painter.borderWidth(1));
-            }
-            if (focused) {
-                painter.drawRoundedRect(
-                    bounds.adjusted(-kFocusRing, -kFocusRing, kFocusRing, kFocusRing),
-                    {theme.smallRadius, -kFocusRing, themeCorners()}, Color{0, 0, 0, 0}, 2,
-                    color(ColorId::TextFieldFocusRing));
-            }
+            // An input is a field, and a field is flat: a thin fill a shade
+            // under the page, no outline, no directional light (rule 10). A box
+            // this wide with a top-dark/bottom-light bevel reads as a trench
+            // rather than as somewhere to type. While it holds the keyboard the
+            // accent ring outside is the edge, and the shadow with it.
+            paintGlassWell(painter, bounds, theme.smallRadius, themeCorners(),
+                           theme.darkMode ? Color{255, 255, 255, 18} : Color{0, 0, 0, 16},
+                           focused);
         } else {
             painter.drawRoundedRect(bounds, {theme.smallRadius, 0, themeCorners()}, theme.alternateBackground, 1,
                                     focused ? theme.highlight : theme.alternateBackground);

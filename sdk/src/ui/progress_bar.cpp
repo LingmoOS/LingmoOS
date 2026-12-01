@@ -14,6 +14,7 @@
 
 #include "ui/animation.h"
 #include "ui/icon_loader.h"
+#include "ui/motion.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
 #include "ui/window.h"
@@ -41,7 +42,7 @@ void ProgressBar::setIndeterminate(bool indeterminate)
     if (indeterminate && window()) {
         if (!m_animation) {
             m_animation = std::make_unique<Animation>(window());
-            m_animation->setDuration(std::chrono::milliseconds(1000));
+            m_animation->setDuration(Motion::indeterminate());
             m_animation->setEasing(Animation::Easing::InOutCubic);
             m_animation->setLoops(Animation::Infinite);
             m_animation->setAlternating(true);

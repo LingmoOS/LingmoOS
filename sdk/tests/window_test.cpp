@@ -17,6 +17,8 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/window.h"
+#include "ui/header_button.h"
+#include "ui/header_button_group.h"
 #include "ui/window_header.h"
 
 using namespace Lingmo::ui;
@@ -93,8 +95,8 @@ TEST(WindowTest, HeadlessMaximizeKeepsTheStateAndTheSize)
 // rounding up, while the buttons keep the fractional top margin.
 TEST(WindowTest, HeaderButtonsStartOnAWholePixel)
 {
-    for (const auto& [margin, rowX] : {std::pair{4.0, 1100.0 - 4 - 98}, std::pair{9.375, 993.0},
-                                       std::pair{8.6, 993.0}, std::pair{8.5, 994.0}, std::pair{8.4, 994.0}}) {
+    for (const auto& [margin, rowX] : {std::pair{4.0, 1100.0 - 4 - 96}, std::pair{9.375, 995.0},
+                                       std::pair{8.6, 995.0}, std::pair{8.5, 996.0}, std::pair{8.4, 996.0}}) {
         Window window;
         auto column = std::make_unique<Column>();
         WindowHeader* header = column->addChild<WindowHeader>(48);
@@ -105,16 +107,21 @@ TEST(WindowTest, HeaderButtonsStartOnAWholePixel)
         window.setContentView(std::move(column));
         window.show();
         window.grab();
-        std::vector<RectF> buttons;
+        // The three are one group now, so the header places the group and the
+        // group places its segments: 96 wide rather than the 98 the spaced
+        // buttons took, and no pixel between them.
+        HeaderButtonGroup* group = nullptr;
         for (const auto& child : header->children()) {
             if (child.get() != content)
-                buttons.push_back(child->geometry());
+                group = static_cast<HeaderButtonGroup*>(child.get());
         }
-        ASSERT_EQ(buttons.size(), 3u);
+        ASSERT_NE(group, nullptr);
         SCOPED_TRACE(margin);
-        EXPECT_EQ(buttons[0], (RectF{rowX, margin, 32, 32}));
-        EXPECT_EQ(buttons[1].x, rowX + 33);
-        EXPECT_EQ(buttons[2].x, rowX + 66);
+        EXPECT_EQ(group->geometry(), (RectF{rowX, margin, 96, 32}));
+        ASSERT_EQ(group->buttons().size(), 3u);
+        EXPECT_EQ(group->buttons()[0]->geometry(), (RectF{0, 0, 32, 32}));
+        EXPECT_EQ(group->buttons()[1]->geometry().x, 32);
+        EXPECT_EQ(group->buttons()[2]->geometry().x, 64);
         EXPECT_EQ(content->geometry().width, rowX - 1);
     }
 }

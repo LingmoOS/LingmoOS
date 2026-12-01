@@ -4,6 +4,8 @@
 
 #include "base/paths.h"
 
+#include <algorithm>
+#include <cstdlib>
 #include <optional>
 #include <pwd.h>
 #include <regex>
@@ -31,9 +33,41 @@ std::string configHome()
     return home() + "/.config";
 }
 
+namespace {
+// A variable's value, if it is set to something.
+std::optional<std::string> environment(const char* name)
+{
+    const char* value = std::getenv(name);
+    if (!value || !*value)
+        return std::nullopt;
+    return std::string(value);
+}
+
+// A colon-separated list of directories: its empty entries and the trailing
+// slashes XDG leaves legal come out, and a directory listed twice comes out
+// once.
+std::vector<std::string> splitDirectories(const std::string& list)
+{
+    std::vector<std::string> result;
+    size_t start = 0;
+    while (true) {
+        const size_t end = list.find(':', start);
+        std::string directory = list.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        while (directory.size() > 1 && directory.back() == '/')
+            directory.pop_back();
+        if (!directory.empty() && std::find(result.begin(), result.end(), directory) == result.end())
+            result.push_back(directory);
+        if (end == std::string::npos)
+            break;
+        start = end + 1;
+    }
+    return result;
+}
+} // namespace
+
 std::string dataHome()
 {
-    return home() + "/.local/share";
+    return environment("XDG_DATA_HOME").value_or(home() + "/.local/share");
 }
 
 std::string cacheHome()
@@ -53,7 +87,30 @@ std::string runtimeDirectory()
 
 std::vector<std::string> dataDirectories()
 {
-    return {"/usr/local/share", "/usr/share"};
+    // The variable is the list; what it defaults to is the pair of system
+    // directories this used to return outright. A session sets neither, so
+    // nothing changes for a machine without anything extra installed.
+    std::vector<std::string> result =
+            splitDirectories(environment("XDG_DATA_DIRS").value_or("/usr/local/share:/usr/share"));
+
+    // Flatpak keeps the entries, icons and MIME types of the applications it
+    // installs in data directories of its own, which a session adds to the
+    // variable. The shell is started by the display manager rather than by a
+    // login shell, though, so /etc/profile.d/flatpak.sh may never have run and
+    // the variable may name neither: they go in ahead of the rest, where that
+    // script puts them, when they are there and are not listed already. A
+    // Flatpak application is otherwise installed and absent from every menu.
+    std::vector<std::string> flatpak;
+    for (const std::string& directory : {dataHome() + "/flatpak/exports/share",
+                                         std::string("/var/lib/flatpak/exports/share")}) {
+        if (access(directory.c_str(), R_OK) != 0)
+            continue;
+        if (std::find(result.begin(), result.end(), directory) != result.end())
+            continue;
+        flatpak.push_back(directory);
+    }
+    result.insert(result.begin(), flatpak.begin(), flatpak.end());
+    return result;
 }
 
 std::vector<std::string> configDirectories()

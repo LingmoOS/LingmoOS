@@ -60,13 +60,20 @@ void DialogButton::setText(std::string text)
 void DialogButton::setPrimary(bool primary)
 {
     m_primary = primary;
-    m_label->setColor(primary ? std::optional<ColorRecipe>(ColorId::DialogButtonProminentText) : std::nullopt);
+    m_label->setColor(primary ? std::optional<ColorRecipe>(ColorId::DialogButtonProminentText)
+                              : m_destructive ? std::optional<ColorRecipe>(ColorId::DestructiveAction)
+                                              : std::nullopt);
     requestPaint();
 }
 
 void DialogButton::setDestructive(bool destructive)
 {
     m_destructive = destructive;
+    // A secondary destructive button says so in its text. It has no fill of its
+    // own to colour, so without this `setDestructive(true)` drew exactly the
+    // button a cancel does — the flag changed nothing anyone could see.
+    if (!m_primary)
+        m_label->setColor(destructive ? std::optional<ColorRecipe>(ColorId::DestructiveAction) : std::nullopt);
     requestPaint();
 }
 

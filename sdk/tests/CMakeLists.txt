@@ -58,6 +58,7 @@ add_executable(lingmo-sdk-tests
     layout_test.cpp
     line_breaks_test.cpp
     menu_test.cpp
+    motion_test.cpp
     painter_test.cpp
     pixel_test.cpp
     cell_layout_test.cpp

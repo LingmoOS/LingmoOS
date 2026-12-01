@@ -7,6 +7,7 @@
 #include <chrono>
 
 #include "ui/animation.h"
+#include "ui/motion.h"
 #include "ui/view.h"
 #include "ui/window.h"
 
@@ -90,4 +91,57 @@ TEST(AnimationTest, FinishesAtItsEnd)
     EXPECT_TRUE(finished);
     EXPECT_FALSE(animation.isRunning());
     EXPECT_DOUBLE_EQ(value, 1);
+}
+
+TEST(AnimationTest, ASpringSettlesOnOne)
+{
+    Window window;
+    window.resize({10, 10});
+    window.setContentView(std::make_unique<View>());
+    window.show();
+
+    Animation animation(&window);
+    animation.setSpring(Motion::state());
+    double value = -1;
+    bool finished = false;
+    animation.onUpdate = [&value](double v) { value = v; };
+    animation.onFinished = [&finished] { finished = true; };
+    animation.start();
+
+    // The first frame places it at rest; the next moves it.
+    window.grab(at(0ms));
+    EXPECT_DOUBLE_EQ(value, 0);
+    window.grab(at(16ms));
+    EXPECT_GT(value, 0);
+    // A colour and an opacity never pass their end.
+    EXPECT_LE(value, 1);
+
+    window.grab(at(1000ms));
+    EXPECT_TRUE(finished);
+    EXPECT_FALSE(animation.isRunning());
+    // Exactly the end, so a settled control paints its resting pixels.
+    EXPECT_DOUBLE_EQ(value, 1);
+}
+
+TEST(AnimationTest, AStoppedSpringStaysWhereItIs)
+{
+    Window window;
+    window.resize({10, 10});
+    window.setContentView(std::make_unique<View>());
+    window.show();
+
+    Animation animation(&window);
+    animation.setSpring(Motion::spatialDefault());
+    double value = -1;
+    animation.onUpdate = [&value](double v) { value = v; };
+    animation.start();
+
+    window.grab(at(0ms));
+    window.grab(at(60ms));
+    const double stopped = value;
+    ASSERT_GT(stopped, 0);
+    ASSERT_LT(stopped, 1);
+    animation.stop();
+    window.grab(at(400ms));
+    EXPECT_DOUBLE_EQ(value, stopped);
 }

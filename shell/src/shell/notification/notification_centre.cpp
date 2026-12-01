@@ -19,6 +19,7 @@
 #include "shell/shell_data.h"
 #include "shell/shell_host.h"
 #include "shell/shell_window.h"
+#include "ui/motion.h"
 #include "ui/application.h"
 #include "ui/embedded_window.h"
 #include "ui/keys.h"
@@ -252,9 +253,9 @@ void NotificationCentre::Row::apply(bool animated)
 {
     const bool shown = isShown();
 
-    const std::chrono::milliseconds fade = dismissing ? kDismissFade : kMotionDuration;
-    m_opacity.setDuration(fade);
-    m_scale.setDuration(fade);
+    // The row's opacity is a colour effect; its place and its scale are
+    // spatial, and keep the spring the tween was built with.
+    m_opacity.setSpring(ui::Motion::fade());
     // Hidden, the content sits just above the row, behind the card before
     // it, so showing it slides it down out of the stack.
     m_contentY.setTarget(shown || dismissing ? 0 : -contentHeight(), animated);

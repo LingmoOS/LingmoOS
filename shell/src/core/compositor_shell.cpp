@@ -683,6 +683,10 @@ void CompositorShell::initShell()
                                               preferencesFile("shell"));
     shell::Dock *dockService = dock.get();
     auto *dockWindow = m_shell->addComponent(std::make_unique<shell::DockWindow>(m_shell.get(), std::move(dock)));
+    // The dock's tooltips show a running window's picture; it is taken the
+    // same way the workspace's tiles are.
+    dockWindow->setScreenGrabber(shell::createScreenGrabber(m_globals->imageCapture(),
+                                                            m_globals->toplevelList()));
     auto *clipboard = m_shell->addComponent(std::make_unique<shell::ClipboardPicker>(
             m_shell.get(), std::make_unique<shell::ClipboardHistory>(environment.bus, *m_seat.selection())));
     m_shell->addComponent(std::make_unique<shell::NotRespondingSheets>(m_shell.get()));

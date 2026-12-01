@@ -20,6 +20,7 @@
 #include "ui/progress_bar.h"
 #include "ui/dialog_window.h"
 #include "ui/header_button.h"
+#include "ui/navigation_buttons.h"
 #include "ui/keys.h"
 #include "ui/label.h"
 #include "ui/menu.h"
@@ -263,25 +264,28 @@ class HeaderRow : public ui::View
 public:
     HeaderRow()
     {
-        back = addChild<ui::HeaderButton>(std::string(), kButtonSize);
-        back->setGlyph("chevron-left", 16);
+        navigation = addChild<ui::NavigationButtons>(kButtonSize);
+        back = navigation->back();
         back->setName("backButton");
-        forward = addChild<ui::HeaderButton>(std::string(), kButtonSize);
-        forward->setGlyph("chevron-right", 16);
+        forward = navigation->forward();
         forward->setName("forwardButton");
         pathBar = addChild<PathBar>();
-        search = addChild<ui::HeaderButton>(std::string(), kButtonSize);
-        search->setGlyph("search", 16);
+        // Two on a plate of their own: a loose glyph beside a pill reads as an
+        // icon that lost its control.
+        actions = addChild<ui::HeaderButtonGroup>(kButtonSize);
+        search = actions->addButton("search", 16);
         search->setName("searchButton");
-        options = addChild<ui::HeaderButton>("menu", kButtonSize);
+        // "menu" is one of the toolkit's window artworks, not a glyph: the
+        // glyph loader would look for an icon by that name and find none.
+        options = actions->addButton(std::make_unique<ui::HeaderButton>("menu", kButtonSize));
         options->setName("optionsButton");
-        for (ui::HeaderButton* button : {back, forward, search, options})
-            button->setPlateAlphas({0.17, 0.26}, {0.21, 0.15});
     }
 
+    ui::NavigationButtons* navigation;
     ui::HeaderButton* back;
     ui::HeaderButton* forward;
     PathBar* pathBar;
+    ui::HeaderButtonGroup* actions;
     ui::HeaderButton* search;
     ui::HeaderButton* options;
     double sidebarWidth = SideBar::kDefaultWidth;
@@ -292,14 +296,16 @@ protected:
         const double spacing = 1;
         double x = sidebarWidth + kSmallSpacing * 1.5;
         const double right = geometry().width;
-        back->setGeometry({x, kButtonsTopMargin, kButtonSize, kButtonSize});
-        x += kButtonSize + spacing;
-        forward->setGeometry({x, kButtonsTopMargin, kButtonSize, kButtonSize});
-        x += kButtonSize + spacing;
-        const double end = right - spacing;
-        options->setGeometry({end - kButtonSize, kButtonsTopMargin, kButtonSize, kButtonSize});
-        search->setGeometry({end - kButtonSize * 2 - spacing, kButtonsTopMargin, kButtonSize, kButtonSize});
-        const double pathEnd = end - kButtonSize * 2 - spacing * 2;
+        // The pair is one plate: two squares and no pixel between them.
+        navigation->setGeometry({x, kButtonsTopMargin, kButtonSize * 2, kButtonSize});
+        x += kButtonSize * 2 + spacing;
+        // One pixel would leave the two plates touching, and a touching pair
+        // reads as one five-segment pill: the window's controls are not
+        // toolbar actions and must not look like the last two of them. The
+        // pair at the end of the row is a plate of its own.
+        const double end = right - kSmallSpacing;
+        actions->setGeometry({end - kButtonSize * 2, kButtonsTopMargin, kButtonSize * 2, kButtonSize});
+        const double pathEnd = end - kButtonSize * 2 - spacing;
         pathBar->setGeometry({x, kButtonsTopMargin, std::max(0.0, pathEnd - x), kButtonSize});
     }
 };

@@ -10,6 +10,7 @@
 #include "shell/common/task_manager.h"
 #include "ui/button.h"
 #include "ui/animation.h"
+#include "ui/motion.h"
 #include "ui/bitmap_painter.h"
 #include "ui/image_view.h"
 #include "ui/icon.h"
@@ -123,11 +124,13 @@ public:
         if (!m_entryAnimation)
             m_entryAnimation = std::make_unique<ui::Animation>(window());
         m_entryAnimation->stop();
-        m_entryAnimation->setDuration(std::chrono::milliseconds(240));
-        m_entryAnimation->setEasing(ui::Animation::Easing::OutCubic);
+        // A tile arriving over part of the screen: the shell's sheet spring.
+        m_entryAnimation->setSpring(ui::Motion::sheet());
         m_entryAnimation->onUpdate = [this](double progress) {
             m_entryProgress = progress;
-            setOpacity(progress);
+            // Opacity is an effect: a spatial spring may pass its end by a
+            // fraction of a percent, and an alpha above 1 is a flash.
+            setOpacity(std::min(1.0, progress));
             applyTransform();
         };
         m_entryAnimation->onFinished = [this] {
@@ -285,8 +288,8 @@ protected:
             if (!window())
                 return;
             m_hoverAnimation = std::make_unique<ui::Animation>(window());
-            m_hoverAnimation->setDuration(std::chrono::milliseconds(140));
-            m_hoverAnimation->setEasing(ui::Animation::Easing::OutCubic);
+            // The pointer grows the tile: a size, so the spatial hover spring.
+            m_hoverAnimation->setSpring(ui::Motion::hover());
         }
         m_hoverAnimation->stop();
         const double from = m_hoverProgress;
@@ -389,12 +392,11 @@ private:
         if (!m_dragAnimation)
             m_dragAnimation = std::make_unique<ui::Animation>(window());
         m_dragAnimation->stop();
-        m_dragAnimation->setDuration(std::chrono::milliseconds(190));
-        m_dragAnimation->setEasing(ui::Animation::Easing::OutCubic);
+        m_dragAnimation->setSpring(ui::Motion::sheet());
         m_dragAnimation->onUpdate = [this, from](double progress) {
             m_dragOffset = from * (1 - progress);
             applyTransform();
-            setOpacity(.78 + .22 * progress);
+            setOpacity(std::min(1.0, .78 + .22 * progress));
         };
         m_dragAnimation->onFinished = [this] {
             m_dragOffset = {};
@@ -416,10 +418,9 @@ private:
         if (!m_thumbnailAnimation)
             m_thumbnailAnimation = std::make_unique<ui::Animation>(window());
         m_thumbnailAnimation->stop();
-        m_thumbnailAnimation->setDuration(std::chrono::milliseconds(220));
-        m_thumbnailAnimation->setEasing(ui::Animation::Easing::OutCubic);
+        m_thumbnailAnimation->setSpring(ui::Motion::sheet());
         m_thumbnailAnimation->onUpdate = [this](double progress) {
-            m_raster->setOpacity(progress);
+            m_raster->setOpacity(std::min(1.0, progress));
             m_raster->setTransform({{-12 * (1 - progress), 0}, .84 + .16 * progress});
         };
         m_thumbnailAnimation->onFinished = [this] {
@@ -790,11 +791,10 @@ void StageWindow::updateVisibility()
 
     if (!m_visibilityAnimation)
         m_visibilityAnimation = std::make_unique<ui::Animation>(m_view->window());
-    m_visibilityAnimation->setDuration(std::chrono::milliseconds(150));
-    m_visibilityAnimation->setEasing(ui::Animation::Easing::OutCubic);
+    m_visibilityAnimation->setSpring(ui::Motion::sheet());
     m_visibilityAnimation->onUpdate = [this, from, to](double progress) {
         m_visibilityProgress = from + (to - from) * progress;
-        m_view->setOpacity(m_visibilityProgress);
+        m_view->setOpacity(std::min(1.0, m_visibilityProgress));
         m_view->setTransform({{(m_visibilityProgress - 1) * kWidth * .82, 0}, 1});
     };
     m_visibilityAnimation->onFinished = [this, shouldShow] {

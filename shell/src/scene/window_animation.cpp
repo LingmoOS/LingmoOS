@@ -54,11 +54,11 @@ double accel20Decel60(double t)
     return motion::cubicBezier(.2, 0, .4, 1, t);
 }
 
-// Windows open and close on critically damped springs: response in seconds.
+// Windows open and close on the shell's springs, named rather than numbered.
 // The fade leads the scale, so the first frames already show most of it.
-constexpr double kOpenMotion = .36;
+constexpr double kOpenMotion = motion::kSpatialSlow.response;
 constexpr double kOpenFade = .12;
-constexpr double kCloseMotion = .26;
+constexpr double kCloseMotion = motion::kSpatialDefault.response;
 constexpr double kCloseFade = .16;
 constexpr int kOpenDurationMs = 360;
 constexpr int kCloseDurationMs = 220;

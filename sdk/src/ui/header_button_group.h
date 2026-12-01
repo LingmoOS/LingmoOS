@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -19,14 +20,20 @@ namespace Lingmo::ui {
 class HeaderButtonGroup : public View
 {
 public:
-    // Each button is kSegment × kSegment logical pixels.
+    // Each button is one segment square, 26 logical pixels unless set.
     static constexpr double kSegment = 26;
 
-    HeaderButtonGroup();
+    explicit HeaderButtonGroup(double segment = kSegment);
 
     // Add a button showing one of the toolkit glyphs, e.g. "search" or "sidebar".
     HeaderButton* addButton(std::string glyph, double glyphSize = 16);
+    // Add a button of the caller's — a window control that draws its own
+    // artwork, say. The group takes it over and draws its plate and states:
+    // a bead round each glyph inside one shared plate reads as a second
+    // control laid on the first.
+    HeaderButton* addButton(std::unique_ptr<HeaderButton> button);
     const std::vector<HeaderButton*>& buttons() const { return m_buttons; }
+    double segmentSize() const { return m_segment; }
 
     SizeF sizeHint() const override;
 
@@ -35,6 +42,7 @@ protected:
     void paint(Painter& painter) override;
 
 private:
+    double m_segment = kSegment;
     std::vector<HeaderButton*> m_buttons;
 };
 

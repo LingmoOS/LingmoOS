@@ -24,7 +24,9 @@
 #include "shell/dock/dock_icon.h"
 #include "shell/dock/dock_magnification.h"
 #include "shell/dock/dock_presentation.h"
+#include "shell/dock/dock_preview.h"
 #include "shell/dock/dock_tooltip.h"
+#include "shell/screenshot/screen_grabber.h"
 #include "shell/shell_data.h"
 #include "shell/shell_window.h"
 #include "ui/application.h"
@@ -260,6 +262,8 @@ DockWindow::DockWindow(Shell *shell, std::unique_ptr<Dock> dock)
     , m_raiseTimer(core::mainLoop())
     , m_reorderTimer(core::mainLoop())
     , m_tooltipHide(core::mainLoop())
+    , m_previewTimer(core::mainLoop())
+    , m_previewHide(core::mainLoop())
     , m_strutSettle(core::mainLoop())
 {
     m_window = std::make_unique<ShellWindow>(shell, wm::WindowRole::Dock);
@@ -296,6 +300,23 @@ DockWindow::DockWindow(Shell *shell, std::unique_ptr<Dock> dock)
     m_tooltipHide.setSingleShot(true);
     m_tooltipHide.setInterval(std::chrono::milliseconds(150));
     m_tooltipHide.onTimeout = [this] { hideTooltip(); };
+    m_previewTimer.setSingleShot(true);
+    m_previewTimer.setInterval(std::chrono::milliseconds(120));
+    m_previewTimer.onTimeout = [this] {
+        if (m_menuOpen)
+            return;
+        DockIcon *icon = applicationIcon(m_previewKey);
+        if (!icon || m_tooltipOwner != icon)
+            return;
+        const auto windows = m_dock->applications().windows(icon->key());
+        if (m_previewList && windows.size() >= 2)
+            m_previewList->show(icon->key(), windows, m_previewTarget);
+        else
+            requestPreview(icon, m_previewTarget);
+    };
+    m_previewHide.setSingleShot(true);
+    m_previewHide.setInterval(std::chrono::milliseconds(400));
+    m_previewHide.onTimeout = [this] { hideTooltip(); };
     m_strutSettle.setSingleShot(true);
     m_strutSettle.setInterval(std::chrono::milliseconds(200));
     m_strutSettle.onTimeout = [this] { updateStrut(); };
@@ -378,6 +399,9 @@ DockWindow::DockWindow(Shell *shell, std::unique_ptr<Dock> dock)
         configureMagnification(); resize(false);
     }));
     m_subscriptions.push_back(settings.ready.connect([this] { resize(false); }));
+    // Where the application group sits, and how big its icons are, are layout
+    // changes rather than appearance ones: both move every item.
+    m_subscriptions.push_back(settings.taskbarAlignmentChanged.connect([this] { layoutItems(); }));
     m_subscriptions.push_back(settings.iconSizeChanged.connect([this] {
         resize(false);
         m_strutSettle.start();
@@ -702,7 +726,18 @@ void DockWindow::rebuild()
             icon->setIcon(shellDataFile("launchpad.svg"), true);
         else
             icon->setIcon(item.iconName.empty() ? "application-x-desktop" : item.iconName);
-        icon->setToolTip(item.visibleName);
+        // A taskbar names the window it would bring forward; the floating dock
+        // has the room to be the application alone.
+        std::string tip = item.visibleName;
+        if (m_dock->settings().efficientMode() && !item.windows.empty()) {
+            const auto windows = applications.windows(item.id);
+            const auto active = std::find_if(windows.begin(), windows.end(),
+                                             [](const DockModel::WindowInfo &window) { return window.active; });
+            const auto titled = active != windows.end() ? active : windows.begin();
+            if (!titled->title.empty())
+                tip = item.visibleName + " · " + titled->title;
+        }
+        icon->setToolTip(tip);
         icon->setRunning(!item.windows.empty());
         icon->setActive(item.isActive);
         icon->setCount(m_shell->badges().count(item.id));
@@ -817,10 +852,15 @@ double DockWindow::place(double position, double rest) const
     return rest + std::round((position - rest) * ratio) / ratio;
 }
 
-double DockWindow::taskbarCentredStart() const
+double DockWindow::taskbarGroupStart() const
 {
-    // The launcher keeps the bar's left edge; the applications that follow it
-    // are centred as a group, so their icon centres' midpoint is the bar's.
+    // The launcher keeps the bar's left edge. The applications either follow
+    // it directly or are centred as a group on the bar; the status area holds
+    // the right end either way, so the group centres on the bar rather than
+    // on what the tray leaves.
+    const double launcherPitch = m_metrics.iconSize + m_metrics.iconGap;
+    if (m_dock->settings().taskbarAlignment() == DockSettings::AlignLeft)
+        return m_drawn.lengthPadding + launcherPitch;
     const int icons = std::max(0, m_dock->applications().count() - 1);
     return std::floor(m_surfaceLength / 2 - m_drawn.lengthPadding
                       - m_metrics.pitch() * (icons - 1) / 2.0 - m_metrics.iconSize / 2.0);
@@ -833,7 +873,7 @@ double DockWindow::alongOfPosition(double position) const
     const double launcherPitch = m_metrics.iconSize + m_metrics.iconGap;
     if (position < m_metrics.iconSize)
         return position + m_drawn.lengthPadding;
-    return position - launcherPitch + taskbarCentredStart();
+    return position - launcherPitch + taskbarGroupStart();
 }
 
 double DockWindow::positionOfAlong(double along) const
@@ -843,7 +883,7 @@ double DockWindow::positionOfAlong(double along) const
     const double launcherPitch = m_metrics.iconSize + m_metrics.iconGap;
     if (along < m_drawn.lengthPadding + m_metrics.iconSize)
         return along - m_drawn.lengthPadding;
-    return along - taskbarCentredStart() + launcherPitch;
+    return along - taskbarGroupStart() + launcherPitch;
 }
 
 void DockWindow::updateLayoutStart()
@@ -1509,13 +1549,20 @@ void DockWindow::iconHovered(DockIcon *icon, bool hovered)
 {
     if (hovered) {
         m_tooltipHide.stop();
+        m_previewHide.stop();
         showTooltip(icon);
         return;
     }
     // The next item's enter arrives before this leave now that the slots
     // touch, and it already owns the tooltip.
-    if (m_tooltipOwner == icon)
-        m_tooltipHide.start();
+    if (m_tooltipOwner == icon) {
+        // A list of windows is reached by crossing a gap, so it is given more
+        // time than the tooltip that is gone at once.
+        if (m_previewList && m_previewList->isShown())
+            m_previewHide.start();
+        else
+            m_tooltipHide.start();
+    }
 }
 
 void DockWindow::showTooltip(DockIcon *icon)
@@ -1524,10 +1571,100 @@ void DockWindow::showTooltip(DockIcon *icon)
     if (m_menuOpen || icon->toolTipText().empty())
         return;
     m_tooltipOwner = icon;
+    m_previewTimer.stop();
+    m_previewHide.stop();
+    if (m_previewList)
+        m_previewList->hide();
     // Above the icon as drawn, so a magnified one keeps its name over it.
     const ui::RectF rect = icon->presentedIconRect();
     const ui::PointF centre = icon->mapToWindow({rect.x + rect.width / 2, rect.y + rect.height / 2});
-    m_tooltip->show(icon->toolTipText(), base::PointF {centre.x, centre.y});
+    const base::PointF target {centre.x, centre.y};
+
+    // A group of windows becomes a list of them, one row each; a single
+    // window, or a pinned application not running, keeps the tooltip. The
+    // list waits for the pointer to rest, as the picture does.
+    const auto windows = m_dock->applications().windows(icon->key());
+    m_previewKey = icon->key();
+    m_previewTarget = target;
+    if (m_previewList && windows.size() >= 2) {
+        m_previewTimer.start();
+        return;
+    }
+    // The name is up at once; a running application's bubble gains the
+    // window's picture when the compositor's grab arrives a frame or two later.
+    m_tooltip->show(icon->toolTipText(), target);
+    m_previewTimer.start();
+}
+
+void DockWindow::setScreenGrabber(std::unique_ptr<ScreenGrabber> grabber)
+{
+    m_grabber = std::move(grabber);
+    if (!m_previewList)
+        m_previewList = std::make_unique<DockPreview>(this, m_shell);
+    m_previewList->setGrabber(m_grabber.get());
+    // The list stays up while the pointer crosses the gap to it, and goes
+    // once the pointer has left it too.
+    m_previewList->pointerEntered = [this] {
+        m_tooltipHide.stop();
+        m_previewHide.stop();
+    };
+    m_previewList->pointerLeft = [this] { m_previewHide.start(); };
+    m_previewList->activated = [this] { hideTooltip(); };
+}
+
+void DockWindow::requestPreview(DockIcon *icon, const base::PointF &target)
+{
+    if (!m_grabber || !m_shell->windowManager() || icon->kind() != DockIcon::Kind::Application)
+        return;
+    const DockModel &applications = m_dock->applications();
+    const auto windows = applications.windows(icon->key());
+    if (windows.empty())
+        return;
+    const auto active = std::find_if(windows.begin(), windows.end(),
+                                     [](const DockModel::WindowInfo &window) { return window.active; });
+    const DockModel::WindowInfo entry = active != windows.end() ? *active : windows.front();
+    wm::Window *window = m_shell->windowManager()->windowById(entry.id);
+    if (!window)
+        return;
+    const std::string key = icon->key();
+    const uint64_t id = entry.id;
+    const base::Rect geometry = window->bounds();
+    const double aspect = geometry.isEmpty() ? 1.0
+                                             : double(geometry.width()) / std::max(1, geometry.height());
+
+    // A picture goes stale as the window changes; a second is long enough to
+    // keep flicking between icons cheap and short enough to stay true.
+    constexpr auto kFresh = std::chrono::milliseconds(1000);
+    if (m_preview && m_preview->window == id
+        && std::chrono::steady_clock::now() - m_preview->taken < kFresh) {
+        if (DockIcon *current = applicationIcon(key); current && m_tooltipOwner == current)
+            m_tooltip->showPreview(m_preview->image, aspect, current->toolTipText(), target);
+        return;
+    }
+
+    // A minimized window already has the picture taken of it as it went.
+    if (!window->minimizedSnapshot().isNull()) {
+        m_preview = PreviewPicture {id, window->minimizedSnapshot(), aspect,
+                                    std::chrono::steady_clock::now()};
+        if (DockIcon *current = applicationIcon(key); current && m_tooltipOwner == current)
+            m_tooltip->showPreview(window->minimizedSnapshot(), aspect, current->toolTipText(), target);
+        return;
+    }
+
+    const uint64_t generation = ++m_previewGeneration;
+    m_grabber->grabWindow(
+            window, false,
+            [this, alive = m_alive, generation, key, id, aspect, target](std::vector<ui::Bitmap> images) {
+                if (!*alive || generation != m_previewGeneration)
+                    return;
+                if (images.empty() || images.front().isNull())
+                    return;
+                m_preview = PreviewPicture {id, images.front(), aspect, std::chrono::steady_clock::now()};
+                DockIcon *current = applicationIcon(key);
+                if (!current || m_tooltipOwner != current || !m_tooltip || !m_tooltip->isShown())
+                    return;
+                m_tooltip->showPreview(images.front(), aspect, current->toolTipText(), target);
+            });
 }
 
 // Menus are made when they open: an open one closes.
@@ -1543,9 +1680,13 @@ void DockWindow::retranslate()
 void DockWindow::hideTooltip()
 {
     m_tooltipHide.stop();
+    m_previewTimer.stop();
+    m_previewHide.stop();
     m_tooltipOwner = nullptr;
     if (m_tooltip)
         m_tooltip->hide();
+    if (m_previewList)
+        m_previewList->hide();
 }
 
 void DockWindow::iconClicked(DockIcon *icon, int button)
@@ -2051,7 +2192,7 @@ bool DockWindow::inApplicationArea(const ui::PointF &position) const
         // The launcher is pinned to the left edge, so the applications are not
         // where the plain origin puts them: they start at the centred group.
         const double launcherPitch = m_metrics.iconSize + m_metrics.iconGap;
-        const double start = taskbarCentredStart();
+        const double start = taskbarGroupStart();
         const double end = start + std::max(0.0, m_applications->length() - launcherPitch)
                 + m_drawn.separatorExtent / 2;
         return along >= start && along < end;
@@ -2067,7 +2208,7 @@ void DockWindow::anchorApplicationArea()
         // The centred group's position 0 sits a launcher pitch before its
         // start, and it does not travel with the animated length as the
         // floating dock's origin does.
-        m_drop.referenceOrigin = taskbarCentredStart() - (m_metrics.iconSize + m_metrics.iconGap);
+        m_drop.referenceOrigin = taskbarGroupStart() - (m_metrics.iconSize + m_metrics.iconGap);
         m_drop.anchored = true;
         m_drop.hasLastAlong = false;
         return;

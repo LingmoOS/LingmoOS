@@ -12,6 +12,7 @@
 #include "ui/button.h"
 #include "ui/check_box.h"
 #include "ui/combo_box.h"
+#include "ui/dialog_window.h"
 #include "ui/header_button.h"
 #include "ui/icon.h"
 #include "ui/image.h"
@@ -462,8 +463,8 @@ TEST(ControlsTest, EditableComboBoxPlacesItsField)
     EXPECT_EQ(box->field()->geometry(), (RectF{12, 0, 86, 35}));
 }
 
-// FishUI's indicator, 16 high at a whole logical y (10 in a 35 high box),
-// and no hover colour: only a press darkens the box.
+// FishUI's indicator, 16 high at a whole logical y (10 in a 35 high box). The
+// solid level has no hover colour: only a press darkens the box.
 TEST(ControlsTest, ComboBoxChevronAndHover)
 {
     Window window;
@@ -481,6 +482,100 @@ TEST(ControlsTest, ComboBoxChevronAndHover)
     EXPECT_EQ(fill(), rest);
     TestInput::press(window, {bounds.x + 20, bounds.y + 17});
     EXPECT_NE(fill(), rest);
+}
+
+// The glass trigger is a lifted surface, so the pointer has to do something to
+// it: a pop-up button that does not answer the pointer reads as a dead field.
+TEST(ControlsTest, GlassComboBoxAnswersThePointer)
+{
+    const Theme original = Theme::current();
+    Theme glass = Theme::light();
+    glass.controlStyle = 1;
+    Theme::setCurrent(glass);
+    {
+        Window window;
+        window.setBackgroundColor(Color::rgb(0xFFFFFF));
+        ComboBox* box = host(window, std::make_unique<ComboBox>(std::vector<std::string>{"Never", "Every Day"}));
+        const RectF bounds = box->geometry();
+        // Every read is a later frame: the hover is a spring, so the frame it
+        // is placed on shows nothing and the next one has it nearly home.
+        uint64_t frame = 1000000000;
+        const auto fill = [&window, &frame, bounds] {
+            frame += 400 * 1000000;
+            return window.grab(frame).pixel(int(bounds.x + 6), int(bounds.y + bounds.height / 2));
+        };
+        const Color rest = fill();
+        TestInput::movePointer(window, {bounds.x + 20, bounds.y + bounds.height / 2});
+        fill();
+        const Color hovered = fill();
+        // Lighter, not darker: the surface catches light as the pointer nears.
+        EXPECT_GT(hovered.r + hovered.g + hovered.b, rest.r + rest.g + rest.b);
+        TestInput::leavePointer(window);
+        fill();
+        EXPECT_EQ(fill(), rest);
+    }
+    Theme::setCurrent(original);
+}
+
+// Focus and an open list ring the trigger from outside, as a button's focus
+// does — not with a coloured border on it.
+TEST(ControlsTest, GlassComboBoxRingsTheTriggerFromOutside)
+{
+    const Theme original = Theme::current();
+    Theme glass = Theme::light();
+    glass.controlStyle = 1;
+    Theme::setCurrent(glass);
+    {
+        Window window;
+        window.setBackgroundColor(Color::rgb(0xFFFFFF));
+        auto column = std::make_unique<Column>();
+        column->setMargins(Margins::all(12));
+        ComboBox* box = column->addChild<ComboBox>(std::vector<std::string>{"Never"});
+        window.resize({300, 120});
+        window.setContentView(std::move(column));
+        window.show();
+        window.grab();
+        TestInput::setKeyboardFocus(window, true);
+
+        const RectF bounds = box->geometry();
+        const PointF beside = box->parent()->mapToWindow({bounds.x - 3, bounds.y + bounds.height / 2});
+        const Color outside = window.grab().pixel(int(beside.x), int(beside.y));
+        box->setFocus(FocusReason::Keyboard);
+        const Color ring = window.grab().pixel(int(beside.x), int(beside.y));
+        EXPECT_NE(ring.argb(), outside.argb());
+        // Blue: the ring is the accent, not a grey shadow.
+        EXPECT_GT(ring.b, ring.r);
+    }
+    Theme::setCurrent(original);
+}
+
+// A destructive dialog button that is not the default one has no fill of its
+// own, so the only place it can say so is its text; the flag used to change
+// nothing anyone could see.
+TEST(ControlsTest, DestructiveDialogButtonSaysSoInItsText)
+{
+    Window window;
+    window.setBackgroundColor(Color::rgb(0xFFFFFF));
+    DialogButton* button = host(window, std::make_unique<DialogButton>("Delete"));
+    const RectF bounds = button->geometry();
+    const PointF origin = button->parent()->mapToWindow({bounds.x, bounds.y});
+    const auto ink = [&window, bounds, origin] {
+        const Image image = window.grab();
+        Color darkest{255, 255, 255, 255};
+        for (int y = 0; y < int(bounds.height); ++y) {
+            for (int x = 0; x < int(bounds.width); ++x) {
+                const Color pixel = image.pixel(int(origin.x) + x, int(origin.y) + y);
+                if (pixel.r + pixel.g + pixel.b < darkest.r + darkest.g + darkest.b)
+                    darkest = pixel;
+            }
+        }
+        return darkest;
+    };
+    const Color plain = ink();
+    button->setDestructive(true);
+    const Color destructive = ink();
+    EXPECT_NE(plain.argb(), destructive.argb());
+    EXPECT_GT(int(destructive.r), int(destructive.b) + 20);
 }
 
 // A disabled combo box: its text is the disabled text colour at 0.6.

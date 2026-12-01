@@ -435,15 +435,22 @@ TEST_F(DockTest, EfficientModePreservesNormalDockSettings)
 TEST_F(DockTest, EfficientModeLoadsAndChangesThroughDBus)
 {
     start("[Desktop]\nMode=1\n[Dock]\nIconSize=72\nDirection=2\n");
-    EXPECT_FALSE(dock->settings().efficientMode());
+    // The mode the desktop was left in is the one it starts in.
+    EXPECT_TRUE(dock->settings().efficientMode());
     ASSERT_TRUE(dock->registerService());
     test::DBusTestClient client;
-    const auto enabled = client.call("org.lingmo.Dock", "/Dock", "org.lingmo.Dock", "setEfficientMode", true);
-    EXPECT_FALSE(enabled.isError());
-    EXPECT_TRUE(dock->settings().efficientMode());
     const auto disabled = client.call("org.lingmo.Dock", "/Dock", "org.lingmo.Dock", "setEfficientMode", false);
     EXPECT_FALSE(disabled.isError());
     EXPECT_FALSE(dock->settings().efficientMode());
     EXPECT_EQ(dock->settings().iconSize(), 72);
     EXPECT_EQ(dock->settings().direction(), shell::DockSettings::Right);
+    const auto enabled = client.call("org.lingmo.Dock", "/Dock", "org.lingmo.Dock", "setEfficientMode", true);
+    EXPECT_FALSE(enabled.isError());
+    EXPECT_TRUE(dock->settings().efficientMode());
+    // The taskbar's icons are sized on their own, not by the dock's.
+    EXPECT_EQ(dock->settings().iconSize(), 32);
+    const auto sized = client.call("org.lingmo.Dock", "/Dock", "org.lingmo.Dock", "setTaskbarIconSize", int32_t(40));
+    EXPECT_FALSE(sized.isError());
+    EXPECT_EQ(dock->settings().taskbarIconSize(), 40);
+    EXPECT_EQ(dock->settings().iconSize(), 40);
 }

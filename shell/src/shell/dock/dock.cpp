@@ -52,8 +52,12 @@ bool Dock::registerService()
     object->addProperty("taskbarOpacity", [this] { return m_settings.taskbarOpacity(); });
     object->addProperty("taskbarBlur", [this] { return m_settings.taskbarBlur(); });
     object->addProperty("taskbarMagnification", [this] { return m_settings.taskbarMagnification(); });
+    object->addProperty("taskbarIconSize", [this] { return int32_t(m_settings.taskbarIconSize()); });
     m_subscriptions.push_back(m_settings.efficientModeChanged.connect([this] {
         if (m_object) m_object->emitPropertiesChanged({"efficientMode"});
+    }));
+    m_subscriptions.push_back(m_settings.taskbarIconSizeChanged.connect([this] {
+        if (m_object) m_object->emitPropertiesChanged({"taskbarIconSize"});
     }));
     object->addMethod("setDirection",
                       [this](int32_t direction) { m_settings.setDirection(DockSettings::Direction(direction)); },
@@ -68,6 +72,8 @@ bool Dock::registerService()
     }, dbus::ArgumentNames{{"search"}, {}});
     object->addMethod("setTaskbarHeight", [this](int32_t value) { m_settings.setTaskbarHeight(value); },
                       dbus::ArgumentNames{{"height"}, {}});
+    object->addMethod("setTaskbarIconSize", [this](int32_t value) { m_settings.setTaskbarIconSize(value); },
+                      dbus::ArgumentNames{{"iconSize"}, {}});
     object->addMethod("setTaskbarOpacity", [this](double value) { m_settings.setTaskbarOpacity(value); },
                       dbus::ArgumentNames{{"opacity"}, {}});
     object->addMethod("setTaskbarBlur", [this](double value) { m_settings.setTaskbarBlur(value); },

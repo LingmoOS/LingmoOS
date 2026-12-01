@@ -57,6 +57,9 @@ public:
     // whether its icons magnify under the pointer.
     int taskbarHeight() const { return m_taskbarHeight; }
     void setTaskbarHeight(int height);
+    // The taskbar's own icon size; the dock's own size is a separate setting.
+    int taskbarIconSize() const { return m_taskbarIconSize; }
+    void setTaskbarIconSize(int size);
     double taskbarOpacity() const { return m_taskbarOpacity; }
     void setTaskbarOpacity(double opacity);
     double taskbarBlur() const { return m_taskbarBlur; }
@@ -91,6 +94,7 @@ private:
     int m_taskbarAlignment = 0;
     int m_taskbarSearch = 0;
     int m_taskbarHeight = 52;
+    int m_taskbarIconSize = 32;
     double m_taskbarOpacity = 0.85;
     double m_taskbarBlur = 0.7;
     bool m_taskbarMagnification = true;

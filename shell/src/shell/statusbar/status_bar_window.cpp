@@ -322,7 +322,6 @@ void StatusBarWindow::followDesktopMode(DockSettings &settings, TaskbarHost &tas
         updateLook();
     };
     m_modeChanged = settings.efficientModeChanged.connect(apply);
-    m_subscriptions.push_back(settings.taskbarAlignmentChanged.connect([this] { updateGeometry(); layoutRow(); }));
     m_subscriptions.push_back(settings.taskbarSearchChanged.connect([this] { layoutRow(); }));
     apply();
 }
@@ -370,9 +369,10 @@ void StatusBarWindow::updateGeometry()
     if (m_efficientMode) {
         const int width = taskbarWidth();
         const base::Rect panel = m_taskbarHost->panelRect();
-        const int x = m_dockSettings && m_dockSettings->taskbarAlignment() == DockSettings::AlignCenter
-                ? panel.x() + (panel.width() - width) / 2
-                : panel.right() - width;
+        // The taskbar's alignment moves its application group, not the status
+        // area: the tray, the clock and the notification button keep the
+        // right end, where a taskbar's are expected.
+        const int x = panel.right() - width;
         if (m_taskbarRoot)
             m_taskbarRoot->setGeometry({double(x), double(panel.y()), double(width), double(panel.height())});
         // The bar's own surface keeps a single pixel so it stays mapped while

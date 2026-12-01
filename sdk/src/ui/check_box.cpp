@@ -77,9 +77,9 @@ void CheckBox::layout()
     m_check->setGeometry(indicatorRect());
 }
 
-void CheckBox::checkedChanged(bool)
+void CheckBox::checkedChanged(bool animated)
 {
-    m_check->setVisible(isChecked());
+    ToggleControl::checkedChanged(animated);
 }
 
 void CheckBox::paintIndicator(Painter& painter, const RectF& rect)
@@ -89,7 +89,12 @@ void CheckBox::paintIndicator(Painter& painter, const RectF& rect)
         painter.multiplyOpacity(0.45);
     paintPlate(painter, rect, kRadius, isChecked(), hasVisibleFocus(), true);
     painter.restore();
-    m_check->setOpacity(isEnabled() ? 1 : 0.45);
+    // The tick fades in as the plate fills, and out on the way back.
+    const double mark = markAmount();
+    const bool shown = mark > 0.001;
+    if (m_check->isVisible() != shown)
+        m_check->setVisible(shown);
+    m_check->setOpacity((isEnabled() ? 1 : 0.45) * mark);
 }
 
 ButtonGroup::~ButtonGroup()
@@ -176,6 +181,7 @@ void RadioButton::toggle()
 
 void RadioButton::checkedChanged(bool animated)
 {
+    ToggleControl::checkedChanged(animated);
     if (isChecked() && m_group && !animated)
         m_group->checked(this, false);
 }
@@ -186,12 +192,15 @@ void RadioButton::paintIndicator(Painter& painter, const RectF& rect)
     if (!isEnabled())
         painter.multiplyOpacity(0.45);
     paintPlate(painter, rect, rect.width / 2, isChecked(), hasVisibleFocus(), false);
-    if (isChecked()) {
-        // A plain rectangle, centred in the plate.
-        const double dot = 8;
+    const double mark = markAmount();
+    if (mark > 0.001) {
+        // A plain rectangle, centred in the plate, growing into the hole: at
+        // rest it is the dot it always was.
+        const double dot = 8 * (0.5 + 0.5 * mark);
+        const Color ink = color(ColorId::ToggleMark);
         painter.drawSmoothRectangle({rect.x + rounding::centeredStart(rect.width, dot),
                                     rect.y + rounding::centeredStart(rect.height, dot), dot, dot},
-                                   dot / 2, color(ColorId::ToggleMark));
+                                   dot / 2, ink.withAlpha(ink.a / 255.0 * mark));
     }
     painter.restore();
 }

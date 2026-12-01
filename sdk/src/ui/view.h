@@ -152,6 +152,10 @@ public:
 
     // Keyboard focus, which only views that accept it can take.
     virtual bool acceptsFocus() const { return false; }
+    // The view shows the frame behind it through itself, and is left out of the
+    // backdrop the window paints for it (see Window::paintContent). Its
+    // children go with it: they are its content, not the backdrop.
+    virtual bool showsBackdrop() const { return false; }
     bool hasFocus() const;
     // Focus that came from the keyboard, which controls draw.
     bool hasVisibleFocus() const;

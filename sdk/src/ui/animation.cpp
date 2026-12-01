@@ -15,12 +15,21 @@ Animation::Animation(Window* window)
 {
 }
 
+void Animation::setSpring(Motion::Spring spring)
+{
+    m_spring = true;
+    m_solver.setSpring(spring);
+}
+
 void Animation::start()
 {
     m_running = true;
     m_paused = false;
     m_startNs = 0;
     m_elapsedNs = 0;
+    m_lastTickNs = 0;
+    if (m_spring)
+        m_solver.reset(0, 1);
     startTicking();
 }
 
@@ -46,11 +55,17 @@ void Animation::resume()
     m_paused = false;
     // Re-anchored on the next tick, keeping the progress made so far.
     m_startNs = 0;
+    m_lastTickNs = 0;
     startTicking();
 }
 
 void Animation::tick(uint64_t frameTimeNs)
 {
+    if (m_spring) {
+        tickSpring(frameTimeNs);
+        return;
+    }
+
     if (!m_startNs)
         m_startNs = frameTimeNs - m_elapsedNs;
     m_elapsedNs = frameTimeNs - m_startNs;
@@ -73,6 +88,37 @@ void Animation::tick(uint64_t frameTimeNs)
         t = 1.0 - t;
     if (onUpdate)
         onUpdate(ease(t));
+}
+
+// A spring runs on the frames' own clock: the first frame places it at rest,
+// every frame after advances it by the time that has passed, so its speed does
+// not depend on the refresh rate.
+void Animation::tickSpring(uint64_t frameTimeNs)
+{
+    if (!m_lastTickNs) {
+        m_lastTickNs = frameTimeNs;
+        if (onUpdate)
+            onUpdate(m_solver.position());
+        return;
+    }
+
+    // Time never runs backwards on a frame clock, but a test or a re-anchored
+    // window can hand one to us; a wrapped subtraction would be a long jump.
+    const uint64_t elapsed = frameTimeNs > m_lastTickNs ? frameTimeNs - m_lastTickNs : 0;
+    const double seconds = double(elapsed) / 1e9;
+    m_lastTickNs = frameTimeNs;
+    const double position = m_solver.advance(seconds);
+
+    if (m_solver.settled()) {
+        stop();
+        if (onUpdate)
+            onUpdate(1.0);
+        if (onFinished)
+            onFinished();
+        return;
+    }
+    if (onUpdate)
+        onUpdate(position);
 }
 
 double Animation::ease(double t) const

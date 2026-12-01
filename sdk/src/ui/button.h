@@ -31,6 +31,10 @@ public:
 
     std::function<void()> onClicked;
 
+    // The glass level shows the frame through the button, and is left out of
+    // the copy the window paints for it.
+    bool showsBackdrop() const override;
+
 protected:
     void layout() override;
     void paint(Painter& painter) override;

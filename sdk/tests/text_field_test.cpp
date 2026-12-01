@@ -413,33 +413,36 @@ TEST(TextFieldTest, CentresAndWeighsItsText)
     EXPECT_GT(inked(), regular);
 }
 
-// The glyphs in a colour of their own, as the calendar's grey ones: the
-// darkest glyph pixel over the pill is no darker than that colour.
+// The mark and the prompt are one colour, as macOS draws them: a magnifier in
+// the label's ink beside a placeholder at 40% is two semantics in one control,
+// and the eye goes to the darker of the two.
 TEST(TextFieldTest, SearchFieldGlyphColour)
 {
     Window window;
     auto column = std::make_unique<Column>();
-    SearchField* field = column->addChild<SearchField>();
+    SearchField* field = column->addChild<SearchField>("Search");
     field->setLayoutHints({.preferredWidth = 220, .preferredHeight = 30});
     window.resize({300, 60});
     window.setContentView(std::move(column));
     window.show();
     window.grab();
     const RectF bounds = field->geometry();
-    const auto darkestGlyph = [&window, bounds] {
+    const auto darkestIn = [&window, bounds](double from, double to) {
         const Image image = window.grab();
         int value = 255;
-        // The search glyph, 12 from the start, 14 wide.
         for (int y = int(bounds.y); y < int(bounds.bottom()); ++y) {
-            for (int x = int(bounds.x + 12); x < int(bounds.x + 26); ++x)
+            for (int x = int(bounds.x + from); x < int(bounds.x + to); ++x)
                 value = std::min(value, int(image.pixel(x, y).g));
         }
         return value;
     };
+    // The search glyph, 12 from the start, 14 wide; then the placeholder.
+    const auto glyph = [&] { return darkestIn(12, 26); };
+    const auto word = [&] { return darkestIn(34, 150); };
     const Theme& theme = Theme::current();
-    EXPECT_NEAR(darkestGlyph(), theme.text.g, 40);
+    EXPECT_NEAR(glyph(), word(), 16);
     field->setGlyphColor(theme.disabledText);
-    EXPECT_GE(darkestGlyph(), theme.disabledText.g - 2);
+    EXPECT_GE(glyph(), theme.disabledText.g - 2);
     field->setGlyphColor(std::nullopt);
-    EXPECT_NEAR(darkestGlyph(), theme.text.g, 40);
+    EXPECT_NEAR(glyph(), word(), 16);
 }

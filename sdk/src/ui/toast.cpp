@@ -14,6 +14,7 @@
 #include "ui/application.h"
 #include "ui/button.h"
 #include "ui/label.h"
+#include "ui/motion.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
 #include "ui/view.h"
@@ -21,7 +22,6 @@
 
 namespace Lingmo::ui {
 
-static constexpr std::chrono::milliseconds kAnimation{400};
 // RowLayout's and GridLayout's default spacing.
 static constexpr double kLayoutSpacing = 5;
 // DropShadow radius 32: a deviation of (32 + 1) / 3.3333.
@@ -151,22 +151,32 @@ private:
         Window* window = this->window();
         if (!window)
             return;
-        m_animation = std::make_unique<Animation>(window);
-        m_animation->setDuration(kAnimation);
-        m_animation->setEasing(Animation::Easing::InOutQuad);
+
+        // A bubble arriving is two things at once, and they are not the same
+        // kind: a place, which may overshoot, and an opacity, which may not.
+        // Two springs, started together.
+        m_slideAnimation = std::make_unique<Animation>(window);
+        m_slideAnimation->setSpring(Motion::sheet());
+        m_fadeAnimation = std::make_unique<Animation>(window);
+        m_fadeAnimation->setSpring(Motion::fade());
+
         const double fromOpacity = in ? 0 : opacity();
         const double toOpacity = in ? 1 : 0;
         const double height = geometry().height;
         const double fromMargin = in ? -height : m_bottomMargin;
         const double toMargin = in ? 0 : -height;
-        m_animation->onUpdate = [this, fromOpacity, toOpacity, fromMargin, toMargin](double value) {
+
+        m_fadeAnimation->onUpdate = [this, fromOpacity, toOpacity](double value) {
             setOpacity(fromOpacity + (toOpacity - fromOpacity) * value);
+        };
+        m_slideAnimation->onUpdate = [this, fromMargin, toMargin](double value) {
             m_bottomMargin = fromMargin + (toMargin - fromMargin) * value;
             m_changed();
         };
         if (!in) {
-            // delegate.destroy(), after the frame that shows it gone.
-            m_animation->onFinished = [this] {
+            // delegate.destroy(), after the frame that shows it gone. The slide
+            // outlasts the fade, so it is the slide that says when.
+            m_slideAnimation->onFinished = [this] {
                 Application::instance()->loop().post([self = std::weak_ptr<Bubble*>(m_self)] {
                     if (auto bubble = self.lock())
                         (*bubble)->removeFromParent();
@@ -174,7 +184,8 @@ private:
             };
         }
         m_bottomMargin = fromMargin;
-        m_animation->start();
+        m_slideAnimation->start();
+        m_fadeAnimation->start();
     }
 
     void restartTimer()
@@ -205,7 +216,8 @@ private:
     Button* m_button = nullptr;
     std::chrono::milliseconds m_timeout;
     std::function<void()> m_changed;
-    std::unique_ptr<Animation> m_animation;
+    std::unique_ptr<Animation> m_slideAnimation;
+    std::unique_ptr<Animation> m_fadeAnimation;
     std::shared_ptr<Bubble*> m_self = std::make_shared<Bubble*>(this);
     double m_bottomMargin = 0;
     int m_timer = 0;

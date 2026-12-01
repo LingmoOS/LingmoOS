@@ -47,6 +47,7 @@ static void addClassicColors(ColorMixer& mixer, const Theme& theme)
     mixer[ColorId::ComboBoxBackgroundPressed] = dark ? lighter(ColorId::ComboBoxBackground, 1.1)
                                                      : darker(ColorId::ComboBoxBackground, 1.2);
     mixer[ColorId::ComboBoxFocusBorder] = ColorId::Highlight;
+    mixer[ColorId::ComboBoxChevron] = ColorId::Text;
 
     mixer[ColorId::ToggleBackground] = ColorId::SecondBackground;
     mixer[ColorId::ToggleBackgroundChecked] = ColorId::Highlight;
@@ -174,6 +175,9 @@ static void addLiquidGlassColors(ColorMixer& mixer, const Theme& theme)
     mixer[ColorId::ComboBoxBackground] = dark ? kWhite.withAlpha(0.12) : kWhite.withAlpha(0.55);
     mixer[ColorId::ComboBoxBackgroundPressed] = dark ? kWhite.withAlpha(0.08) : kWhite.withAlpha(0.40);
     mixer[ColorId::ComboBoxFocusBorder] = ColorId::Highlight;
+    // The arrow is a hint, not the item: a step below the label, as it is in a
+    // menu. At full ink it competes with the text it is supposed to point at.
+    mixer[ColorId::ComboBoxChevron] = withAlpha(ColorId::Text, dark ? 0.70 : 0.65);
 
     // --- Checkbox / Radio ---
     mixer[ColorId::ToggleBackground] = dark ? kWhite.withAlpha(0.14) : kBlack.withAlpha(0.04);
@@ -212,8 +216,11 @@ static void addLiquidGlassColors(ColorMixer& mixer, const Theme& theme)
     mixer[ColorId::SegmentedControlPlate] = dark ? kWhite.withAlpha(0.18) : kWhite.withAlpha(0.80);
     mixer[ColorId::SegmentedControlPlateShadow] = kBlack.withAlpha(dark ? 0.22 : 0.10);
     mixer[ColorId::SegmentedControlTextPressed] = withAlpha(ColorId::Text, 0.45);
-    mixer[ColorId::SegmentedTabBackground] = dark ? kWhite.withAlpha(0.07) : kWhite.withAlpha(0.50);
-    mixer[ColorId::SegmentedTabPlateShadow] = dark ? kBlack.withAlpha(0.14) : kTransparent;
+    // A tab bar is a well like a track, not a veil over the page: at 50% white
+    // it was the page's own colour, and the selected plate had nothing to sit
+    // in — it read as a white sticker with a grey outline.
+    mixer[ColorId::SegmentedTabBackground] = dark ? kWhite.withAlpha(0.07) : kBlack.withAlpha(0.035);
+    mixer[ColorId::SegmentedTabPlateShadow] = kBlack.withAlpha(dark ? 0.14 : 0.12);
 
     // --- Scroll bars ---
     mixer[ColorId::ScrollBarThumb] = dark ? kWhite.withAlpha(0.42) : kBlack.withAlpha(0.32);

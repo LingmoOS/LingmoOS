@@ -13,6 +13,7 @@
 
 namespace Lingmo::ui {
 
+class Animation;
 class Icon;
 class Label;
 class Menu;
@@ -56,6 +57,9 @@ public:
     bool acceptsPointer() const override { return true; }
     // An editable box's field takes the focus.
     bool acceptsFocus() const override { return !m_field; }
+    // The glass level shows the frame through the trigger, and is left out of
+    // the copy the window paints for it.
+    bool showsBackdrop() const override;
 
     // After the user picked an item.
     std::function<void(int index)> onActivated;
@@ -82,6 +86,8 @@ private:
 
     void openMenu(bool fromKeyboard);
     void updateIcon();
+    // The trigger's hover, the same gesture and the same spring as a button's.
+    void animateHover(double target);
     // The completion of a typed text, as QQuickComboBox's: the shortest item
     // it starts, ignoring case, with the typed part kept as typed.
     std::string completed(const std::string& text) const;
@@ -100,8 +106,9 @@ private:
     TextField* m_field = nullptr;
     ArrowArea* m_arrow = nullptr;
     bool m_allowComplete = true;
-    bool m_hovered = false;
     bool m_pressed = false;
+    std::unique_ptr<Animation> m_hoverAnimation;
+    double m_hoverAmount = 0;
 };
 
 } // namespace Lingmo::ui

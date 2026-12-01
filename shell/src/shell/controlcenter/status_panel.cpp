@@ -12,6 +12,7 @@
 #include "shell/controlcenter/panel_style.h"
 #include "shell/controlcenter/tiles.h"
 #include "ui/animation.h"
+#include "ui/motion.h"
 #include "ui/icon.h"
 #include "ui/label.h"
 #include "ui/painter.h"
@@ -52,28 +53,6 @@ static double windowScale(const ui::View *view)
 static bool insideRect(const ui::RectF &rect, const ui::PointF &point)
 {
     return point.x >= 0 && point.y >= 0 && point.x < rect.width && point.y < rect.height;
-}
-
-// CSS's cubic-bezier(x1, y1, x2, y2) at time t, FrameTween's easing.
-static double cubicBezier(double x1, double y1, double x2, double y2, double t)
-{
-    const auto sample = [](double a, double b, double s) {
-        return 3 * a * s * (1 - s) * (1 - s) + 3 * b * s * s * (1 - s) + s * s * s;
-    };
-    double low = 0;
-    double high = 1;
-    double s = t;
-    for (int i = 0; i < 40; ++i) {
-        const double x = sample(x1, x2, s);
-        if (std::abs(x - t) < 1e-7)
-            break;
-        if (x < t)
-            low = s;
-        else
-            high = s;
-        s = (low + high) / 2;
-    }
-    return sample(y1, y2, s);
 }
 
 // A row's background ink over the panel's surface.
@@ -495,11 +474,11 @@ void StatusPanelView::animateTo(double target)
     }
     if (!m_tween) {
         m_tween = std::make_unique<ui::Animation>(window());
-        m_tween->setDuration(kHeightDuration);
-        m_tween->setEasing(ui::Animation::Easing::Linear);
+        // The panel's height is a size: one spring, not a linear run bent
+        // again by a curve of its own.
+        m_tween->setSpring(ui::Motion::sheet());
         m_tween->onUpdate = [this](double t) {
-            const double eased = cubicBezier(0.25, 1, 0.5, 1, t);
-            setShownBottom(m_tweenFrom + (m_tweenTarget - m_tweenFrom) * eased);
+            setShownBottom(m_tweenFrom + (m_tweenTarget - m_tweenFrom) * t);
         };
         m_tween->onFinished = [this] {
             m_reach = m_tweenTarget;

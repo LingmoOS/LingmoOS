@@ -60,7 +60,10 @@ TEST(DockPage, HasEveryControl)
 {
     PageFixture page("dock");
     EXPECT_EQ(page.count("settings::ImageSelectionItem"), 3);
-    EXPECT_EQ(page.count("settings::SliderRow"), 3);
+    EXPECT_EQ(page.count("settings::SliderRow"), 4);
+    // The taskbar's own icon size sits beside its height, opacity and blur.
+    EXPECT_NE(findView<settings::SliderRow>(page.window->window().contentView(), "dock:taskbar-icon-size"),
+              nullptr);
     EXPECT_NE(findView<settings::RowComboBox>(page.window->window().contentView(), "dock:visibility"), nullptr);
     EXPECT_EQ(page.count("settings::NavigationItem"), 3);
     EXPECT_EQ(page.count("settings::SwitchRow"), 5);
