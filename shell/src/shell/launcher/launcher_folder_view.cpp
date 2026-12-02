@@ -19,6 +19,7 @@
 #include "ui/keys.h"
 #include "ui/painter.h"
 #include "ui/text_field.h"
+#include "ui/theme.h"
 #include "ui/window.h"
 
 namespace Lingmo::Shell {
@@ -698,16 +699,48 @@ void LauncherFolderView::handleWheel(const ui::ScrollEvent &event)
 
 void LauncherFolderView::paint(ui::Painter &painter)
 {
-    // Draw the wallpaper or its solid fallback, then dim it.
     const ui::RectF bounds = localRect();
-    if (!m_wallpaper.isPicture()) {
-        painter.fillRect(bounds, m_wallpaper.backdropColor());
-    } else if (m_wallpaper.image().isNull()) {
-        painter.fillRect(bounds, m_wallpaper.backdropColor());
-    } else {
-        painter.drawImage(m_wallpaper.image(), bounds);
+
+    // Efficient mode: the launcher is an opaque themed panel — the wallpaper
+    // is neither shown nor blurred inside it. Paint the same opaque surface
+    // here, or a hole cut for the (disabled) blur would show nothing through.
+    if (m_view->m_compact) {
+        ui::Color color = ui::Theme::current().background;
+        color.a = 255;
+        painter.fillRoundedRect(bounds, 18, color);
+        return;
     }
-    painter.fillRect(bounds, ui::Color{0, 0, 0, 38});
+
+    // Draw the wallpaper or its solid fallback, then dim it. While the panel
+    // is fully opaque the panel rectangle is left transparent, mirroring the
+    // hole LauncherView cuts beneath it, so the compositor's local blur shows
+    // through and the panel reads as frosted glass instead of flat wallpaper.
+    const auto drawBackground = [this, &painter, &bounds](const ui::RectF &clip) {
+        painter.save();
+        painter.clip(clip);
+        if (!m_wallpaper.isPicture()) {
+            painter.fillRect(bounds, m_wallpaper.backdropColor());
+        } else if (m_wallpaper.image().isNull()) {
+            painter.fillRect(bounds, m_wallpaper.backdropColor());
+        } else {
+            painter.drawImage(m_wallpaper.image(), bounds);
+        }
+        painter.fillRect(bounds, ui::Color{0, 0, 0, 38});
+        painter.restore();
+    };
+
+    if (!isOpen() || !panelOpaque()) {
+        drawBackground(bounds);
+        return;
+    }
+
+    const ui::RectF panel = panelRect();
+    const double right = panel.right();
+    const double bottom = panel.bottom();
+    drawBackground({0, 0, bounds.width, std::max(0.0, panel.y)});
+    drawBackground({0, bottom, bounds.width, std::max(0.0, bounds.height - bottom)});
+    drawBackground({0, panel.y, std::max(0.0, panel.x), panel.height});
+    drawBackground({right, panel.y, std::max(0.0, bounds.width - right), panel.height});
 }
 
 void LauncherFolderView::pointerPress(const ui::PointerEvent &event)

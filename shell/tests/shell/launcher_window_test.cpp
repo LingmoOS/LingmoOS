@@ -776,6 +776,18 @@ TEST_F(LauncherWindowTest, TheFolderOverlayShowsOnlyWhileAFolderIsOpen)
     EXPECT_EQ(int(std::lround(panel.width)), blur.width());
     EXPECT_EQ(int(std::lround(panel.height)), blur.height());
 
+    // Once opaque, the overlay leaves the panel transparent so the compositor's
+    // blur shows through, instead of repainting the wallpaper over the hole
+    // LauncherView cuts for it. Sample the panel's right padding — away from
+    // the cells and the rounded corner — where only the panel's 16% white veil
+    // remains: it must not be the opaque wallpaper the overlay used to draw.
+    const ui::RectF firstCell = view()->folderView()->cellRect(0);
+    const double pad = firstCell.x - panel.x;
+    const ui::Image opened = launcherWindow->window()->window()->grab();
+    const int veilX = int(std::lround(panel.x + panel.width - pad / 2));
+    const int veilY = int(std::lround(panel.y + panel.height / 2));
+    EXPECT_LT(int(opened.pixel(veilX, veilY).a), 255);
+
     // Closing leaves neither the panel nor its blur on the launcher.
     click(20, 900);
     for (int i = 0; i < 40; ++i) {
@@ -792,4 +804,50 @@ TEST_F(LauncherWindowTest, TheFolderOverlayShowsOnlyWhileAFolderIsOpen)
     EXPECT_EQ(int(before.g), int(after.g));
     EXPECT_EQ(int(before.b), int(after.b));
     EXPECT_EQ(255, int(after.a));
+}
+
+TEST_F(LauncherWindowTest, FolderPanelIsOpaqueInEfficientMode)
+{
+    // Efficient mode disables the wallpaper blur, so the folder overlay must
+    // not punch a hole for it: the panel has to fall back to an opaque themed
+    // surface instead of leaving the desktop showing through.
+    createDock();
+    dock->dock().settings().setEfficientMode(true);
+    open();
+    launcher().show();
+    frame();
+
+    ASSERT_TRUE(model().makeFolder("app00", "app01"));
+    const auto folder = std::find_if(model().rows().begin(), model().rows().end(),
+                                     [](const shell::LauncherItem &item) { return item.folder; });
+    ASSERT_NE(model().rows().end(), folder);
+    const std::string folderId = folder->id;
+    ASSERT_TRUE(test::runUntil([this, &folderId] { return view()->cell(folderId) != nullptr; }));
+    test::runFor(std::chrono::milliseconds(500));
+    frame();
+
+    shell::LauncherCell *folderCell = view()->cell(folderId);
+    const ui::RectF folderIcon = folderCell->iconRect();
+    const ui::PointF icon = folderCell->mapToWindow(
+            {folderIcon.x + folderIcon.width / 2, folderIcon.y + folderIcon.height / 2});
+    click(icon.x, icon.y);
+    ASSERT_TRUE(view()->folderView()->isOpen());
+    for (int i = 0; i < 40; ++i) {
+        test::runFor(std::chrono::milliseconds(10));
+        frame();
+    }
+    ASSERT_TRUE(view()->folderView()->panelOpaque());
+
+    // No blur is applied in efficient mode.
+    EXPECT_EQ(base::Rect(), launcherWindow->window()->surface()->backgroundBlurRect());
+
+    // The panel's padding is the opaque themed surface the efficient-mode
+    // launcher draws, not a transparent hole: its alpha stays fully opaque.
+    const ui::RectF panel = view()->folderView()->panelRect();
+    const ui::RectF firstCell = view()->folderView()->cellRect(0);
+    const double pad = firstCell.x - panel.x;
+    const ui::Image opened = launcherWindow->window()->window()->grab();
+    const int veilX = int(std::lround(panel.x + panel.width - pad / 2));
+    const int veilY = int(std::lround(panel.y + panel.height / 2));
+    EXPECT_EQ(255, int(opened.pixel(veilX, veilY).a));
 }

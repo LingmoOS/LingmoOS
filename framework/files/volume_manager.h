@@ -27,6 +27,14 @@ struct Volume
     std::string icon;
     std::vector<std::string> mountPoints;
     uint64_t size = 0;
+    // The filesystem as UDisks2 names it, such as "ext4"; empty when the
+    // device holds no recognised filesystem.
+    std::string idType;
+    // The filesystem's UUID, empty when unknown.
+    std::string idUuid;
+    // The drive's bus, from UDisks2's ConnectionBus: "usb", "sata", "nvme" or
+    // the like. Empty for fixed drives that report no bus.
+    std::string connectionBus;
     // The filesystem, of the unlocked cleartext device for an encrypted volume.
     bool filesystem = false;
     // UDisks2's HintSystem: an internal device, which takes an administrator

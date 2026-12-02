@@ -105,11 +105,6 @@ public:
     // A hairline that has a direction: `top` on the top edge, fading down the
     // sides, and `bottom` rising at the bottom one, so a surface reads as lit
     // from above (or, with the pair swapped, as a well light falls into). The
-    // fade is continuous — a rim drawn in two halves ends in a cap, a dot on
-    // the side where the light runs out. `rect` is the line's own path, so pass
-    // the shape inset by half the width; the turns are circular arcs of
-    // `radius`, which is what a one-pixel line shows.
-    void strokeLitRim(const RectF& rect, double radius, Color top, Color bottom, double width);
     void fillEllipse(const RectF& rect, Color color);
     // How far past its rect a shadow of this blur shows.
     static double shadowReach(double sigma) { return 3 * sigma; }

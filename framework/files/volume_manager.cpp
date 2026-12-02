@@ -212,6 +212,13 @@ void VolumeManager::rebuild()
             v.name = value<std::string>(*cleartextBlock, "IdLabel");
         if (v.name.empty())
             v.name = value<std::string>(block, "IdLabel");
+
+        // The filesystem type and UUID come from the block that carries the
+        // filesystem — the cleartext one for an unlocked encrypted volume.
+        const VariantMap* identity = cleartextBlock ? cleartextBlock : &block;
+        v.idType = value<std::string>(*identity, "IdType");
+        v.idUuid = value<std::string>(*identity, "IdUUID");
+        v.connectionBus = value<std::string>(drive, "ConnectionBus");
         if (v.name.empty())
             // TRANSLATORS: a disk without a label, named by its size, such as "16 GB Volume".
             v.name = v.size ? format(v.encrypted ? tr("{size} Encrypted Volume") : tr("{size} Volume"),

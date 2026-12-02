@@ -70,5 +70,18 @@ int main(int argc, char** argv) {
     click(w, "add-timer");
     if (!w.grab().savePng(std::string(argv[1]) + "/timer-running-preview.png"))
         return 6;
+
+    // The dark theme, so the world clock cards theme themselves rather than
+    // staying one fixed colour.
+    Lingmo::ui::Theme::setCurrent(Lingmo::ui::Theme::dark());
+    Clock::ClockWindow darkWindow(std::string(argv[1]) + "/dark.db");
+    darkWindow.window().setScale(1.25);
+    darkWindow.show();
+    auto& dw = darkWindow.window();
+    for (int i = 0; i < 4; ++i)
+        dw.grab();
+    if (!dw.grab().savePng(std::string(argv[1]) + "/world-clock-dark.png"))
+        return 8;
+    Lingmo::ui::Theme::setCurrent(Lingmo::ui::Theme::light());
     return 0;
 }

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "ui/color_provider.h"
+#include "ui/glass_surface.h"
 #include "ui/segmented_control.h"
 
 #include <algorithm>
@@ -303,16 +304,7 @@ void SegmentedControl::paint(Painter& painter)
                                 color(m_style == Style::Segmented ? ColorId::SegmentedControlPlateShadow
                                                                  : ColorId::SegmentedTabPlateShadow),
                                 {0, 1}, corners);
-        painter.fillRoundedRect(highlight, plateRadius, plate, corners);
-        const RectF plateRim = highlight.adjusted(0.5, 0.5, -0.5, -0.5);
-        // In dark mode the plate is a grey a few levels above the tray, and a
-        // bright rim at that contrast is an outline; the light is a hint there.
-        const double plateRimAlpha = theme.darkMode ? 0.14 : 0.70;
-        painter.strokeLitRim(plateRim.adjusted(0.5, 0.5, -0.5, -0.5),
-                             std::max(0.0, plateRadius - 1),
-                             Color{255, 255, 255, uint8_t(plateRimAlpha * 255)},
-                             Color{255, 255, 255, uint8_t(plateRimAlpha * 0.45 * 255)},
-                             painter.borderWidth(1));
+        paintLitPlate(painter, highlight, plateRadius, corners, plate, 0.5);
     } else {
         if (m_style == Style::Segmented) {
             painter.drawRoundedRect(bounds, {bounds.height / 2},

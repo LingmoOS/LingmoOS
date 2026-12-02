@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "ui/color_provider.h"
+#include "ui/glass_surface.h"
 #include "ui/header_button.h"
 
 #include <algorithm>
@@ -116,9 +117,9 @@ void HeaderButton::paint(Painter& painter)
             plate -= 1;
         const Rect plateRect = {icon.x + (icon.width - plate) / 2, icon.y + (icon.height - plate) / 2, plate, plate};
         if (Theme::current().controlStyle == 1) {
-            // Liquid Glass: shadow + glass bead fill + rim pair. The shadow is
-            // kept outside the bead: the fill is translucent, and a shadow
-            // underneath it shows through as a grey ring.
+            // Liquid Glass: shadow + glass bead fill + normal-driven rim. The
+            // shadow stays outside the bead: the fill is translucent, and a
+            // shadow underneath it shows through as a grey ring.
             const RectF bead{double(plateRect.x), double(plateRect.y),
                              double(plateRect.width), double(plateRect.height)};
             painter.drawOuterShadow(bead, plate / 2.0, 4,
@@ -128,13 +129,7 @@ void HeaderButton::paint(Painter& painter)
             const Color glassFill = dark
                 ? Color{255, 255, 255, uint8_t(alpha * 0.55 * 255)}
                 : tint.withAlpha(alpha);
-            painter.fillDeviceRoundedRect(plateRect, plate / 2.0, glassFill);
-            // 1px edge, lit from above: visible only while the bead is shown.
-            const double rimA = dark ? 0.28 : 0.35;
-            const RectF rim = bead.adjusted(0.5, 0.5, -0.5, -0.5);
-            painter.strokeLitRim(rim, plate / 2.0 - 0.5,
-                                 Color{255, 255, 255, uint8_t(rimA * alpha * 255)},
-                                 Color{0, 0, 0, uint8_t(0.20 * alpha * 255)}, 1);
+            paintLitPlate(painter, bead, plate / 2.0, Corners::Circular, glassFill, 0.35);
         } else {
             painter.fillDeviceRoundedRect(plateRect, plate / 2.0, tint.withAlpha(alpha));
         }

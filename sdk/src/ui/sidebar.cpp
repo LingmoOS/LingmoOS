@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "ui/color_provider.h"
+#include "ui/glass_surface.h"
 #include "ui/icon.h"
 #include "ui/keys.h"
 #include "ui/label.h"
@@ -68,31 +69,14 @@ void SidebarItem::paint(Painter &painter) {
         : m_current ? theme.highlight
                     : theme.text.withAlpha(theme.darkMode ? 0.065 : 0.05);
     if (theme.controlStyle == 1 && (m_current || m_pressed)) {
-        // Liquid Glass: lift the selected/active row with a shadow and rim.
+        // Liquid Glass: lift the selected/active row with a shadow and a
+        // normal-driven rim, the same light as every other raised surface.
         painter.drawOuterShadow(localRect(), theme.mediumRadius, 5,
                                 theme.darkMode ? Color{0, 0, 0, 55} : Color{0, 0, 0, 20},
                                 {0, 1.0}, Corners::Circular);
-    }
-    painter.drawSmoothRectangle(localRect(), theme.mediumRadius, fill);
-    if (theme.controlStyle == 1 && m_current) {
-        // An accent row is a surface too: the same light from above, or the
-        // colour reads as a sticker laid on the pane (rule 7).
-        painter.fillRoundedRect(localRect(), theme.mediumRadius,
-                                LinearGradient::vertical(localRect(), Color{0, 0, 0, 10},
-                                                         Color{255, 255, 255, 26}),
-                                Corners::Circular);
-    }
-    if (theme.controlStyle == 1 && (m_current || m_pressed)) {
-        // The row is translucent, so the shadow stays outside it and the edge
-        // is the button's pair: dark contour, lit top, shaded bottom.
-        const RectF rim = localRect().shrunk({0.5, 0.5, 0.5, 0.5});
-        const double rimRadius = std::max(0.0, theme.mediumRadius - 0.5);
-        painter.strokeRoundedRect(rim, rimRadius, Color{0, 0, 0, uint8_t(theme.darkMode ? 30 : 18)},
-                                  painter.borderWidth(1), Corners::Circular);
-        painter.strokeLitRim(rim.shrunk({0.5, 0.5, 0.5, 0.5}), std::max(0.0, rimRadius - 0.5),
-                             Color{255, 255, 255, uint8_t(theme.darkMode ? 70 : 150)},
-                             Color{0, 0, 0, uint8_t(theme.darkMode ? 26 : 18)},
-                             painter.borderWidth(1));
+        paintLitPlate(painter, localRect(), theme.mediumRadius, Corners::Circular, fill, 0.5);
+    } else {
+        painter.drawSmoothRectangle(localRect(), theme.mediumRadius, fill);
     }
   }
   if (m_iconBackgroundVisible) {

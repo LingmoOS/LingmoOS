@@ -100,6 +100,30 @@ std::string timeDifference(const std::string& zone, std::chrono::system_clock::t
     return out.str();
 }
 
+std::string dayOffsetLine(const std::string& zone, std::chrono::system_clock::time_point now) {
+    const long minutes = (offsetSeconds(zone, now) - offsetSeconds("", now)) / 60;
+    const auto zoneParts = localTimeParts(zone, now);
+    const auto localParts = localTimeParts("", now);
+    // Where the zone's wall clock stands against the local day: past midnight
+    // is tomorrow, before it yesterday.
+    const long localMinutes = long(localParts[0]) * 60 + localParts[1];
+    const long zoneMinutes = localMinutes + minutes;
+    const char* day = "Today";
+    if (zoneMinutes >= 24 * 60)
+        day = "Tomorrow";
+    else if (zoneMinutes < 0)
+        day = "Yesterday";
+
+    const char sign = minutes < 0 ? '-' : '+';
+    const long absolute = std::labs(minutes);
+    std::ostringstream out;
+    out << day << ", " << sign << absolute / 60;
+    if (absolute % 60)
+        out << ':' << std::setfill('0') << std::setw(2) << absolute % 60;
+    out << (absolute / 60 == 1 && absolute % 60 == 0 ? "HR" : "HRS");
+    return out.str();
+}
+
 std::array<int, 3> localTimeParts(const std::string& zone, std::chrono::system_clock::time_point now) {
     const char* previous = std::getenv("TZ");
     const std::string saved = previous ? previous : "";

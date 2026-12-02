@@ -20,7 +20,7 @@ Theme Theme::light()
     theme.secondBackground = Color::rgb(0xFFFFFF);
     theme.alternateBackground = Color::rgb(0xF2F4F5);
     theme.text = Color::rgb(0x323238);
-    theme.disabledText = Color::rgb(0x64646E);
+    theme.disabledText = Color::rgb(0x54545C);
     theme.highlight = accent::blue;
     theme.highlightedText = Color::rgb(0xFFFFFF);
     return theme;
@@ -34,7 +34,7 @@ Theme Theme::dark()
     theme.secondBackground = Color::rgb(0x2C2C2D);
     theme.alternateBackground = Color::rgb(0x3C3C3D);
     theme.text = Color::rgb(0xFFFFFF);
-    theme.disabledText = Color::rgb(0x888888);
+    theme.disabledText = Color::rgb(0x9A9A9A);
     theme.highlight = accent::blue;
     theme.highlightedText = Color::rgb(0xFFFFFF);
     return theme;

@@ -1,3 +1,36 @@
+lingmo-sdk (5.3.0+lingmo5u1) unstable; urgency=medium
+
+  * Control glass is physical optics now, the same refraction the compositor
+    draws for a whole window, instead of a 12 px blur under a fixed vertical
+    gradient. The surface behind a button was softened and rimmed by hand;
+    now it is refracted through a superellipse lens — bevel, depth, IOR 1.7,
+    profile — split into red and blue by the chroma, tinted, then lit by a
+    normal-driven specular, sheen and rim. The edge follows the surface's
+    normals: the top and bottom catch the light and the sides shade, so there
+    is no fixed direction to the light and no gradient that stops.
+  * The effect is one SkSL runtime effect in ui/glass_surface.cpp, the
+    compositor's glass_fragment_shader translated parameter for parameter
+    against Window::Backdrop. The numbers are the shell's own: bevel 14,
+    depth 16, IOR 1.7, profile 2.5, displacement 36, chroma 0.05. A control
+    has no compositor outline, so its rim is 0.6; a focused surface drops the
+    rim and takes the accent ring instead.
+  * The hover, press and disabled states tint the refraction, as the veil did
+    before; they no longer retune an edge. The outside shadow and the focus
+    ring are unchanged. Where the window has no backdrop or the shader cannot
+    run, the surface falls back to a solid fill as it did.
+  * The control layer has no separate blur pass yet: the compositor blurs its
+    backdrop before refraction, and the 4-tap sampling that widens over the
+    lip is the only softening the controls get. blurSigma is reserved.
+
+  * Every raised solid plate shares the rim now. The sidebar's selected row,
+    a tab, the segmented plate, the menu highlight and the header bead all
+    draw through paintLitPlate — a solid fill and the same normal-driven rim —
+    instead of each one stroking its own fixed gradient. strokeLitRim is gone
+    from the library, so no edge is a painted direction.
+
+ -- Lingmo OS Team <team@lingmo.org>  Tue, 01 Dec 2026 16:15:00 +0800
+
+
 lingmo-sdk (5.2.0+lingmo5u1) unstable; urgency=medium
 
   * Motion is one language now, in ui/motion.h, instead of a duration and a

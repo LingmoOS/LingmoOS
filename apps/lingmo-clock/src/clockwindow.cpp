@@ -69,41 +69,161 @@ std::string pageDescription(const std::string& id) {
     return tr("Run multiple countdowns independently.");
 }
 
+// The dial on a world clock card: a blue face in the dark theme and a light one
+// in the light theme, white or dark numerals and hands that follow, and an
+// orange second hand.
 class AnalogClock final : public View {
   public:
-    explicit AnalogClock(std::string zone) : m_zone(std::move(zone)) {}
+    explicit AnalogClock(std::string zone) : m_zone(std::move(zone)) {
+        for (int hour = 1; hour <= 12; ++hour) {
+            auto* numeral = addChild<Label>(std::to_string(hour));
+            numeral->setFontSize(12);
+            numeral->setColor(ColorRecipe{ColorId::Text});
+            numeral->setTextAlignment(Label::TextAlignment::Center);
+            m_numerals.push_back(numeral);
+        }
+    }
     SizeF sizeHint() const override {
-        return {72, 72};
+        return {150, 150};
     }
 
   protected:
     void paint(Painter& painter) override {
         const auto& theme = Theme::current();
-        const double cx = geometry().width / 2, cy = geometry().height / 2, r = std::min(cx, cy) - 3;
-        painter.fillEllipse({cx - r, cy - r, r * 2, r * 2}, theme.secondBackground);
-        painter.strokeRoundedRect({cx - r, cy - r, r * 2, r * 2}, r, theme.text.withAlpha(.28), 1);
+        const bool dark = theme.darkMode;
+        const auto rect = localRect();
+        const double d = std::min(rect.width, rect.height);
+        const double cx = rect.x + rect.width / 2, cy = rect.y + rect.height / 2, r = d / 2;
+
+        const Color face = dark ? Color{23, 36, 62, 255} : theme.secondBackground;
+        const Color ring = dark ? Color{255, 255, 255, 30} : theme.text.withAlpha(0.08);
+        painter.fillEllipse({cx - r, cy - r, d, d}, face);
+        painter.strokeRoundedRect({cx - r, cy - r, d, d}, r, ring, 1);
+
         const auto now = localTimeParts(m_zone, std::chrono::system_clock::now());
+        const Color majorTick = dark ? Color{255, 255, 255, 225} : theme.text.withAlpha(0.70);
+        const Color minorTick = dark ? Color{255, 255, 255, 95} : theme.text.withAlpha(0.22);
         for (int tick = 0; tick < 60; ++tick) {
             const double a = (tick * 6 - 90) * std::numbers::pi / 180.0;
-            const double outer = r - 5;
-            const double inner = outer - (tick % 5 == 0 ? 7 : 3);
-            const Color color = theme.text.withAlpha(tick % 5 == 0 ? .8 : .32);
+            const bool major = tick % 5 == 0;
+            const double outer = r - 8;
+            const double inner = outer - (major ? 7 : 3.5);
             painter.drawLine({cx + std::cos(a) * inner, cy + std::sin(a) * inner},
-                             {cx + std::cos(a) * outer, cy + std::sin(a) * outer}, color, tick % 5 == 0 ? 1.5 : 1);
+                             {cx + std::cos(a) * outer, cy + std::sin(a) * outer}, major ? majorTick : minorTick,
+                             major ? 1.6 : 1.0);
         }
+
+        const double second = now[2] * 6 - 90;
         const double minute = (now[1] + now[2] / 60.0) * 6 - 90;
         const double hour = ((now[0] % 12) + now[1] / 60.0) * 30 - 90;
+        const Color handColor = dark ? Color{252, 253, 255, 245} : theme.text;
+        const Color secondColor = dark ? Color{255, 138, 61, 255} : Color{230, 110, 40, 255};
         auto hand = [&](double angle, double length, double width, Color color) {
             const double a = angle * std::numbers::pi / 180.0;
             painter.drawLine({cx, cy}, {cx + std::cos(a) * length, cy + std::sin(a) * length}, color, width);
         };
-        hand(hour, r * .48, 3.2, theme.text);
-        hand(minute, r * .72, 2, theme.highlight);
-        painter.fillEllipse({cx - 2.5, cy - 2.5, 5, 5}, theme.highlight);
+        hand(hour, r * .44, 4.0, handColor);
+        hand(minute, r * .66, 2.6, handColor);
+        hand(second, r * .72, 1.4, secondColor);
+        painter.fillEllipse({cx - 3.5, cy - 3.5, 7, 7}, secondColor);
+    }
+
+    void layout() override {
+        const auto rect = localRect();
+        const double d = std::min(rect.width, rect.height);
+        const double cx = rect.x + rect.width / 2, cy = rect.y + rect.height / 2;
+        const double numeralRadius = d / 2 - 30;
+        for (size_t i = 0; i < m_numerals.size(); ++i) {
+            const double a = ((double(i) + 1) * 30 - 90) * std::numbers::pi / 180.0;
+            const double w = 20, h = 15;
+            m_numerals[i]->setGeometry(
+                {cx + std::cos(a) * numeralRadius - w / 2, cy + std::sin(a) * numeralRadius - h / 2, w, h});
+        }
     }
 
   private:
     std::string m_zone;
+    std::vector<Label*> m_numerals;
+};
+
+// One card in the world clock grid: the dial, the city, its day and offset,
+// and the time in large figures.
+class WorldClockCard final : public View {
+  public:
+    WorldClockCard(std::string zone, std::string city) : m_zone(std::move(zone)) {
+        setName("world-clock-card");
+        m_face = addChild<AnalogClock>(m_zone);
+        m_city = addChild<Label>(std::move(city));
+        m_city->setFontSize(17);
+        m_city->setWeight(600);
+        m_city->setColor(ColorRecipe{ColorId::Text});
+        m_city->setTextAlignment(Label::TextAlignment::Center);
+        m_city->setElide(Label::Elide::Right);
+        m_offset = addChild<Label>();
+        m_offset->setFontSize(12);
+        m_offset->setColor(ColorRecipe{ColorId::DisabledText});
+        m_offset->setTextAlignment(Label::TextAlignment::Center);
+        m_offset->setElide(Label::Elide::Right);
+        m_time = addChild<Label>();
+        m_time->setFontSize(33);
+        m_time->setColor(ColorRecipe{ColorId::Text});
+        m_time->setTextAlignment(Label::TextAlignment::Center);
+        m_time->setFontFeatures({{"tnum", 1}});
+        setTracksHover(true);
+        refresh();
+    }
+
+    void refresh() {
+        m_offset->setText(dayOffsetLine(m_zone, std::chrono::system_clock::now()));
+        m_time->setText(wallTime(m_zone));
+        m_face->requestPaint();
+    }
+
+    SizeF sizeHint() const override {
+        return {0, 286};
+    }
+    bool acceptsPointer() const override {
+        return true;
+    }
+
+    std::function<void()> onContextMenu;
+
+  protected:
+    void paint(Painter& painter) override {
+        const auto& theme = Theme::current();
+        const bool dark = theme.darkMode;
+        const auto rect = localRect();
+        const double radius = 20;
+        painter.drawOuterShadow(rect, radius, 10, Color{0, 0, 0, uint8_t(dark ? 36 : 16)}, {0, 2}, Corners::Circular);
+        painter.fillRoundedRect(rect, radius, dark ? Color{31, 33, 40, 245} : Color{255, 255, 255, 255});
+        if (isHovered())
+            painter.fillRoundedRect(rect, radius, dark ? Color{255, 255, 255, 9} : Color{0, 0, 0, 6});
+    }
+
+    void layout() override {
+        const auto rect = localRect();
+        const double pad = 16;
+        const double faceSize = std::min(std::max(0.0, rect.width - 2 * pad), 152.0);
+        m_face->setGeometry({rect.x + (rect.width - faceSize) / 2, rect.y + pad, faceSize, faceSize});
+
+        const double cityY = rect.y + pad + faceSize + 16;
+        const double inner = std::max(0.0, rect.width - 2 * pad);
+        m_city->setGeometry({rect.x + pad, cityY, inner, 24});
+        m_offset->setGeometry({rect.x + pad, cityY + 24, inner, 18});
+        m_time->setGeometry({rect.x + pad, cityY + 24 + 18 + 6, inner, 42});
+    }
+
+    void pointerRelease(const PointerEvent& event) override {
+        if (event.button == MouseButton::Right && localRect().contains(event.position) && onContextMenu)
+            onContextMenu();
+    }
+
+  private:
+    std::string m_zone;
+    AnalogClock* m_face = nullptr;
+    Label* m_city = nullptr;
+    Label* m_offset = nullptr;
+    Label* m_time = nullptr;
 };
 
 class TimerProgress final : public View {
@@ -241,6 +361,7 @@ class Page final : public View {
         m_description->setColor(ColorRecipe{ColorId::DisabledText});
         m_body = m_content->addChild<Column>();
         m_body->setSpacing(14);
+        m_body->setLayoutHints({.fillWidth = true});
         build();
     }
     void refresh() {
@@ -297,12 +418,19 @@ class Page final : public View {
         };
         m_matches = m_body->addChild<Column>();
         m_matches->setSpacing(2);
-        m_world = m_body->addChild<Column>();
-        m_world->setSpacing(8);
+        m_world = m_body->addChild<Grid>(4);
+        m_world->setName("world-clock-grid");
+        m_world->setColumnSpacing(22);
+        m_world->setRowSpacing(22);
+        m_world->setLayoutHints({.fillWidth = true});
         if (m_store.worldClocks().empty()) {
             m_store.addWorldClock({"local", tr("Local time"), ""});
-            m_store.addWorldClock({"New_York", tr("New York"), "America/New_York"});
+            m_store.addWorldClock({"Singapore", tr("Singapore"), "Asia/Singapore"});
             m_store.addWorldClock({"Tokyo", tr("Tokyo"), "Asia/Tokyo"});
+            m_store.addWorldClock({"Sydney", tr("Sydney"), "Australia/Sydney"});
+            m_store.addWorldClock({"London", tr("London"), "Europe/London"});
+            m_store.addWorldClock({"Paris", tr("Paris"), "Europe/Paris"});
+            m_store.addWorldClock({"New_York", tr("New York"), "America/New_York"});
         }
         refreshWorld();
     }
@@ -330,50 +458,27 @@ class Page final : public View {
         if (!m_world)
             return;
         const auto clocks = m_store.worldClocks();
-        if (clocks.size() == m_worldTimes.size()) {
-            const auto now = std::chrono::system_clock::now();
-            for (size_t i = 0; i < clocks.size(); ++i) {
-                m_worldTimes[i]->setText(wallTime(clocks[i].zone));
-                m_worldDiffs[i]->setText(clocks[i].zone + " · " + utcOffset(clocks[i].zone, now) + " · " +
-                                         timeDifference(clocks[i].zone, now));
-                m_worldFaces[i]->requestPaint();
-            }
+        if (clocks.size() == m_worldCards.size()) {
+            for (WorldClockCard* card : m_worldCards)
+                card->refresh();
             return;
         }
         while (!m_world->children().empty())
             m_world->takeChild(m_world->children().front().get());
-        m_worldTimes.clear();
-        m_worldDiffs.clear();
-        m_worldFaces.clear();
+        m_worldCards.clear();
         for (const auto& c : clocks) {
-            auto* row = m_world->addChild<Row>();
-            row->setSpacing(14);
-            auto* face = row->addChild<AnalogClock>(c.zone);
-            m_worldFaces.push_back(face);
-            auto* names = row->addChild<Column>();
-            names->setSpacing(2);
-            names->setLayoutHints({.preferredWidth = 300});
-            auto* city = names->addChild<Label>(c.city);
-            city->setFontSize(18);
-            city->setElide(Label::Elide::Right);
-            auto* diff = names->addChild<Label>(c.zone + " · " + utcOffset(c.zone, std::chrono::system_clock::now()) +
-                                                " · " + timeDifference(c.zone, std::chrono::system_clock::now()));
-            diff->setFontSize(12);
-            diff->setElide(Label::Elide::Right);
-            diff->setColor(ColorRecipe{ColorId::DisabledText});
-            m_worldDiffs.push_back(diff);
-            auto* time = row->addChild<Label>(wallTime(c.zone));
-            time->setFontSize(30);
-            time->setFontFeatures({{"tnum", 1}});
-            time->setLayoutHints({.preferredWidth = 122, .horizontalAlignment = Alignment::End});
-            m_worldTimes.push_back(time);
-            auto* remove = row->addChild<Button>("×");
-            remove->setLayoutHints({.preferredWidth = 48, .preferredHeight = 40});
-            remove->setToolTip(tr("Remove city"));
-            remove->onClicked = [this, id = c.id] {
-                m_store.removeWorldClock(id);
-                refreshWorld();
+            auto* card = m_world->addChild<WorldClockCard>(c.zone, c.city);
+            card->setLayoutHints({.fillWidth = true});
+            card->onContextMenu = [this, id = c.id, card] {
+                m_cardMenu = std::make_unique<Menu>();
+                Menu& menu = *m_cardMenu;
+                menu.addItem(tr("Remove city"), [this, id] {
+                    m_store.removeWorldClock(id);
+                    refreshWorld();
+                });
+                menu.popupFor(card, 4);
             };
+            m_worldCards.push_back(card);
         }
     }
     void buildAlarms() {
@@ -745,10 +850,10 @@ class Page final : public View {
     TextField *m_alarmName = nullptr, *m_alarmSound = nullptr, *m_alarmHour = nullptr, *m_alarmMinute = nullptr;
     TextField *m_hours = nullptr, *m_minutes = nullptr, *m_seconds = nullptr, *m_timerSound = nullptr;
     std::vector<CheckBox*> m_alarmDays;
-    std::vector<Label*> m_worldTimes;
-    std::vector<Label*> m_worldDiffs;
-    std::vector<AnalogClock*> m_worldFaces;
-    Column *m_world = nullptr, *m_matches = nullptr, *m_alarms = nullptr, *m_laps = nullptr, *m_timers = nullptr;
+    std::unique_ptr<Menu> m_cardMenu;
+    std::vector<WorldClockCard*> m_worldCards;
+    Grid *m_world = nullptr;
+    Column *m_matches = nullptr, *m_alarms = nullptr, *m_laps = nullptr, *m_timers = nullptr;
     Label *m_stopwatchDisplay = nullptr, *m_timersEmpty = nullptr;
     Stopwatch m_stopwatch;
     std::chrono::nanoseconds m_lastLap{};

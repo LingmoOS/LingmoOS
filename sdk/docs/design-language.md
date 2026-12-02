@@ -118,7 +118,7 @@
 | 层 | 谁画 | 背后是什么 | 用在哪 |
 | --- | --- | --- | --- |
 | 表面玻璃 | 合成器（`render::GlassParams`，`Window::setBackgroundBlur()`） | 桌面壁纸与其他窗口 | 面板、任务栏、菜单等**窗口级**表面 |
-| 控件玻璃 | SDK（`Window::Backdrop` + `Painter::drawBackdrop()`） | 同一窗口里先画的内容 | 窗口**内部**的按钮、选中片等控件 |
+| 控件玻璃 | SDK（`Window::Backdrop` + 折射 SkSL runtime effect，`ui/glass_surface.cpp`） | 同一窗口里先画的内容 | 窗口**内部**的按钮、选中片等控件 |
 
 表面玻璃的参数由合成器的 `render::GlassParams`（`src/render/glass.h:19`）驱动，SDK 通过 `Window::setBackgroundBlur(rect, radius)` 请求。已存在两份具名档位，本设计语言将其承认并扩充：
 
@@ -127,6 +127,8 @@
 | `fishuiGlass()` | `src/shell/shell_data.cpp:40` | 应用窗口的侧栏/标题栏材质。`bevel 14`、`depth 16`、`ior 1.7`、`profile 2.5`、`displacement 36`、`chroma 0.05`、`blurSigma 1.2`、`tintAlpha 0.12` |
 | `popupGlass(r,g,b,a)` | `:66` | 菜单与下拉。在上一档基础上提高柔化（`blurSigma 6`）、降低位移（`20`）与色散（`0.03`），提高饱和度（`1.2`） |
 | `panelGlass()` | `src/shell/controlcenter/panel_style.cpp:44` | Shell 面板（控制中心、任务栏）。按深浅色取不同 tint |
+
+控件玻璃与表面玻璃用同一套光学，而不是各写各的：`ui/glass_surface.cpp` 把合成器 `glass_fragment_shader` 的公式（超椭圆表面 + `refract()` 折射 + 红蓝色散 + 法线驱动的 `specular`/`sheen`/`rim`）译成一份 SkSL runtime effect，采样 `Window::Backdrop`，参数与上面的档位同源（默认即 `fishuiGlass` 的 `bevel 14 / depth 16 / ior 1.7 / profile 2.5 / displacement 36 / chroma 0.05`）。控件的边由 shader 的 `rim` 按表面法线受光——顶/底亮、侧面暗，**不再是固定的纵向渐变**（`strokeLitRim`）。控件在窗口内没有合成器的窗口轮廓，所以它的 `rim` 取正值（0.6）；聚焦时 `rim` 归零、改由外扩的 accent 环表达。控件层暂未做独立的模糊前置 pass（`blurSigma` 预留），4-tap 采样在唇部加宽以防折射走样，是它仅有的柔化。抬升的实心板（侧栏选中行、标签、分段板、菜单高亮、头部珠）统一走 `paintLitPlate()`：同一份法线 rim，纯色填充、顶底受光、侧面转阴，不再各自描一笔渐变；`strokeLitRim` 已从库里移除。
 
 必须遵守：
 
@@ -152,13 +154,13 @@
 
 | 状态 | Classic 层 | Glass 层 |
 | --- | --- | --- |
-| 静止 | `ButtonBackground` 实色 + 1px `ButtonBorder` | 背后的画面 + 黑 10/255 薄幕（深色白 14/255）+ 顶光 0.50、底为一侧阴影（浅色黑 0.035，深色白光 0.072）+ 外阴影（sigma 8，浅色黑 22、深色黑 70）；全周不得有暗轮廓 |
-| 悬停 | `highlight` @ 8% 叠加 | 薄幕降到黑 4/255（表面受光变亮），边光 0.62 |
-| 按压 | `highlight` @ 12% 叠加 + 涟漪 | 薄幕升到黑 26/255（深色白 6/255），边光 0.30 + 涟漪 |
-| 聚焦 | `ButtonFocusRing` 2px，外扩 `kFocusInset` | 同左；本体不描边。展开的下拉菜单触发器同样只加这个环 |
-| 禁用 | 本体 alpha × 0.38，描边同比例减弱 | 不投阴影，回退色 ×0.28、薄幕 ×0.5，边光 0.20 |
+| 静止 | `ButtonBackground` 实色 + 1px `ButtonBorder` | 背后的画面经折射（ior 1.7）+ 红蓝色散 0.05 + 法线 rim 边光 + 黑 10/255 薄幕（深色白 14/255）+ 外阴影（sigma 8，浅色黑 22、深色黑 70） |
+| 悬停 | `highlight` @ 8% 叠加 | 薄幕降到黑 4/255（tint 变浅，表面更受光） |
+| 按压 | `highlight` @ 12% 叠加 + 涟漪 | 薄幕升到黑 26/255（深色白 6/255）+ 涟漪 |
+| 聚焦 | `ButtonFocusRing` 2px，外扩 `kFocusInset` | 同左；`rim` 归零，边由外扩的 accent 环表达 |
+| 禁用 | 本体 alpha × 0.38，描边同比例减弱 | 不投阴影，回退色 ×0.28、薄幕 ×0.5 |
 
-深色档的边光按 0.32 缩放（静止 0.16）：白色落在近黑的填充上本身就是对比，同一道光在浅色面上是十级、在深色面上一百级，全强度就是一圈灰描边。
+状态只改 tint，不改边光：`rim` 的强弱由表面法线决定，不是写死的梯度。
 
 矩阵的适用范围：`Button`、`ComboBox`（触发器）、`HeaderButton`、`RoundImageButton`、`CheckBox`/`RadioButton`、`Switch`、`Slider`、`SegmentedControl`、`ToggleControl`、`Sidebar` 条目、`ListView` 行、`MenuItem`。新增控件必须给出本表的一行，缺行即视为未完成。
 
@@ -168,7 +170,7 @@
 2. 玻璃面板**必须**有不透明兜底。合成器不可用模糊时（如高效模式禁用壁纸模糊、软件渲染回退），面板回退为主题实色，不得留下透明洞。
 3. 玻璃面板的动画必须走“透明度 + 变换”通道，不得靠逐帧重绘模拟（见第 5 节）。
 4. **阴影只能画在表面之外**：用 `Painter::drawOuterShadow()`，不得用 `drawShadow()` 垫在带透明度的填充下面。`drawShadow` 是整块模糊实心矩形，会连内部一起涂黑；不透明填充能盖住它，而玻璃填充会把那层黑透出来，表面因此读成灰色而不是玻璃。判据很简单：表面 alpha < 255 就必须用 `drawOuterShadow`。
-5. **玻璃的填充是它身后的画面，不是一种颜色**：控件自己没有“底色”，它的 Interior 是窗口为它画的一份**不含玻璃的当前帧**（`Window::Backdrop`），由控件自己按 12 逻辑像素模糊后铺进形状里（`Painter::drawBackdrop()`），只在其上叠一层很淡的 tint（浅色黑 10/255，深色白 14/255）保证文字可读。窗口画不出这份拷贝时（无离屏表面、平台回退）才退回实色玻璃填充——这时它只是一块近似，**不得**宣称与有 backdrop 时等价。
+5. **玻璃的填充是它身后的画面，不是一种颜色**：控件自己没有“底色”，它的 Interior 是窗口为它画的一份**不含玻璃的当前帧**（`Window::Backdrop`），由控件自己折射后铺进形状里（`ui/glass_surface.cpp` 的 SkSL runtime effect），只在其上叠一层很淡的 tint（浅色黑 10/255，深色白 14/255）保证文字可读。窗口画不出这份拷贝、或 shader 不可用时（无离屏表面、软件渲染、无 GPU 回退）才退回实色玻璃填充——这时它只是一块近似，**不得**宣称与有 backdrop 时等价。
 
     **这条只有一处实现**：`ui/glass_surface.h` 的 `paintGlassSurface()`。任何“会抬起来的表面”都必须调它，不得在控件里再抄一遍提亮、外阴影、边光与回退。控件与它的差别只应当落在 `GlassSurfaceState`（enabled / pressed / hover / accent）上；想做出新花样的地方，要么加状态，要么说明这个控件为什么**不是**同一材料。
    实测依据：iOS 26 白底上的玻璃胶囊内部比页面**暗** 12–15 级（255 → 240–243），且没有暗轮廓；把玻璃做成比页面更亮的白贴片，是“白色贴纸”，不是玻璃。

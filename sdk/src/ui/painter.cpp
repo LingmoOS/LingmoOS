@@ -185,45 +185,6 @@ void Painter::strokeRoundedRect(const RectF& rect, double radius, Color color, i
     drawRoundedRect(rect, {radius, 0, corners}, Color{0, 0, 0, 0}, widthPx / m_scale, color);
 }
 
-void Painter::strokeLitRim(const RectF& rect, double radius, Color top, Color bottom, double width)
-{
-    const double r = std::max(0.0, std::min({radius, rect.width / 2, rect.height / 2}));
-    const double x = rect.x;
-    const double y = rect.y;
-    const double w = rect.width;
-    const double h = rect.height;
-
-    // One stroke round the whole shape, not two arcs with ends: the light has a
-    // direction, and a direction that stops is a cap — a dot on the side where
-    // the top edge runs out. Drawn as a gradient, the light gives itself up as
-    // it goes down the sides and the bottom's shade rises to meet it, so there
-    // is no place on the edge where anything begins or ends.
-    Path rim;
-    rim.moveTo({x + r, y});
-    rim.lineTo({x + w - r, y});
-    if (r > 0) {
-        rim.arcTo({x + w - 2 * r, y, 2 * r, 2 * r}, 90, -90);
-        rim.lineTo({x + w, y + h - r});
-        rim.arcTo({x + w - 2 * r, y + h - 2 * r, 2 * r, 2 * r}, 0, -90);
-        rim.lineTo({x + r, y + h});
-        rim.arcTo({x, y + h - 2 * r, 2 * r, 2 * r}, 270, -90);
-        rim.lineTo({x, y + r});
-        rim.arcTo({x, y, 2 * r, 2 * r}, 180, -90);
-    } else {
-        rim.lineTo({x + w, y + h});
-        rim.lineTo({x, y + h});
-    }
-    rim.close();
-
-    // The top edge and the turns under it keep the light, the sides have given
-    // it up by a little past halfway, and the shade takes the bottom quarter.
-    const Color none = top.withAlpha(0.0);
-    const LinearGradient light{{x, y}, {x, y + h},
-                               {{0.0, top}, {0.18, top}, {0.55, none},
-                                {0.70, bottom.withAlpha(0.0)}, {1.0, bottom}}};
-    strokePath(rim, light, width, LineCap::Round);
-}
-
 static sk_sp<SkShader> makeShader(const LinearGradient& gradient, PointF offset, double scale, double opacity)
 {
     std::vector<SkColor4f> colors;

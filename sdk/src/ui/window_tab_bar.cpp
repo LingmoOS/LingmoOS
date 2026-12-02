@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "ui/color_provider.h"
+#include "ui/glass_surface.h"
 #include "ui/window_tab_bar.h"
 
 #include <algorithm>
@@ -288,15 +289,7 @@ protected:
                     painter.drawOuterShadow(pill, radius, 5,
                                             theme.darkMode ? Color{0, 0, 0, 55} : Color{0, 0, 0, 22},
                                             {0, 1.0}, Corners::Circular);
-                painter.fillRoundedRect(pill, radius, fill, Corners::Circular);
-                if (selected) {
-                    const double rimA = theme.darkMode ? 0.22 : 0.40;
-                    const RectF rim = pill.adjusted(0.75, 0.75, -0.75, -0.75);
-                    painter.strokeLitRim(rim, radius - 0.75,
-                                         Color{255, 255, 255, uint8_t(std::min(1.0, rimA + 0.20) * 255)},
-                                         Color{255, 255, 255, uint8_t(rimA * 0.30 * 255)},
-                                         1.5);
-                }
+                paintLitPlate(painter, pill, radius, Corners::Circular, fill, selected ? 0.4 : 0.0);
             } else {
                 painter.drawSmoothRectangle(pill, radius, fill, edge.a > 0 ? 1 : 0, edge);
             }

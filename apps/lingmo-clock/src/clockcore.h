@@ -60,6 +60,9 @@ std::array<int, 3> localTimeParts(const std::string& zone, std::chrono::system_c
 std::string localTime(const std::string& zone, std::chrono::system_clock::time_point now);
 std::string utcOffset(const std::string& zone, std::chrono::system_clock::time_point now);
 std::string timeDifference(const std::string& zone, std::chrono::system_clock::time_point now);
+// The zone's day and distance from local time, as a world clock card shows it:
+// "Today, +1HR", "Tomorrow, +10HRS", "Yesterday, -13HRS".
+std::string dayOffsetLine(const std::string& zone, std::chrono::system_clock::time_point now);
 std::vector<ZoneMatch> searchTimeZones(const std::string& query);
 int64_t nextAlarmOccurrenceUtc(int hour, int minute, uint8_t weekdays, std::chrono::system_clock::time_point after,
                                const std::string& zone = "");
