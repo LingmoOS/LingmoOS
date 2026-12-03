@@ -16,6 +16,8 @@ class Store {
     std::vector<WorldClock> worldClocks() const;
     void addWorldClock(const WorldClock& clock);
     void removeWorldClock(const std::string& id);
+    // Rewrites the city clocks in the given order.
+    void reorderWorldClocks(const std::vector<WorldClock>& clocks);
     std::vector<Alarm> alarms() const;
     int64_t saveAlarm(const Alarm& alarm);
     void removeAlarm(int64_t id);

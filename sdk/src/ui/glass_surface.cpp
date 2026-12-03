@@ -71,6 +71,10 @@ uniform shader source;
 uniform float2 uOrigin;
 uniform float2 uSize;
 uniform float2 uBackdropSize;
+// The colour a glass surface reads where the window leaves its pixels
+// transparent: the compositor's glass is not in the backdrop image, so there
+// is nothing behind the control to refract.
+uniform float3 uSurface;
 uniform float uRadius;
 uniform float uBevel;
 uniform float uDepth;
@@ -155,7 +159,15 @@ float2 lensOffset(float2 p, float2 halfSize, float r, float band) {
 
 float3 src(float2 px) {
     float2 uv = clamp(px, float2(1.2), uBackdropSize - 1.2) / uBackdropSize;
-    return source.eval(uv * uBackdropSize).rgb;
+    float4 s = source.eval(uv * uBackdropSize);
+    // The backdrop is premultiplied, so reading its rgb straight darkens every
+    // pixel the window did not paint. A translucent window leaves its body
+    // transparent on purpose and shows the compositor's glass there, which this
+    // image does not contain: at alpha zero the control would be drawn black.
+    // Unpremultiply what is there, and stand in the window surface where there
+    // is nothing.
+    float3 straight = s.rgb / max(s.a, 0.004);
+    return mix(uSurface, straight, smoothstep(0.0, 0.008, s.a));
 }
 
 float3 refractedAt(float2 c, float2 off, float2 halfSize, float r, float band, float2 texel) {
@@ -365,6 +377,9 @@ bool paintRefractedGlass(Painter& painter, const RectF& bounds, double radius, C
     builder.uniform("uOrigin") = SkV2{SkScalar(dst.x), SkScalar(dst.y)};
     builder.uniform("uSize") = SkV2{SkScalar(dst.width), SkScalar(dst.height)};
     builder.uniform("uBackdropSize") = SkV2{SkScalar(image->width()), SkScalar(image->height())};
+    const Color surface = Theme::current().background;
+    builder.uniform("uSurface") = SkV3{SkScalar(surface.r / 255.0), SkScalar(surface.g / 255.0),
+                                       SkScalar(surface.b / 255.0)};
     builder.uniform("uRadius") = SkScalar(radius * scale);
     builder.uniform("uBevel") = SkScalar(std::max(material.bevel, 0.0) * scale);
     builder.uniform("uDepth") = SkScalar(std::max(material.depth, 0.0) * scale);

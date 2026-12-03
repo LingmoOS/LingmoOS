@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "preview/previewwindow.h"
+#include "preview/fontpreview.h"
 #include "preview/imagepreview.h"
 #include "views/style.h"
 
@@ -10,10 +11,12 @@
 #include "base/i18n.h"
 #include "base/url.h"
 #include "ui/application.h"
+#include "ui/button.h"
 #include "ui/color_provider.h"
 #include "ui/glyph_run.h"
 #include "ui/header_button.h"
 #include "ui/icon.h"
+#include "ui/image.h"
 #include "ui/image_view.h"
 #include "ui/keys.h"
 #include "ui/label.h"
@@ -362,6 +365,111 @@ private:
     std::string m_text;
 };
 
+// The font page: the sample text rasterised from the font's own outlines, its
+// family and style, and an Install button. The glyph image is tinted with the
+// theme's text colour, so it reads in both themes.
+class PreviewFontPage : public ui::View
+{
+public:
+    PreviewFontPage()
+    {
+        family = addChild<ui::Label>();
+        family->setFontSize(20);
+        family->setWeight(600);
+        style = addChild<ui::Label>();
+        style->setFontSize(14);
+        install = addChild<ui::Button>(tr("Install"));
+        install->setName("font-install");
+        install->onClicked = [this] {
+            if (m_path.empty())
+                return;
+            std::string error;
+            if (installFont(m_path, &error)) {
+                install->setEnabled(false);
+                install->setText(tr("Installed"));
+            }
+        };
+    }
+
+    void setFile(const PreviewFile& file)
+    {
+        family->setText(file.fontFamily);
+        style->setText(file.fontStyle);
+        // Installing reads the file, so the page keeps a path on this machine
+        // rather than the URL the preview hands out: an installer given
+        // "file:///…" would look for a file of that name and find nothing.
+        m_path = base::url::toLocalFile(file.url).value_or(std::string());
+        // A page is reused for the next file, so what the last font drew goes.
+        m_image = Lingmo::ui::Image();
+        m_sampleRect = {};
+        const bool installed = fontFamilyInstalled(file.fontFamily);
+        install->setEnabled(!installed);
+        install->setText(installed ? tr("Installed") : tr("Install"));
+        // Rasterise the sample on the describing thread's result; done inline
+        // here since the preview already loaded the font metadata.
+        if (auto sample = readFontSample(m_path, "The quick brown fox", 48)) {
+            m_image = Lingmo::ui::Image(sample->width, sample->height);
+            const ui::Color ink = ui::Theme::current().text;
+            for (int y = 0; y < sample->height; ++y) {
+                for (int x = 0; x < sample->width; ++x) {
+                    const uint8_t coverage = sample->pixels[size_t(y) * size_t(sample->width) + size_t(x)];
+                    m_image.setPixel(x, y, ui::Color{ink.r, ink.g, ink.b, coverage});
+                }
+            }
+            m_baseline = sample->baseline;
+        }
+        requestLayout();
+    }
+
+    ui::Label* family;
+    ui::Label* style;
+    ui::Button* install;
+
+protected:
+    void layout() override
+    {
+        const ui::RectF rect = localRect();
+        const double width = rect.width;
+        double y = 16;
+        family->setColor(ui::Theme::current().text);
+        style->setColor(ui::Theme::current().disabledText);
+        const ui::SizeF fh = family->sizeHint();
+        family->setGeometry({16, y, width - 32, fh.height});
+        y += fh.height + 4;
+        const ui::SizeF sh = style->sizeHint();
+        style->setGeometry({16, y, width - 32, sh.height});
+        y += sh.height + 12;
+        // The sample, centred in the remaining space.
+        const double sampleHeight = std::max(0.0, rect.height - y - 20);
+        if (!m_image.isNull() && sampleHeight > 0) {
+            const double scale = std::min({1.0, (width - 32) / m_image.width(), sampleHeight / m_image.height()});
+            const double w = m_image.width() * scale;
+            const double h = m_image.height() * scale;
+            const double x = (width - w) / 2;
+            const double yy = y + (sampleHeight - h) / 2;
+            m_sampleRect = {x, yy, w, h};
+            m_sampleBaseline = yy + m_baseline * scale;
+        }
+    }
+
+    void paint(ui::Painter& painter) override
+    {
+        painter.fillRect(localRect(), ui::Theme::current().secondBackground);
+        if (!m_image.isNull()) {
+            painter.drawImage(m_image, m_sampleRect);
+            painter.drawHorizontalLine(m_sampleRect.x, m_sampleBaseline, m_sampleRect.width,
+                                       ui::Theme::current().text.withAlpha(0.16));
+        }
+    }
+
+private:
+    std::string m_path;
+    Lingmo::ui::Image m_image;
+    double m_baseline = 0;
+    ui::RectF m_sampleRect;
+    double m_sampleBaseline = 0;
+};
+
 // The image page: the viewer, the busy indicator for a slow decode, and the
 // failure notice.
 class PreviewImagePage : public ui::View
@@ -439,6 +547,7 @@ public:
         text->textArea()->isWindowKey = [this](const ui::KeyEvent& event) {
             return isWindowKey(event.key, event.modifiers, m_preview->multiple());
         };
+        font = addChild<PreviewFontPage>();
         message = addChild<ui::Label>();
         message->setWrap(true);
         message->setTextAlignment(ui::Label::TextAlignment::Center);
@@ -458,16 +567,20 @@ public:
     {
         const bool imageMode = file.kind == PreviewFile::Kind::Image;
         const bool textMode = file.kind == PreviewFile::Kind::Text;
-        m_pageMode = imageMode || textMode;
+        const bool fontMode = file.kind == PreviewFile::Kind::Font;
+        m_pageMode = imageMode || textMode || fontMode;
         card->setVisible(!m_pageMode);
         image->setVisible(imageMode);
         text->setVisible(textMode);
+        font->setVisible(fontMode);
         if (imageMode)
             image->setImage(file, prepared, m_preview->displayRatio());
         else
             image->setImage(PreviewFile(), {}, 1);
         if (textMode)
             text->setFile(file);
+        if (fontMode)
+            font->setFile(file);
         if (!m_pageMode)
             card->setFile(file);
         message->setVisible(!file.message.empty());
@@ -495,6 +608,7 @@ public:
     PreviewCard* card;
     PreviewImagePage* image;
     PreviewTextPage* text;
+    PreviewFontPage* font;
     ui::Label* message;
     ui::WindowHeader* header;
     PreviewHeaderRow* row;
@@ -518,6 +632,7 @@ protected:
         card->setGeometry(content);
         image->setGeometry(content);
         text->setGeometry(content);
+        font->setGeometry(content);
         header->setGeometry({0, 0, rect.width, kHeaderHeight});
         preloader->setGeometry({0, 0, 1, 1});
         if (window())
@@ -649,6 +764,8 @@ ui::SizeF PreviewWindow::sizeFor(const PreviewFile& file) const
     const ui::SizeF screen = screenSize();
     if (file.kind == PreviewFile::Kind::Text)
         return {textPageWidth(), std::floor(screen.height * 0.8)};
+    if (file.kind == PreviewFile::Kind::Font)
+        return {480, 320};
     if (file.kind != PreviewFile::Kind::Image)
         return {480, multiple() ? 168.0 : 144.0};
     if (!file.isImage())

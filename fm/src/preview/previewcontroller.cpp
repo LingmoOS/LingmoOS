@@ -5,6 +5,7 @@
 #include "preview/previewcontroller.h"
 #include "core/fileitem.h"
 #include "core/standardfolders.h"
+#include "preview/fontpreview.h"
 #include "preview/imageinfo.h"
 
 #include "base/application_registry.h"
@@ -222,6 +223,14 @@ PreviewFile describeFile(const std::string& url)
             result.kind = PreviewFile::Kind::Text;
             result.text = std::move(*text);
             result.truncated = truncated;
+        }
+    } else if (mime.starts_with("font/") || isFontFile(path)) {
+        // A font: read its family and style; the sample is rasterised by the
+        // preview page when it is shown.
+        if (auto sample = readFontSample(path, "AaBbCc 123", 48)) {
+            result.kind = PreviewFile::Kind::Font;
+            result.fontFamily = std::move(sample->family);
+            result.fontStyle = std::move(sample->style);
         }
     }
     result.mimeType = mime;

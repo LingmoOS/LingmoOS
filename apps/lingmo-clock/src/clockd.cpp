@@ -7,6 +7,7 @@
 #include <base/i18n.h>
 #include <base/locale.h>
 #include <base/session_language.h>
+#include <algorithm>
 #include <cerrno>
 #include <cstdint>
 #include <memory>
@@ -89,9 +90,10 @@ class Scheduler {
                           snoozed.name += std::string(" - ") + tr("Snoozed");
                           snoozed.recurring = false;
                           snoozed.weekdays = 0;
+                          const int minutes = std::max(1, snoozed.snoozeMinutes);
                           snoozed.nextOccurrenceUtc =
                               std::chrono::duration_cast<std::chrono::seconds>(
-                                  (std::chrono::system_clock::now() + std::chrono::minutes(5)).time_since_epoch())
+                                  (std::chrono::system_clock::now() + std::chrono::minutes(minutes)).time_since_epoch())
                                   .count();
                           m_store.saveAlarm(snoozed);
                           m_shown.erase(found);
@@ -168,11 +170,14 @@ class Scheduler {
         auto call = m_bus->newMethodCall("org.freedesktop.Notifications", "/org/freedesktop/Notifications",
                                          "org.freedesktop.Notifications", "Notify");
         const std::string body = alarm.name.empty() ? tr("Alarm") : alarm.name;
+        std::vector<std::string> actions;
+        if (alarm.snoozeEnabled)
+            actions = {std::string("snooze"), std::string(tr("Snooze")), std::string("dismiss"),
+                       std::string(tr("Dismiss"))};
+        else
+            actions = {std::string("dismiss"), std::string(tr("Dismiss"))};
         call.append(std::string("Lingmo Clock"), uint32_t(0), std::string("alarm-clock"), std::string(tr("Alarm")),
-                    body,
-                    std::vector<std::string>{std::string("snooze"), std::string(tr("Snooze")), std::string("dismiss"),
-                                             std::string(tr("Dismiss"))},
-                    dbus::VariantMap{}, int32_t(0));
+                    body, actions, dbus::VariantMap{}, int32_t(0));
         auto alive = m_alive;
         m_pending.push_back(m_bus->callAsync(call, [this, alive, alarm](const dbus::Reply& reply) {
             if (!*alive)

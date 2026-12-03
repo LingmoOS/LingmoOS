@@ -19,6 +19,8 @@ find_package(LingmoSDK REQUIRED)
 find_package(LingmoFiles REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(ICU REQUIRED IMPORTED_TARGET icu-uc icu-i18n)
+pkg_check_modules(FREETYPE REQUIRED IMPORTED_TARGET freetype2)
+pkg_check_modules(FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
 pkg_check_modules(LibCurl REQUIRED IMPORTED_TARGET libcurl)
 
 # ---------------------------------------------------------------------------
@@ -189,10 +191,11 @@ add_library(fm-ui STATIC
     src/chooser/filechooser.cpp
     src/preview/imageinfo.cpp
     src/preview/imagepreview.cpp
+    src/preview/fontpreview.cpp
     src/preview/previewcontroller.cpp
     src/preview/previewwindow.cpp
 )
-target_link_libraries(fm-ui PUBLIC fm-core PkgConfig::ICU PkgConfig::LibCurl)
+target_link_libraries(fm-ui PUBLIC fm-core PkgConfig::ICU PkgConfig::LibCurl PkgConfig::FREETYPE PkgConfig::FONTCONFIG)
 
 add_executable(lingmo-filemanager
     src/app/application.cpp

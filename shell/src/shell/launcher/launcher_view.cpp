@@ -553,6 +553,20 @@ void LauncherView::retranslate()
     requestLayout();
 }
 
+bool LauncherView::pagesVisible() const
+{
+    return m_pagesView && m_pagesView->isVisible();
+}
+
+void LauncherView::setPagesSuppressed(bool suppressed)
+{
+    if (m_pagesSuppressed == suppressed)
+        return;
+    m_pagesSuppressed = suppressed;
+    if (m_pagesView)
+        m_pagesView->setVisible(!suppressed);
+}
+
 void LauncherView::syncCells()
 {
     m_preloadTimer.start();

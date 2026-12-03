@@ -15,28 +15,34 @@ constexpr auto registrarPath = "/com/canonical/AppMenu/Registrar";
 static std::string labelFor(int32_t id) {
     switch (id) {
     case 1:
-        return tr("Clock");
+        return tr("File");
     case 2:
-        return tr("World Clock");
-    case 3:
-        return tr("Alarms");
-    case 4:
-        return tr("Stopwatch");
-    case 5:
-        return tr("Timer");
-    case 6:
         return tr("Quit");
-    case 8:
-        return tr("About Clock");
+    case 3:
+        return tr("View");
+    case 4:
+        return tr("World Clock");
+    case 5:
+        return tr("Alarms");
+    case 6:
+        return tr("Stopwatch");
     case 7:
+        return tr("Timers");
+    case 8:
         return tr("Help");
+    case 9:
+        return tr("Digital Stopwatch");
+    case 10:
+        return tr("Analog Stopwatch");
+    case 11:
+        return tr("About Clock");
     default:
         return {};
     }
 }
 static VariantMap propertiesFor(int32_t id) {
     VariantMap properties;
-    if ((id >= 1 && id <= 8)) {
+    if (id >= 1 && id <= 11) {
         properties["label"] = Variant(labelFor(id));
         properties["enabled"] = Variant(true);
         properties["visible"] = Variant(true);
@@ -57,35 +63,34 @@ GlobalMenu::GlobalMenu(Connection* bus, std::function<void(int32_t)> activate)
         call.read(parent, depth, props);
         using V = Variant;
         using M = VariantMap;
-        std::vector<V> items;
-        auto add = [&](int id, std::string label) {
-            M p;
-            p["label"] = V(label);
-            p["enabled"] = V(true);
-            p["visible"] = V(true);
-            items.emplace_back(std::tuple<int32_t, M, std::vector<V>>(id, std::move(p), std::vector<V>{}));
+        using Node = std::tuple<int32_t, M, std::vector<V>>;
+        const auto childrenOf = [](int32_t id) -> std::vector<int32_t> {
+            if (id == 0)
+                return {1, 3, 8};
+            if (id == 1)
+                return {2};
+            if (id == 3)
+                return {4, 5, 6, 7, 9, 10};
+            if (id == 8)
+                return {11};
+            return {};
         };
-        auto submenu = [&](int id, std::string label) {
-            M p;
-            p["label"] = V(label);
-            p["enabled"] = V(true);
-            p["visible"] = V(true);
-            p["children-display"] = V(std::string("submenu"));
-            items.emplace_back(std::tuple<int32_t, M, std::vector<V>>(id, std::move(p), std::vector<V>{}));
+        const auto isSubmenu = [](int32_t id) { return id == 0 || id == 1 || id == 3 || id == 8; };
+        std::function<Node(int32_t, int)> build = [&](int32_t id, int remaining) -> Node {
+            M properties = propertiesFor(id);
+            if (id == 0)
+                properties.clear();
+            if (isSubmenu(id))
+                properties["children-display"] = V(std::string("submenu"));
+            std::vector<V> children;
+            if (remaining != 0) {
+                for (const int32_t child : childrenOf(id))
+                    children.emplace_back(build(child, remaining < 0 ? -1 : remaining - 1));
+            }
+            return {id, std::move(properties), std::move(children)};
         };
-        if (parent == 0) {
-            submenu(1, tr("Clock"));
-            submenu(7, tr("Help"));
-        } else if (parent == 1) {
-            add(2, tr("World Clock"));
-            add(3, tr("Alarms"));
-            add(4, tr("Stopwatch"));
-            add(5, tr("Timer"));
-            add(6, tr("Quit"));
-        } else if (parent == 7) {
-            add(8, tr("About Clock"));
-        }
-        call.reply(uint32_t(1), std::tuple<int32_t, M, std::vector<V>>(parent, std::move(M{}), std::move(items)));
+        Node root = build(parent, depth);
+        call.reply(uint32_t(1), root);
     });
     m_object.addMethod("GetGroupProperties", "aias", "a(ia{sv})", [](MethodCall& c) {
         std::vector<int32_t> ids;
@@ -93,7 +98,7 @@ GlobalMenu::GlobalMenu(Connection* bus, std::function<void(int32_t)> activate)
         c.read(ids, names);
         std::vector<std::tuple<int32_t, VariantMap>> values;
         for (const auto id : ids)
-            if ((id >= 2 && id <= 6) || id == 8)
+            if (id >= 1 && id <= 11)
                 values.emplace_back(id, propertiesFor(id));
         c.reply(values);
     });
@@ -110,19 +115,14 @@ GlobalMenu::GlobalMenu(Connection* bus, std::function<void(int32_t)> activate)
         std::string event;
         c.read(id, event);
         c.reply();
-        if (event == "clicked" && id >= 2 && id <= 6) {
+        if (event != "clicked")
+            return;
+        if ((id >= 2 && id <= 7) || (id >= 9 && id <= 11)) {
             const auto activate = m_activate;
             auto alive = m_alive;
             Lingmo::base::EventLoop::current()->post([activate, id, alive] {
                 if (*alive && activate)
                     activate(id);
-            });
-        } else if (event == "clicked" && id == 8) {
-            const auto activate = m_activate;
-            auto alive = m_alive;
-            Lingmo::base::EventLoop::current()->post([activate, alive] {
-                if (*alive && activate)
-                    activate(8);
             });
         }
     });
@@ -150,7 +150,7 @@ void GlobalMenu::registerMenu() {
         return;
     const auto generation = m_generation;
     auto call = m_bus->newMethodCall(registrar, registrarPath, registrar, "RegisterWindow");
-    call.append(uint32_t(1), std::string(path));
+    call.append(uint32_t(1), ObjectPath(path));
     auto alive = m_alive;
     m_registration = m_bus->callAsync(call, [this, alive, generation](const Reply& r) {
         if (!*alive || generation != m_generation)

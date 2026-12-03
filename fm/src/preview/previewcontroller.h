@@ -38,6 +38,7 @@ struct PreviewFile
         Generic,
         Image,
         Text,
+        Font,
     };
 
     std::string url;
@@ -59,6 +60,9 @@ struct PreviewFile
     // Text: the start of the file, and whether there is more.
     std::string text;
     bool truncated = false;
+    // Font: the family and style, for the preview header.
+    std::string fontFamily;
+    std::string fontStyle;
     // The "Open with" button's application.
     std::optional<launcher::Application> application;
 

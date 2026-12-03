@@ -133,3 +133,71 @@ TEST(ClockCore, NormalizesAlarmAcrossSpringDstGap) {
     const auto next = Clock::nextAlarmOccurrenceUtc(2, 30, 0x7f, utc, "America/New_York");
     EXPECT_EQ(next, std::chrono::system_clock::to_time_t(utc) + 31 * 60);
 }
+
+TEST(ClockCore, ZoneCoordinatesDriveTheMapAndSunrise) {
+    double latitude = 0, longitude = 0;
+    ASSERT_TRUE(Clock::zoneCoordinates("Asia/Shanghai", latitude, longitude));
+    EXPECT_NEAR(latitude, 31.23, 0.5);
+    EXPECT_NEAR(longitude, 121.47, 0.5);
+    EXPECT_FALSE(Clock::sunriseTime("Asia/Shanghai", std::chrono::system_clock::now()).empty());
+    EXPECT_TRUE(Clock::sunriseTime("Not/AZone", std::chrono::system_clock::now()).empty());
+    const auto now = std::chrono::system_clock::now();
+    const auto twelve = Clock::cityTime("Asia/Tokyo", now);
+    const auto twentyFour = Clock::cityTime("Asia/Tokyo", now, true);
+    EXPECT_TRUE(twelve.find(" AM") != std::string::npos || twelve.find(" PM") != std::string::npos);
+    EXPECT_EQ(twentyFour.size(), 5u);
+    EXPECT_TRUE(twentyFour.find(" AM") == std::string::npos && twentyFour.find(" PM") == std::string::npos);
+    EXPECT_EQ(Clock::sunriseTime("Asia/Shanghai", now, true).size(), 5u);
+}
+
+TEST(ClockStore, ReordersClocksAndPersistsSnooze) {
+    const auto path =
+        (std::filesystem::temp_directory_path() / ("lingmo-clock-order-" + std::to_string(getpid()) + ".db")).string();
+    {
+        Clock::Store store(path);
+        store.addWorldClock({"a", "Anchorage", "America/Anchorage"});
+        store.addWorldClock({"b", "Berlin", "Europe/Berlin"});
+        store.addWorldClock({"c", "Tokyo", "Asia/Tokyo"});
+        auto clocks = store.worldClocks();
+        std::reverse(clocks.begin(), clocks.end());
+        store.reorderWorldClocks(clocks);
+        Clock::Alarm alarm;
+        alarm.name = "Tea";
+        alarm.hour = 15;
+        alarm.snoozeEnabled = false;
+        alarm.snoozeMinutes = 12;
+        store.saveAlarm(alarm);
+    }
+    {
+        Clock::Store store(path);
+        const auto clocks = store.worldClocks();
+        ASSERT_EQ(clocks.size(), 3u);
+        EXPECT_EQ(clocks[0].city, "Tokyo");
+        EXPECT_EQ(clocks[2].city, "Anchorage");
+        const auto alarms = store.alarms();
+        ASSERT_EQ(alarms.size(), 1u);
+        EXPECT_FALSE(alarms[0].snoozeEnabled);
+        EXPECT_EQ(alarms[0].snoozeMinutes, 12);
+    }
+    std::filesystem::remove(path);
+    std::filesystem::remove(path + "-wal");
+    std::filesystem::remove(path + "-shm");
+}
+
+TEST(ClockCore, SolarTerminatorAndDaylightFollowTheSun) {
+    std::tm utc{};
+    utc.tm_year = 126;
+    utc.tm_mon = 5;
+    utc.tm_mday = 21;
+    utc.tm_hour = 12;
+    const auto noon = std::chrono::system_clock::from_time_t(timegm(&utc));
+    const auto [latitude, longitude] = Clock::subsolarPoint(noon);
+    EXPECT_NEAR(latitude, 23.4, 1.0);
+    EXPECT_NEAR(longitude, 0.0, 6.0);
+    EXPECT_TRUE(Clock::sunIsUp(0, 0, noon));
+    EXPECT_FALSE(Clock::sunIsUp(0, 180, noon));
+    EXPECT_TRUE(Clock::sunIsUp(80, 0, noon));
+    EXPECT_FALSE(Clock::sunIsUp(-80, 0, noon));
+    EXPECT_GT(Clock::equationOfTime(noon), -20.0);
+    EXPECT_LT(Clock::equationOfTime(noon), 20.0);
+}

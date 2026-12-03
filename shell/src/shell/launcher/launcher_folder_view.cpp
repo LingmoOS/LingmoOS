@@ -223,6 +223,9 @@ void LauncherFolderView::setProgress(double progress)
     // was: a closed overlay must not leave a blurred panel behind the pages.
     if (m_view->folderBlurChanged)
         m_view->folderBlurChanged(panelRect(), !m_folder.empty() && !m_detached && progress > 0);
+    // The hole the blur needs is also a window onto the launcher behind it:
+    // once the panel is opaque, the app grid must not show through it.
+    m_view->setPagesSuppressed(!m_folder.empty() && !m_detached && progress >= 1);
     const ui::RectF panel = panelRect();
     if (panel.width <= 0)
         return;
@@ -240,6 +243,7 @@ void LauncherFolderView::close()
 {
     if (m_folder.empty())
         return;
+    m_view->setPagesSuppressed(false);
     const bool focused = m_name->hasFocus();
     commitName();
     m_folder.clear();

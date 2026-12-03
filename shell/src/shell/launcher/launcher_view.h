@@ -80,6 +80,9 @@ public:
     // The dots' centres, in window coordinates.
     std::vector<ui::PointF> indicatorDots() const;
     bool isNotFoundVisible() const;
+    // False while a folder panel covers the grid: the panel is a hole in this
+    // surface for the compositor's blur, and the grid would show through it.
+    bool pagesVisible() const;
 
     // --- What the keys, the wheel and the dots do ---
 
@@ -134,6 +137,10 @@ private:
     void movingChanged(bool moving) override;
 
     LauncherMetrics computeMetrics() const;
+    // The folder panel is a hole in this surface for the compositor's blur, so
+    // the app grid has to step aside while it covers one: left in place, its
+    // cells show through the hole and the panel's edges cut them.
+    void setPagesSuppressed(bool suppressed);
     void syncCells();
     void syncPages();
     void placePages();
@@ -185,6 +192,7 @@ private:
     bool m_compact = false;
 
     Pages *m_pagesView = nullptr;
+    bool m_pagesSuppressed = false;
     std::vector<Page *> m_pages;
     std::map<std::string, LauncherCell *> m_cells;
     LauncherSearchField *m_search = nullptr;

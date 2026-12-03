@@ -768,6 +768,11 @@ TEST_F(LauncherWindowTest, TheFolderOverlayShowsOnlyWhileAFolderIsOpen)
     }
     EXPECT_TRUE(view()->folderView()->panelOpaque());
     EXPECT_DOUBLE_EQ(1.0, view()->folderView()->opacity());
+    // The panel is a hole in the launcher's own surface, cut so the compositor
+    // can blur the desktop behind it. The app grid has to step aside while it
+    // is opaque, or its cells show through the hole and the panel's edges cut
+    // them into stray labels and half icons.
+    EXPECT_FALSE(view()->pagesVisible());
     // The blur follows the panel, rounded to whole pixels.
     const ui::RectF panel = view()->folderView()->panelRect();
     const base::Rect blur = launcherWindow->window()->surface()->backgroundBlurRect();
@@ -796,6 +801,8 @@ TEST_F(LauncherWindowTest, TheFolderOverlayShowsOnlyWhileAFolderIsOpen)
     }
     EXPECT_FALSE(view()->folderView()->isOpen());
     EXPECT_DOUBLE_EQ(0.0, view()->folderView()->opacity());
+    // Closing hands the grid back.
+    EXPECT_TRUE(view()->pagesVisible());
     EXPECT_EQ(base::Rect(), launcherWindow->window()->surface()->backgroundBlurRect());
     const ui::Image last = launcherWindow->window()->window()->grab();
     const ui::Color before = first.pixel(centreX, centreY);

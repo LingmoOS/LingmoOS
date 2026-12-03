@@ -12,7 +12,9 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
-The application uses native Lingmo SDK views and the Settings-style unified `SidebarList`/`SidebarItem` contract. It exports a global menu with an in-window fallback when the registrar is absent.
+The application uses native Lingmo SDK views in a tabbed, sidebar-free window: World Clock is a world map with a solar terminator, city pins and day/night analog clock cards, Alarms is a card grid with a time/day/sound/snooze editor, Stopwatch switches between digital and analog via the View menu, and Timers runs several independent countdowns. It exports a global menu with an in-window fallback when the registrar is absent.
+
+The world map outlines are generated from Natural Earth 1:110m land data (public domain) into `data/world-light.svg` and `data/world-dark.svg`; the time zone table (`zone1970.tab`) supplies city coordinates and sunrise calculations.
 
 ## Alarm service
 
@@ -26,7 +28,7 @@ Stopwatch and active countdowns use `std::chrono::steady_clock`, not wall time. 
 
 ## Preview and desktop integration
 
-Build runs include `lingmo-clock-capture` as a headless UI preview test. The PNG is written to `build/tests/preview/lingmo-clock-preview.png` (or `build/preview/lingmo-clock-preview.png`, depending on generator). For session verification, run `lingmo-clock`, create a one-minute alarm, close the window, and verify the desktop notification still appears. Also test clock changes, zone changes, DST dates, service restart, light/dark theme, and 100%/150% scaling in a Lingmo Wayland session.
+Build runs include `lingmo-clock-capture` as a headless UI preview test. Screenshots for each page, the alarm editor and the dark theme are written to `build/preview/` (or the binary directory the test names). For session verification, run `lingmo-clock`, create a one-minute alarm, close the window, and verify the desktop notification still appears. Also test clock changes, zone changes, DST dates, service restart, light/dark theme, and 100%/150% scaling in a Lingmo Wayland session.
 
 ## License
 
