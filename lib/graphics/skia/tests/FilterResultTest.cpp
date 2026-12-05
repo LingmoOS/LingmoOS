@@ -26,6 +26,7 @@
 #include "include/core/SkSize.h"
 #include "include/core/SkString.h"
 #include "include/core/SkTileMode.h"
+#include "include/effects/SkImageFilters.h"
 #include "include/private/SkAssert.h"
 #include "include/private/SkDebug.h"
 #include "include/private/SkTArray.h"
@@ -667,6 +668,20 @@ public:
 
     skif::Backend* backend() const { return fBackend.get(); }
     sk_sp<skif::Backend> refBackend() const { return fBackend; }
+
+    bool supportsProtectedContent() const {
+#if defined(SK_GANESH)
+        if (fDirectContext) {
+            return fDirectContext->supportsProtectedContent();
+        }
+#endif
+#if defined(SK_GRAPHITE)
+        if (fRecorder) {
+            return fRecorder->priv().isProtected() == skgpu::Protected::kYes;
+        }
+#endif
+        return false;
+    }
 
     bool compareImages(const skif::Context& ctx,
                        SkSpecialImage* expectedImage,
@@ -2949,5 +2964,128 @@ DEF_TEST_SUITE(BlurTransformSubsetClamp,
     }
 }
 DEF_GRAPHITE_TEST_SUITE(BlurTransformSubsetClamp, CtsEnforcement::kNever)
+
+DEF_TEST_SUITE(NearestDecalSubsetSampling,
+               r,
+               CtsEnforcement::kNever,
+               CtsEnforcement::kNever) {
+    if (r.supportsProtectedContent()) {
+        return;
+    }
+
+    sk_sp<SkColorSpace> colorSpace = SkColorSpace::MakeSRGB();
+
+    auto renderFilteredLayer = [&](sk_sp<SkImageFilter> filter, SkISize outputSize) {
+        sk_sp<SkDevice> dstDev = r.backend()->makeDevice(outputSize, colorSpace);
+        SkBitmap bm;
+        if (!dstDev) {
+            return bm;
+        }
+        SkCanvas canvas(dstDev);
+        canvas.clear(SK_ColorWHITE);
+
+        SkPaint layerPaint;
+        layerPaint.setBlendMode(SkBlendMode::kSrc);
+        layerPaint.setImageFilter(std::move(filter));
+        canvas.saveLayer(nullptr, &layerPaint);
+        canvas.restore();
+
+        bm.allocPixels(SkImageInfo::Make(outputSize, kRGBA_8888_SkColorType, kPremul_SkAlphaType));
+        REPORTER_ASSERT(r, canvas.readPixels(bm, 0, 0));
+        return bm;
+    };
+
+    // Build a 3x3 red image whose single center texel [1, 1, 2, 2] is blue, then decal-crop to
+    // [1, 1, 2, 2] so decal tiling operates on a strict subset surrounded on all four sides by red
+    // texels in the same backing store (immune to desiredOutput backpropagation). Keeping every
+    // decision edge at texture coordinate <= 2 avoids fp16 fragment precision limits on devices
+    // like Mali-400 (see tests/NearestDecalSubsetTestCases.h).
+    constexpr SkRect kSubset = {1.f, 1.f, 2.f, 2.f};
+    sk_sp<SkDevice> srcDev = r.backend()->makeDevice({3, 3}, colorSpace);
+    if (!srcDev) {
+        return;
+    }
+    {
+        SkCanvas srcCanvas(srcDev);
+        srcCanvas.clear(SK_ColorRED);
+        SkPaint bluePaint;
+        bluePaint.setColor(SK_ColorBLUE);
+        bluePaint.setBlendMode(SkBlendMode::kSrc);
+        srcCanvas.drawRect(kSubset, bluePaint);
+        srcDev->setImmutable();
+    }
+    sk_sp<SkSpecialImage> srcSpecial = srcDev->snapSpecial(SkIRect::MakeWH(3, 3));
+    if (!srcSpecial) {
+        return;
+    }
+    sk_sp<SkImageFilter> imgFilter =
+            SkImageFilters::Image(srcSpecial->asImage(), SkFilterMode::kNearest);
+    sk_sp<SkImageFilter> cropFilter =
+            SkImageFilters::Crop(kSubset, SkTileMode::kDecal, std::move(imgFilter));
+
+    auto expectPixel = [&](const SkBitmap& bm, int x, int y, SkColor expected, const char* label) {
+        const SkColor actual = bm.getColor(x, y);
+        REPORTER_ASSERT(r,
+                        actual == expected,
+                        "%s (%d, %d): got 0x%08x, expected 0x%08x",
+                        label,
+                        x,
+                        y,
+                        actual,
+                        expected);
+    };
+
+    // Case 1: Fractional translations outside Ganesh's +0.001 near-integer snap bias window but
+    // within an 8-bit sub-texel sampler's round-to-nearest window (half of the 1/256 LSB, i.e.
+    // 1/512 ~= 0.00195), where hardware would snap the coordinate onto the next texel:
+    // - offset 0.5015 -> local coords k - 0.0015 -> subset [1, 2] lands on pixel 2.
+    // - offset 0.4985 -> local coords k + 0.0015 -> subset [1, 2] lands on pixel 1.
+    for (float offset : {0.5015f, 0.4985f}) {
+        const int inside = offset > 0.5f ? 2 : 1;
+        sk_sp<SkImageFilter> matrixFilter = SkImageFilters::MatrixTransform(
+                SkMatrix::Translate(offset, offset),
+                SkSamplingOptions(SkFilterMode::kNearest),
+                cropFilter);
+        SkBitmap actual = renderFilteredLayer(std::move(matrixFilter), {4, 4});
+        if (!actual.drawsNothing()) {
+            for (int y = 0; y < 4; ++y) {
+                for (int x = 0; x < 4; ++x) {
+                    const SkColor expected =
+                            (x == inside && y == inside) ? SK_ColorBLUE : SK_ColorTRANSPARENT;
+                    expectPixel(actual, x, y, expected, "Case 1");
+                }
+            }
+        }
+    }
+
+    // Case 2: 300x nearest magnification of the strict subset [1, 1, 2, 2] along both X and Y. The
+    // subset covers device pixels [300, 600) along the magnified axis and pixel 1 along the other.
+    {
+        sk_sp<SkImageFilter> scaleX = SkImageFilters::MatrixTransform(
+                SkMatrix::Scale(300.f, 1.f), SkSamplingOptions(SkFilterMode::kNearest), cropFilter);
+        SkBitmap actualX = renderFilteredLayer(std::move(scaleX), {700, 3});
+        if (!actualX.drawsNothing()) {
+            expectPixel(actualX, 299, 1, SK_ColorTRANSPARENT, "Case 2 X");
+            expectPixel(actualX, 300, 1, SK_ColorBLUE, "Case 2 X");
+            expectPixel(actualX, 450, 1, SK_ColorBLUE, "Case 2 X");
+            expectPixel(actualX, 598, 1, SK_ColorBLUE, "Case 2 X");
+            expectPixel(actualX, 599, 1, SK_ColorBLUE, "Case 2 X");
+            expectPixel(actualX, 600, 1, SK_ColorTRANSPARENT, "Case 2 X");
+        }
+
+        sk_sp<SkImageFilter> scaleY = SkImageFilters::MatrixTransform(
+                SkMatrix::Scale(1.f, 300.f), SkSamplingOptions(SkFilterMode::kNearest), cropFilter);
+        SkBitmap actualY = renderFilteredLayer(std::move(scaleY), {3, 700});
+        if (!actualY.drawsNothing()) {
+            expectPixel(actualY, 1, 299, SK_ColorTRANSPARENT, "Case 2 Y");
+            expectPixel(actualY, 1, 300, SK_ColorBLUE, "Case 2 Y");
+            expectPixel(actualY, 1, 450, SK_ColorBLUE, "Case 2 Y");
+            expectPixel(actualY, 1, 598, SK_ColorBLUE, "Case 2 Y");
+            expectPixel(actualY, 1, 599, SK_ColorBLUE, "Case 2 Y");
+            expectPixel(actualY, 1, 600, SK_ColorTRANSPARENT, "Case 2 Y");
+        }
+    }
+}
+DEF_GRAPHITE_TEST_SUITE(NearestDecalSubsetSampling, CtsEnforcement::kNever)
 
 } // anonymous namespace

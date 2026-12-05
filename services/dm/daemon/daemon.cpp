@@ -158,6 +158,9 @@ bool Daemon::start()
     m_backgrounds.removeStale();
 
     // A run that ended mid-login may have left it in KD_GRAPHICS with nobody on it.
+    // The splash keeps the greeter VT claimed until it is gone; a switch requested
+    // while it is still claimed never completes, which stalls session activation.
+    restoreTextMode(m_config.greeterVt);
     restoreTextMode(m_config.sessionVt);
     if (!autologin())
         startGreeter();

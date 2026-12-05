@@ -5,12 +5,14 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "base/dbus.h"
 #include "base/paths.h"
 #include "base/i18n.h"
 #include "lingmo/appearance/appearance.h"
@@ -721,6 +723,16 @@ void OobeWindow::complete()
     if (!oobe::markComplete(Lingmo::base::paths::home()))
         return;
     oobe::clearAccountState();
+    // The first-run session runs the regular desktop, so the setup app has to
+    // end that session itself; a normal desktop keeps running.
+    if (std::getenv("LINGMO_INITIAL_SETUP")) {
+        if (auto* bus = Lingmo::base::dbus::Connection::session()) {
+            Lingmo::base::dbus::Proxy session(bus, "org.lingmo.Session", "/org/lingmo/Session",
+                                              "org.lingmo.Session");
+            session.setTimeout(std::chrono::seconds(2));
+            session.call("logout");
+        }
+    }
     m_window.hide();
     if (auto* application = Application::instance())
         application->quit();

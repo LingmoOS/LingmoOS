@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(lingmo-initial-setup VERSION 1.3.9 LANGUAGES CXX)
+project(lingmo-initial-setup VERSION 1.3.10 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -33,10 +33,14 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/lingmo-initial-setup.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/wayland-sessions)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/lingmo-initial-setup-app.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/lingmo-initial-setup-app.desktop
+        DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/xdg/autostart)
 
 if(BUILD_TESTING)
     add_test(NAME initial-setup-state-test
         COMMAND ${CMAKE_COMMAND} -E env
             PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/tests
             python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_state.py)
+    add_test(NAME initial-setup-session-test
+        COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_session.py)
 endif()

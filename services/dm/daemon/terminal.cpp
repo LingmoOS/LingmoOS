@@ -37,10 +37,21 @@ void restoreTextMode(int vt)
     if (fd < 0)
         return;
 
+    // A splash or a killed compositor can leave the VT claimed, and nobody
+    // acknowledges the release of a claimed VT: reclaim it so that switches
+    // requested while the session starts are not left pending forever.
     vt_mode mode {};
+    if (ioctl(fd, VT_GETMODE, &mode) == 0 && mode.mode != VT_AUTO) {
+        mode.mode = VT_AUTO;
+        mode.waitv = 0;
+        mode.relsig = 0;
+        mode.acqsig = 0;
+        mode.frsig = 0;
+        ioctl(fd, VT_SETMODE, &mode);
+    }
+
     int kdMode = KD_TEXT;
-    if (ioctl(fd, VT_GETMODE, &mode) == 0 && mode.mode == VT_AUTO
-        && ioctl(fd, KDGETMODE, &kdMode) == 0 && kdMode == KD_GRAPHICS)
+    if (ioctl(fd, KDGETMODE, &kdMode) == 0 && kdMode != KD_TEXT)
         ioctl(fd, KDSETMODE, KD_TEXT);
 
     ::close(fd);
