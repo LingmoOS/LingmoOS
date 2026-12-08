@@ -69,6 +69,9 @@ LauncherCell::LauncherCell(LauncherView *view, std::string id)
     , m_id(std::move(id))
 {
     setName("launcher-cell:" + m_id);
+    // The whole cell, the icon included, hears when the pointer is over it,
+    // so the icon can take a hover plate.
+    setTracksHover(true);
     m_icon = addChild<Icon>(this);
     m_label = addChild<ui::Label>();
     m_label->setColor(ui::Color {255, 255, 255, 255});
@@ -494,8 +497,30 @@ void LauncherCell::layout()
     m_renameField->setGeometry(label);
 }
 
+void LauncherCell::hoverChanged()
+{
+    const double target = isHovered() ? 1.0 : 0.0;
+    if (m_cellHover.target() == target && (m_cellHoverProgress == target || m_cellHover.isRunning()))
+        return;
+    m_cellHover.start(window(), m_cellHoverProgress, target, std::chrono::milliseconds(120), easing::outCubic,
+                      [this](double value) {
+                          m_cellHoverProgress = value;
+                          requestPaint();
+                      });
+}
+
 void LauncherCell::paint(ui::Painter &painter)
 {
+    // A round tonal plate behind the icon under the pointer, as ChromeOS's
+    // launcher shows it.
+    if (!m_dragging && m_cellHoverProgress > 0) {
+        const ui::RectF icon = iconRect();
+        const double plate = icon.width * 1.25;
+        const double alpha = (m_compact ? 0.10 : 0.16) * m_cellHoverProgress;
+        painter.drawSmoothRectangle({icon.x + icon.width / 2 - plate / 2,
+                                     icon.y + icon.height / 2 - plate / 2, plate, plate},
+                                    plate / 2, inkOn(m_backdrop, alpha));
+    }
     const bool showFolderMaterial = (m_isFolder && !m_dragging) || (m_folderPreview && m_dropProgress > 0);
     if (showFolderMaterial) {
         const ui::RectF icon = iconRect();

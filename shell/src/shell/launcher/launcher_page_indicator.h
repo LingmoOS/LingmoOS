@@ -23,6 +23,8 @@ public:
     bool acceptsPointer() const override { return m_count > 1; }
 
     void setDotSize(double size);
+    // The dots' colour: white over the wallpaper, the theme's text on a card.
+    void setInk(ui::Color ink);
     void setDots(int count, int current, bool animate);
 
     ui::SizeF implicitSize() const;
@@ -40,6 +42,7 @@ private:
     void pick(ui::PointF position);
 
     double m_dotSize = 0;
+    ui::Color m_ink {255, 255, 255, 255};
     int m_count = 0;
     int m_current = -1;
     std::vector<double> m_alphas;

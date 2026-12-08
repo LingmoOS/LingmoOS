@@ -75,7 +75,9 @@ public:
         m_view->setSpacing(metrics::sectionSpacing);
         m_view->setLayoutHints({.fillWidth = true});
         m_mainCard = m_view->addChild<Card>(Card::Style::List);
+        // SwitchRow 由 SDK 的 CSS 开关绘制，这里保留 Wi-Fi 图标。
         m_switch = m_mainCard->addChild<SwitchRow>(tr("Wi-Fi"));
+        m_switch->setIcon(Lingmo::ui::SwitchIcon::Wifi);
         m_switch->setName("wlan:switch");
         m_switch->onToggled = [this](bool checked) { wirelessToggled(checked); };
         m_currentRows = std::make_unique<KeyedRows<WifiRow>>([this](View* parent) { return makeRow(parent); });

@@ -21,6 +21,17 @@ option(BUILD_TESTING "Build the tests" OFF)
 
 find_package(PkgConfig REQUIRED)
 find_package(Threads REQUIRED)
+# The switches use lingmo-graphics' CSS reference control when it is
+# installed; without it they keep the toolkit's own painting.
+find_package(LingmoGraphics QUIET)
+if(TARGET Lingmo::GraphicsReference)
+    set(LINGMO_SDK_HAS_GRAPHICS TRUE)
+    find_file(LINGMO_SDK_GRAPHICS_THEME material-you.css
+        PATHS ${CMAKE_INSTALL_FULL_DATADIR}/lingmo-graphics/themes
+              /usr/share/lingmo-graphics/themes
+              /usr/local/share/lingmo-graphics/themes
+        NO_DEFAULT_PATH)
+endif()
 pkg_check_modules(WaylandClient REQUIRED IMPORTED_TARGET wayland-client>=1.23 wayland-egl)
 pkg_check_modules(Egl REQUIRED IMPORTED_TARGET egl)
 pkg_check_modules(GlesV2 REQUIRED IMPORTED_TARGET glesv2)

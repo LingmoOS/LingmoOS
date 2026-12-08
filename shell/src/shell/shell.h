@@ -140,6 +140,9 @@ public:
     // Starts Settings with `arguments`, such as {"-m", "sound"}, and brings a
     // running Settings forward, minimized or hidden as it may be.
     void openSettings(const std::vector<std::string> &arguments = {});
+    // A token for a program the shell starts on the user's input; empty when
+    // there is none, as in tests.
+    std::string activationToken() const;
     // Tests hand in their own before the first use.
     void setApplications(std::unique_ptr<Applications> applications);
     void setTaskWindows(std::unique_ptr<TaskWindows> windows);

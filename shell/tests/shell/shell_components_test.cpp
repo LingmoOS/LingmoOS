@@ -1315,6 +1315,28 @@ TEST_F(ShellComponentsTest, TheDockMagnifiesTheIconsNearThePointer)
     EXPECT_TRUE(files->presentationOffset().isNull());
 }
 
+TEST_F(ShellComponentsTest, TheCentredTaskbarMagnifiesTheIconUnderThePointer)
+{
+    auto *dock = openDock("[Dock]\nPinned=files, terminal\n");
+    dock->dock().settings().setEfficientMode(true);
+    test::runFor(std::chrono::milliseconds(30));
+    frame();
+    shell::DockIcon *files = dock->applicationIcon("files");
+    ASSERT_NE(nullptr, files);
+    const base::PointF centre = centreOf(dock, files);
+    move(1, centre.x(), centre.y());
+    ASSERT_TRUE(test::runUntil([&] {
+        frame();
+        return !dock->magnification()->isRunning();
+    }));
+    // The icon under the pointer is the one at full size and held in place.
+    // With the centred group's drawn origin left out of the inverse mapping,
+    // the magnified bump sat one padding beside the cursor instead.
+    const shell::DockMagnification::Placement placement = placementOf(dock, files);
+    EXPECT_NEAR(1.5, placement.scale, 0.02);
+    EXPECT_NEAR(0.0, placement.shift, 1.0);
+}
+
 TEST_F(ShellComponentsTest, TheMagnificationSettingKeepsTheIconsAtTheirSize)
 {
     auto *dock = openDock("[Dock]\nPinned=files, terminal\nMagnification=false\n");

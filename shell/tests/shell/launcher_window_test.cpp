@@ -297,8 +297,10 @@ TEST_F(LauncherWindowTest, EfficientModeOpensACompactPanelBesideTheTaskbar)
     EXPECT_EQ(4, m.rows);
     EXPECT_EQ(2, view()->pageTotal());
     EXPECT_EQ(2, int(view()->indicatorDots().size()));
-    // An opaque panel: the wallpaper is neither shown nor blurred behind it.
-    EXPECT_EQ(base::Rect(), launcherWindow->window()->surface()->backgroundBlurRect());
+    // The panel wears the taskbar's frost, so the desktop shows through it.
+    const base::Rect panelGeometry = launcherWindow->window()->geometry();
+    EXPECT_EQ(base::Rect(0, 0, panelGeometry.width(), panelGeometry.height()),
+              launcherWindow->window()->surface()->backgroundBlurRect());
     // The search field spans the panel.
     EXPECT_EQ(m.content.width(), int(std::lround(view()->searchField()->geometry().width)));
 
@@ -782,13 +784,18 @@ TEST_F(LauncherWindowTest, TheFolderOverlayShowsOnlyWhileAFolderIsOpen)
     EXPECT_EQ(int(std::lround(panel.height)), blur.height());
 
     // Once opaque, the overlay leaves the panel transparent so the compositor's
-    // blur shows through, instead of repainting the wallpaper over the hole
-    // LauncherView cuts for it. Sample the panel's right padding — away from
-    // the cells and the rounded corner — where only the panel's 16% white veil
-    // remains: it must not be the opaque wallpaper the overlay used to draw.
+    // blur shows through, and the card paints its own translucent themed
+    // surface over that hole. Sample the panel's right padding — away from the
+    // cells and the rounded corner — where only the card remains: it must not
+    // be the opaque wallpaper the overlay used to draw.
     const ui::RectF firstCell = view()->folderView()->cellRect(0);
     const double pad = firstCell.x - panel.x;
     const ui::Image opened = launcherWindow->window()->window()->grab();
+    const char *captures = std::getenv("LINGMO_LAUNCHER_CAPTURES");
+    if (captures) {
+        std::filesystem::create_directories(captures);
+        EXPECT_TRUE(opened.savePng(std::string(captures) + "/launcher-folder-normal.png"));
+    }
     const int veilX = int(std::lround(panel.x + panel.width - pad / 2));
     const int veilY = int(std::lround(panel.y + panel.height / 2));
     EXPECT_LT(int(opened.pixel(veilX, veilY).a), 255);
@@ -845,8 +852,10 @@ TEST_F(LauncherWindowTest, FolderPanelIsOpaqueInEfficientMode)
     }
     ASSERT_TRUE(view()->folderView()->panelOpaque());
 
-    // No blur is applied in efficient mode.
-    EXPECT_EQ(base::Rect(), launcherWindow->window()->surface()->backgroundBlurRect());
+    // The panel's own frost stays behind the folder in efficient mode.
+    const base::Rect panelGeometry = launcherWindow->window()->geometry();
+    EXPECT_EQ(base::Rect(0, 0, panelGeometry.width(), panelGeometry.height()),
+              launcherWindow->window()->surface()->backgroundBlurRect());
 
     // The panel's padding is the opaque themed surface the efficient-mode
     // launcher draws, not a transparent hole: its alpha stays fully opaque.
@@ -854,6 +863,11 @@ TEST_F(LauncherWindowTest, FolderPanelIsOpaqueInEfficientMode)
     const ui::RectF firstCell = view()->folderView()->cellRect(0);
     const double pad = firstCell.x - panel.x;
     const ui::Image opened = launcherWindow->window()->window()->grab();
+    const char *captures = std::getenv("LINGMO_LAUNCHER_CAPTURES");
+    if (captures) {
+        std::filesystem::create_directories(captures);
+        EXPECT_TRUE(opened.savePng(std::string(captures) + "/launcher-folder-compact.png"));
+    }
     const int veilX = int(std::lround(panel.x + panel.width - pad / 2));
     const int veilY = int(std::lround(panel.y + panel.height / 2));
     EXPECT_EQ(255, int(opened.pixel(veilX, veilY).a));

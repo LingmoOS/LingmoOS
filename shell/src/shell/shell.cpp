@@ -147,6 +147,11 @@ ApplicationBadges &Shell::badges()
     return *m_badges;
 }
 
+std::string Shell::activationToken() const
+{
+    return m_environment.createActivationToken ? m_environment.createActivationToken() : std::string();
+}
+
 void Shell::openSettings(const std::vector<std::string> &arguments)
 {
     // A running Settings takes the request from the new process, and comes

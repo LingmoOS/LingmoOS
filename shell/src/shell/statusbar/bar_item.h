@@ -4,6 +4,7 @@
 #pragma once
 
 
+#include <algorithm>
 #include <functional>
 #include <optional>
 #include <string>
@@ -32,6 +33,17 @@ public:
 
     virtual ~BarContext() = default;
 
+    // The taskbar's contents grow with its height: every item reads its
+    // metrics from here rather than the constants above. The normal bar keeps
+    // scale 1.
+    double scale() const { return m_scale; }
+    void setScale(double scale) { m_scale = std::clamp(scale, 0.5, 2.0); }
+    double iconSize() const { return kIconSize * m_scale; }
+    double edgeMargin() const { return kEdgeMargin * m_scale; }
+    double itemGap() const { return kItemGap * m_scale; }
+    double highlightGap() const { return kHighlightGap * m_scale; }
+    double smallSpacing() const { return kSmallSpacing * m_scale; }
+
     // What is behind the bar is dark, so its contents are light and cast a
     // shadow.
     virtual bool lightContents() const = 0;
@@ -43,6 +55,9 @@ public:
     // An item painted, with its plate or without; the bar puts its blur
     // behind the plate shown, in the frame that shows it.
     virtual void platePainted() {}
+
+private:
+    double m_scale = 1;
 };
 
 // A clickable slot of the bar with the rounded plate behind it,
@@ -54,6 +69,8 @@ public:
     explicit BarItem(BarContext *bar);
 
     void setInsets(double left, double right);
+    // The same, given the baseline values the bar's scale multiplies.
+    void setInsetsForScale(double left, double right);
     double leftInset() const { return m_leftInset; }
     double rightInset() const { return m_rightInset; }
     // Keeps content centred over the plate rather than the whole item.
@@ -106,6 +123,7 @@ private:
     BarContext *m_bar;
     double m_leftInset = 0;
     double m_rightInset = 0;
+    double m_insetScale = 1;
     double m_glyphWidth = 0;
     bool m_checked = false;
     bool m_contextMenuPressed = false;

@@ -108,6 +108,7 @@ public:
     StatusIcon *notificationIcon() const { return m_notification; }
     ClockItem *clock() const { return m_clock; }
     RecordingItem *recordingItem() const { return m_recordingItem; }
+    StatusIcon *searchIcon() const { return m_search; }
     // The bar's contents are light.
     bool lightContents() const override;
     bool lightContentsAt(const ui::RectF& windowRect) const override;
@@ -125,6 +126,8 @@ private:
     void updateIndicators();
     void updateBattery();
     void layoutRow();
+    // The taskbar's height scales its contents, the tray included.
+    void updateScale();
     void armClock();
     StatusBarPanels *panelsFor(StatusBarPanels::Panel panel) const;
     BarItem *itemFor(StatusBarPanels::Panel panel) const;

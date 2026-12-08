@@ -14,9 +14,6 @@
 
 namespace Lingmo::Shell {
 
-// Half the gap between two plates on each side of an item, as the tray's.
-static constexpr double kInset = BarContext::kHighlightGap / 2;
-
 StatusItemsView::StatusItemsView(BarContext *bar, wm::StatusItems *items)
     : m_bar(bar)
     , m_items(items)
@@ -38,8 +35,9 @@ StatusItemsView::~StatusItemsView()
 double StatusItemsView::preferredWidth() const
 {
     double width = 0;
+    const double inset = m_bar->highlightGap() / 2;
     for (StatusItemSlot *slot : m_slots)
-        width += slot->item()->width() + 2 * kInset;
+        width += slot->item()->width() + 2 * inset;
     return width;
 }
 
@@ -94,14 +92,15 @@ void StatusItemsView::placeItems()
     // Each item starts on a whole logical pixel of the window, wherever the
     // row puts this view.
     const ui::PointF origin = mapToWindow({0, 0});
+    const double inset = m_bar->highlightGap() / 2;
     double cursor = origin.x;
     const double height = geometry().height;
     for (StatusItemSlot *slot : m_slots) {
-        const double itemX = std::round(cursor + kInset);
-        const double width = slot->item()->width() + 2 * kInset;
-        slot->setGeometry({itemX - kInset - origin.x, 0, width, height});
+        const double itemX = std::round(cursor + inset);
+        const double width = slot->item()->width() + 2 * inset;
+        slot->setGeometry({itemX - inset - origin.x, 0, width, height});
         slot->item()->place({int(itemX), int(std::lround(origin.y))});
-        cursor = itemX - kInset + width;
+        cursor = itemX - inset + width;
     }
 }
 
@@ -110,14 +109,15 @@ StatusItemSlot::StatusItemSlot(BarContext *bar, wm::StatusItem *item)
     , m_item(item)
 {
     setName("status-item");
-    setInsets(kInset, kInset);
+    setInsets(bar->highlightGap() / 2, bar->highlightGap() / 2);
 }
 
 ui::RectF StatusItemSlot::itemRect() const
 {
     if (!m_item)
         return {};
-    return {kInset, 0, double(m_item->width()), geometry().height};
+    const double inset = bar()->highlightGap() / 2;
+    return {inset, 0, double(m_item->width()), geometry().height};
 }
 
 } // namespace Lingmo::Shell

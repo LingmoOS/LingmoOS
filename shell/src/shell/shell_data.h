@@ -28,5 +28,11 @@ render::GlassParams fishuiGlass();
 // rgba components rounded to 16 bits each.
 render::GlassParams popupGlass(double red, double green, double blue, double alpha);
 
+// The floating dock's glass, tinted by its GlassTint slider.
+render::GlassParams dockGlass(double tint, bool dark);
+// The efficient taskbar's glass, which the launcher panel reuses so the two
+// surfaces match: `blur` is its blur slider and `tint` the GlassTint slider.
+render::GlassParams taskbarGlass(double blur, double tint, bool dark);
+
 } // namespace Lingmo::Shell
 

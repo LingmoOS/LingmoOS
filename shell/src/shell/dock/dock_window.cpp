@@ -56,38 +56,6 @@ void callLauncher(base::dbus::Connection *bus, const char *method)
                                  method));
 }
 
-// The dock's glass, by the GlassTint slider:
-// 0 is More Clear, 1 More Tinted, 0.5 the default.
-constexpr double kPace[] = {0.000, 0.048, 0.116, 0.174, 0.249, 0.314, 0.361,
-                            0.398, 0.435, 0.469, 0.500, 0.587, 0.630, 0.666,
-                            0.701, 0.739, 0.781, 0.827, 0.879, 0.931, 1.000};
-
-double glassAmount(double tint)
-{
-    const int last = int(std::size(kPace)) - 1;
-    const double x = std::clamp(tint, 0.0, 1.0) * last;
-    const int i = std::min(int(std::floor(x)), last - 1);
-    return kPace[i] + (x - i) * (kPace[i + 1] - kPace[i]);
-}
-
-// A monotone cubic through the More Clear, default and More Tinted values.
-double glassBlend(double amount, double clearValue, double defaultValue, double tintedValue)
-{
-    const double d0 = 2.0 * (defaultValue - clearValue);
-    const double d1 = 2.0 * (tintedValue - defaultValue);
-    const double middle = d0 * d1 > 0 ? 2.0 * d0 * d1 / (d0 + d1) : 0.0;
-    const bool upper = amount > 0.5;
-    const double t = upper ? 2.0 * amount - 1.0 : 2.0 * amount;
-    const double y0 = upper ? defaultValue : clearValue;
-    const double y1 = upper ? tintedValue : defaultValue;
-    const double m0 = 0.5 * (upper ? middle : d0);
-    const double m1 = 0.5 * (upper ? d1 : middle);
-    const double t2 = t * t;
-    const double t3 = t2 * t;
-    return (2.0 * t3 - 3.0 * t2 + 1.0) * y0 + (t3 - 2.0 * t2 + t) * m0
-            + (3.0 * t2 - 2.0 * t3) * y1 + (t3 - t2) * m1;
-}
-
 // A thumbnail is fitted into its slot, and so is the window landing on it.
 base::Rect fitToWindow(const base::Rect &slot, const base::Rect &window)
 {
@@ -650,31 +618,12 @@ int DockWindow::edgeGap() const
 
 render::GlassParams DockWindow::glass() const
 {
-    const double amount = glassAmount(m_dock->settings().glassTint());
-    const auto blend = [amount](double clear, double middle, double tinted) {
-        return glassBlend(amount, clear, middle, tinted);
-    };
-    render::GlassParams glass = fishuiGlass();
-    // The glass blur kernel is 30 device pixels wide; a larger sigma truncates.
-    const bool taskbar = m_dock->settings().efficientMode();
-    glass.blurSigma = taskbar ? glassFixed(6.0 + 20.0 * m_dock->settings().taskbarBlur())
-                              : glassFixed(blend(0.6, 1.0, 8.0));
-    glass.displacement = taskbar ? glassFixed(0) : glassFixed(blend(36.0, 36.0, 0.0));
-    // A colour split along the lip reads as a rainbow fringe next to the rim.
-    glass.chroma = 0;
-    glass.saturation = glassFixed(blend(1.4, 1.3, 1.0));
-    glass.rim = glassFixed(1.0);
-    // A grey tint as premultiplied value and alpha, blended apart.
+    // The efficient taskbar and the launcher panel above it share one glass,
+    // so the two surfaces match; the floating dock has its own.
     const bool dark = ui::Theme::current().darkMode;
-    const double alpha = dark ? blend(0.12, 0.29, 0.50) : blend(0.16, 0.25, 0.53);
-    const double value = (dark ? blend(0.046, 0.110, 0.190) : blend(0.060, 0.150, 0.530)) / alpha;
-    // Rounded to 16 bits a component, then wl_fixed.
-    const auto component = [](double v) {
-        return glassFixed(std::round(std::clamp(v, 0.0, 1.0) * 65535.0) / 65535.0);
-    };
-    glass.tintRed = glass.tintGreen = glass.tintBlue = component(value);
-    glass.tintAlpha = component(alpha);
-    return glass;
+    return m_dock->settings().efficientMode()
+            ? taskbarGlass(m_dock->settings().taskbarBlur(), m_dock->settings().glassTint(), dark)
+            : dockGlass(m_dock->settings().glassTint(), dark);
 }
 
 std::vector<DockIcon *> DockWindow::icons() const
@@ -722,10 +671,16 @@ void DockWindow::rebuild()
             icon->setKey(item.id);
         }
         icon->setDraggable(!item.fixed);
-        if (item.id == DockModel::kLauncherId)
+        const bool launcher = item.id == DockModel::kLauncherId;
+        if (launcher) {
             icon->setIcon(shellDataFile("launchpad.svg"), true);
-        else
+            // The launcher paints a bullseye circle itself in efficient mode;
+            // the floating dock keeps the launchpad SVG.
+            icon->setDrawsOwnFace(m_dock->settings().efficientMode());
+        } else {
+            icon->setDrawsOwnFace(false);
             icon->setIcon(item.iconName.empty() ? "application-x-desktop" : item.iconName);
+        }
         // A taskbar names the window it would bring forward; the floating dock
         // has the room to be the application alone.
         std::string tip = item.visibleName;
@@ -874,16 +829,6 @@ double DockWindow::alongOfPosition(double position) const
     if (position < m_metrics.iconSize)
         return position + m_drawn.lengthPadding;
     return position - launcherPitch + taskbarGroupStart();
-}
-
-double DockWindow::positionOfAlong(double along) const
-{
-    if (!m_dock->settings().efficientMode())
-        return along - (m_start + m_drawn.lengthPadding);
-    const double launcherPitch = m_metrics.iconSize + m_metrics.iconGap;
-    if (along < m_drawn.lengthPadding + m_metrics.iconSize)
-        return along - m_drawn.lengthPadding;
-    return along - taskbarGroupStart() + launcherPitch;
 }
 
 void DockWindow::updateLayoutStart()
@@ -1118,10 +1063,11 @@ void DockWindow::layoutItems()
     // A drag from the dock, or one arriving over it, holds the icons still.
     const bool dragging = m_drag.has_value() || m_drop.offer;
     if (m_pointerAlong && !dragging)
-        // The magnification works in the layout's positions, which the
-        // taskbar's drawn coordinates are converted back into.
-        m_magnification->setPointer(efficient ? positionOfAlong(*m_pointerAlong)
-                                              : *m_pointerAlong - contentOrigin);
+        // The items above are in the content's drawn coordinates: the slot
+        // origin is already taken out of them. The pointer has to take the
+        // same origin out, or on the taskbar it lands a padding away and, with
+        // the centred group, nowhere near the icon it is over.
+        m_magnification->setPointer(*m_pointerAlong - contentOrigin);
     else
         m_magnification->setPointer(std::nullopt);
 
@@ -1180,9 +1126,15 @@ void DockWindow::layoutItems()
         placed[i].icon->setPresentation(placed[i].scale * scale, placed[i].opacity, offset);
         const double dot = m_metrics.dotSize;
         const double dotGap = m_metrics.dotGap;
-        if (bottom)
-            placed[i].icon->setDotRect({iconIn.x + (itemSize - dot) / 2, iconIn.y + itemSize + dotGap, dot, dot});
-        else if (left)
+        if (bottom) {
+            // The taskbar's icons are centred in its plate, so the running dot
+            // sits in the space below them, wholly inside the bar; the
+            // floating dock puts it on the edge gap below the icon.
+            const double dotY = efficient
+                    ? iconIn.y + itemSize + std::max(2.0, (drawnThickness - iconIn.y - itemSize - dot) / 2)
+                    : iconIn.y + itemSize + dotGap;
+            placed[i].icon->setDotRect({iconIn.x + (itemSize - dot) / 2, dotY, dot, dot});
+        } else if (left)
             placed[i].icon->setDotRect({iconIn.x - (dotGap + dot), iconIn.y + (itemSize - dot) / 2, dot, dot});
         else
             placed[i].icon->setDotRect({iconIn.x + itemSize + dotGap, iconIn.y + (itemSize - dot) / 2, dot, dot});

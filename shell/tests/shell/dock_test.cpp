@@ -432,6 +432,22 @@ TEST_F(DockTest, EfficientModePreservesNormalDockSettings)
     EXPECT_TRUE(settings.minimizedArea());
 }
 
+TEST_F(DockTest, EfficientModeScalesItsIconsWithTheTaskbarHeight)
+{
+    start("[Desktop]\nMode=1\n");
+    auto &settings = dock->settings();
+    ASSERT_TRUE(settings.efficientMode());
+    // The icon-size setting is the value at the 52 px baseline.
+    EXPECT_EQ(32, settings.iconSize());
+    settings.setTaskbarHeight(64);
+    EXPECT_EQ(39, settings.iconSize());
+    // The upper bound wins before the icon could reach the bar's edge.
+    settings.setTaskbarHeight(96);
+    EXPECT_EQ(48, settings.iconSize());
+    settings.setTaskbarHeight(40);
+    EXPECT_EQ(25, settings.iconSize());
+}
+
 TEST_F(DockTest, EfficientModeLoadsAndChangesThroughDBus)
 {
     start("[Desktop]\nMode=1\n[Dock]\nIconSize=72\nDirection=2\n");

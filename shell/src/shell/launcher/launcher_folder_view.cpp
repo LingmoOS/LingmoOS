@@ -112,11 +112,17 @@ protected:
 
     void paint(ui::Painter &painter) override
     {
-        // Frosted white panel.
-        painter.drawRoundedRect(localRect(),
-                                {double(jsRound(m_owner->m_metrics.iconSize * 0.3)), 0,
-                                 ui::Corners::Continuous},
-                                kWhite.withAlpha(0.16));
+        // The folder is its own card, not a hole in the launcher: a themed
+        // surface with a hairline rim. In efficient mode it is solid, because
+        // the launcher panel behind it is already frosted; in normal mode the
+        // compositor's blur shows faintly through it.
+        const ui::RectF bounds = localRect();
+        const double radius = std::max(16.0, double(jsRound(m_owner->m_metrics.iconSize * 0.3)));
+        ui::Color surface = ui::Theme::current().background;
+        surface.a = m_owner->m_view->m_compact ? 255 : 236;
+        painter.drawRoundedRect(bounds, {radius, 0, ui::Corners::Continuous}, surface);
+        painter.strokeRoundedRect(bounds.adjusted(0.5, 0.5, -0.5, -0.5), radius - 0.5,
+                                  launcherInkOn(surface, 0.10), 1);
     }
 
 private:
@@ -146,6 +152,7 @@ LauncherFolderView::LauncherFolderView(LauncherView *view, LauncherModel &model,
     m_grid->setClipsChildren(true);
     m_indicator = addChild<LauncherPageIndicator>();
     m_indicator->onPick = [this](int page) { goToPage(page); };
+    updateInk();
     m_wheelReset.setSingleShot(true);
     m_wheelReset.setInterval(std::chrono::milliseconds(250));
     m_wheelReset.onTimeout = [this] { m_wheelAccumulated = 0; };
@@ -157,8 +164,20 @@ LauncherFolderView::~LauncherFolderView()
     m_scroller.reset();
 }
 
+void LauncherFolderView::updateInk()
+{
+    // The name and dots sit outside the card: white over the launcher's
+    // wallpaper, the theme's text over the compact panel's themed surface.
+    const ui::Color ink = m_view->m_compact ? ui::Theme::current().text : kWhite;
+    m_name->setTextColor(ink);
+    m_indicator->setInk(ink);
+}
+
 void LauncherFolderView::setMetrics(const LauncherMetrics &metrics)
 {
+    // The card is a themed surface, so its name and dots follow the theme's
+    // text colour rather than the wallpaper's white.
+    updateInk();
     if (metrics == m_metrics)
         return;
     m_metrics = metrics;
@@ -176,6 +195,7 @@ void LauncherFolderView::open(const std::string &folderId, bool animate, ui::Rec
     m_folder = folderId;
     m_detached = false;
     m_from = from;
+    updateInk();
     resetPages();
     // Transparent before it is shown: a layer painted at the previous open's
     // progress would flash the finished panel for a frame.
@@ -315,6 +335,12 @@ void LauncherFolderView::sync()
         c->setItem(item);
         c->setCount(m_badges.count(item.id));
         c->setMetrics(m_metrics);
+        // The folder card is a themed surface in both modes, so its cells take
+        // their ink from it instead of the launcher's wallpaper.
+        ui::Color surface = ui::Theme::current().background;
+        surface.a = 255;
+        c->setBackdrop(surface);
+        c->setCompact(true);
         c->setSlot(0, int(i));
         c->setDragging(item.id == m_view->draggedId());
         c->moveTo(slotPosition(int(i)), animate && placed);
@@ -705,15 +731,12 @@ void LauncherFolderView::paint(ui::Painter &painter)
 {
     const ui::RectF bounds = localRect();
 
-    // Efficient mode: the launcher is an opaque themed panel — the wallpaper
-    // is neither shown nor blurred inside it. Paint the same opaque surface
-    // here, or a hole cut for the (disabled) blur would show nothing through.
-    if (m_view->m_compact) {
-        ui::Color color = ui::Theme::current().background;
-        color.a = 255;
-        painter.fillRoundedRect(bounds, 18, color);
+    // Efficient mode: the launcher panel underneath is already a frosted themed
+    // surface, and the folder card paints its own opaque surface above it.
+    // Painting the window again here would turn the whole launcher solid and
+    // hide the taskbar's frost the panel shares.
+    if (m_view->m_compact)
         return;
-    }
 
     // Draw the wallpaper or its solid fallback, then dim it. While the panel
     // is fully opaque the panel rectangle is left transparent, mirroring the

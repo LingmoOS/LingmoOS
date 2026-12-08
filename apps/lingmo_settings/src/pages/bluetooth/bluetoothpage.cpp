@@ -285,6 +285,7 @@ public:
         top->setLayoutHints({.fillWidth = true});
         m_firstCard = top->addChild<Card>(Card::Style::List);
         m_switch = m_firstCard->addChild<SwitchRow>(tr("Bluetooth"));
+        m_switch->setIcon(Lingmo::ui::SwitchIcon::Bluetooth);
         m_switch->onToggled = [this](bool checked) { m_manager->setEnabled(checked); };
         m_message = top->addChild<SectionLabel>(std::string(), true);
         m_message->setName("bluetooth:message");

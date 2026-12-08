@@ -41,7 +41,11 @@ LauncherWindow::LauncherWindow(Shell *shell, std::unique_ptr<Launcher> launcher,
         // The folder is rendered by LauncherView on this surface.  Keep the
         // blur on that same surface so the desktop remains visible through
         // the transparent card instead of relying on a full-screen popup.
-        if (!active || (m_dock && m_dock->settings().efficientMode())) {
+        // In efficient mode the whole panel is already frosted; a folder must
+        // not take that frost away.
+        if (m_dock && m_dock->settings().efficientMode())
+            return;
+        if (!active) {
             m_window->window()->setBackgroundBlur({}, 0);
             return;
         }
@@ -69,6 +73,11 @@ LauncherWindow::LauncherWindow(Shell *shell, std::unique_ptr<Launcher> launcher,
         // shelf's height and the mode that decides whether there is one.
         m_subscriptions.push_back(m_dock->settings().taskbarHeightChanged.connect([this] { updateGeometry(); }));
         m_subscriptions.push_back(m_dock->settings().efficientModeChanged.connect([this] { updateGeometry(); }));
+        // The panel wears the taskbar's frost, so its sliders move it too.
+        m_subscriptions.push_back(
+                m_dock->settings().taskbarOpacityChanged.connect([this] { updatePanelAppearance(); }));
+        m_subscriptions.push_back(
+                m_dock->settings().taskbarBlurChanged.connect([this] { updatePanelAppearance(); }));
     }
 
     // Laid out and decoded while hidden, so the first show has its pages.
@@ -109,14 +118,12 @@ void LauncherWindow::updateGeometry()
         m_window->setGeometry(base::Rect(output->bounds.x() + gap,
                                          output->bounds.bottom() - taskbar - height - gap, width,
                                          height));
-        // No wallpaper behind it and no blur: the view paints an opaque panel.
-        m_window->setBackgroundBlur(base::Rect(), 0);
     } else {
         // The normal launcher covers the output, including the top bar.
         m_window->setGeometry(output->bounds);
-        m_window->setBackgroundBlur(base::Rect(), 0);
     }
     m_view->setCompact(compact);
+    updatePanelAppearance();
     // The wallpaper is decoded at the device pixel size; use the window size
     // so compact mode doesn't decode a full-output bitmap.
     const base::Rect winRect = m_window->geometry();
@@ -147,6 +154,29 @@ void LauncherWindow::updateGeometry()
     available.translate(-output->bounds.x(), -output->bounds.y());
     m_view->setAvailableGeometry(ui::RectF {double(available.x()), double(available.y()),
                                             double(available.width()), double(available.height())});
+}
+
+void LauncherWindow::updatePanelAppearance()
+{
+    if (!m_view)
+        return;
+    const bool compact = m_dock && m_dock->settings().efficientMode();
+    if (!compact) {
+        // The normal launcher keeps its backdrop sheet.
+        m_window->setBackgroundBlur(base::Rect(), 0);
+        return;
+    }
+    // The panel wears the taskbar's frost: the same glass, blur strength and
+    // fill opacity, so the launcher reads as the shelf's upper surface.
+    m_view->setPanelOpacity(m_dock->settings().taskbarOpacity());
+    const base::Rect rect = m_window->geometry();
+    if (rect.isEmpty())
+        return;
+    m_window->setBackgroundBlur(base::Rect(0, 0, rect.width(), rect.height()),
+                                int(std::lround(LauncherView::kCompactPanelRadius)),
+                                taskbarGlass(m_dock->settings().taskbarBlur(),
+                                             m_dock->settings().glassTint(),
+                                             ui::Theme::current().darkMode));
 }
 
 bool LauncherWindow::beginGesture(bool opening)

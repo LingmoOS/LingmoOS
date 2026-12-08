@@ -67,6 +67,7 @@ private:
     std::string m_glyph;
     std::string m_label;
     double m_iconWidth = BarContext::kIconSize;
+    double m_metricScale = 1;
     std::optional<ui::Color> m_indicatorColor;
     ui::RowLayout *m_content = nullptr;
     BarIcon *m_icon = nullptr;
@@ -134,7 +135,7 @@ class StopItem : public BarItem
 public:
     explicit StopItem(BarContext *bar);
 
-    double preferredWidth() const { return BarContext::kItemGap + BarContext::kIconSize + 2 * BarContext::kSmallSpacing; }
+    double preferredWidth() const { return bar()->itemGap() + bar()->iconSize() + 2 * bar()->smallSpacing(); }
     void updateLook();
 
 protected:

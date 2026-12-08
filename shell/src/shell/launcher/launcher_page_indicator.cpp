@@ -11,8 +11,6 @@
 
 namespace Lingmo::Shell {
 
-static const ui::Color kWhite {255, 255, 255, 255};
-
 static int jsRound(double value)
 {
     return int(std::floor(value + 0.5));
@@ -29,6 +27,14 @@ void LauncherPageIndicator::setDotSize(double size)
     if (size == m_dotSize)
         return;
     m_dotSize = size;
+    requestPaint();
+}
+
+void LauncherPageIndicator::setInk(ui::Color ink)
+{
+    if (ink == m_ink)
+        return;
+    m_ink = ink;
     requestPaint();
 }
 
@@ -83,7 +89,7 @@ void LauncherPageIndicator::paint(ui::Painter &painter)
 {
     for (int i = 0; i < m_count; ++i) {
         const ui::RectF dot = dotRect(i);
-        painter.drawSmoothRectangle(dot, dot.width / 2, kWhite.withAlpha(m_alphas[size_t(i)]));
+        painter.drawSmoothRectangle(dot, dot.width / 2, m_ink.withAlpha(m_alphas[size_t(i)]));
     }
 }
 

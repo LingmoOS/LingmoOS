@@ -51,10 +51,10 @@ public:
         std::function<ui::PointF()> origin;
     };
 
-    // An item's slot: 16 + 12 + 12.
-    static constexpr double kItemWidth = 40;
-
     SystemTrayView(BarContext *bar, SystemTrayModel *model, Host host);
+    // An item's slot: the icon plus a gap on either side, both following the
+    // bar's scale. 40 at the baseline 16 px icon.
+    double itemWidth() const { return m_bar->iconSize() + 2 * m_bar->itemGap(); }
     ~SystemTrayView() override;
 
     int count() const { return int(m_items.size()); }

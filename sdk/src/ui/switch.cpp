@@ -11,11 +11,10 @@
 #include "ui/animation.h"
 #include "ui/motion.h"
 #include "ui/painter.h"
+#include "ui/switch_css.h"
 
 namespace Lingmo::ui {
 
-static constexpr SizeF kIndicator = {38, 20};
-static constexpr double kHandle = 16;
 static constexpr double kHandleMargin = 2;
 
 static Color mix(Color from, Color to, double t)
@@ -24,8 +23,28 @@ static Color mix(Color from, Color to, double t)
     return {channel(from.r, to.r), channel(from.g, to.g), channel(from.b, to.b), channel(from.a, to.a)};
 }
 
-Switch::Switch(std::string text)
-    : ToggleControl(std::move(text), kIndicator, 8, Kind::Switch)
+static const char* iconName(SwitchIcon icon)
+{
+    switch (icon) {
+    case SwitchIcon::Check:
+        return "check";
+    case SwitchIcon::Close:
+        return "close";
+    case SwitchIcon::Wifi:
+        return "wifi";
+    case SwitchIcon::Bluetooth:
+        return "bluetooth";
+    case SwitchIcon::Moon:
+        return "moon";
+    case SwitchIcon::None:
+        break;
+    }
+    return nullptr;
+}
+
+Switch::Switch(std::string text, SizeF indicator)
+    : ToggleControl(std::move(text), indicator, 8, Kind::Switch)
+    , m_css(SwitchCssRenderer::create())
 {
 }
 
@@ -59,8 +78,22 @@ void Switch::checkedChanged(bool animated)
     m_colorAnimation->start();
 }
 
+void Switch::setIcon(SwitchIcon icon, std::optional<SwitchIcon> checked)
+{
+    m_icon = icon;
+    m_checkedIcon = checked;
+    if (m_css) {
+        m_css->setIcon(iconName(icon), checked ? iconName(*checked) : nullptr);
+        requestPaint();
+    }
+}
+
 void Switch::paintIndicator(Painter& painter, const RectF& rect)
 {
+    if (m_css && m_css->paint(painter, rect, isChecked(), isHovered(), isPressed(), isEnabled(), window(),
+                              [this] { requestPaint(); }))
+        return;
+
     const Theme& theme = Theme::current();
     painter.save();
     if (!isEnabled())
@@ -91,9 +124,12 @@ void Switch::paintIndicator(Painter& painter, const RectF& rect)
         painter.drawSmoothRectangle(rect, radius, displayTrack);
     }
 
-    const double travel = rect.width - kHandle - 2 * kHandleMargin;
-    const RectF handle = {rect.x + kHandleMargin + travel * m_handle,
-                          rect.y + (rect.height - kHandle) / 2, kHandle, kHandle};
+    // The handle keeps the 4 px inset of the native indicator, so a larger
+    // switch (the CSS one uses 24 px) scales with its track.
+    const double handle = std::max(8.0, rect.height - 4);
+    const double travel = rect.width - handle - 2 * kHandleMargin;
+    const RectF bead = {rect.x + kHandleMargin + travel * m_handle,
+                        rect.y + (rect.height - handle) / 2, handle, handle};
 
     if (theme.controlStyle == 1) {
         // Liquid Glass: the bead floats in the groove, so its shadow stays
@@ -101,20 +137,20 @@ void Switch::paintIndicator(Painter& painter, const RectF& rect)
         // onto the page past the pill's end.
         painter.save();
         painter.clipRoundedRect(rect, radius, Corners::Circular);
-        painter.drawOuterShadow(handle, kHandle / 2, 2,
+        painter.drawOuterShadow(bead, handle / 2, 2,
                                 Color{0, 0, 0, uint8_t(theme.darkMode ? 60 : 34)}, {0, 1},
                                 Corners::Circular);
         painter.restore();
-        painter.fillRoundedRect(handle, kHandle / 2, color(ColorId::SwitchHandle), Corners::Circular);
+        painter.fillRoundedRect(bead, handle / 2, color(ColorId::SwitchHandle), Corners::Circular);
         // A white bead on the pale off-track has no edge of its own; on the
         // accent it does, and a contour there would only thicken the shadow's
         // ring into a grey halo.
         if (m_color < 0.5) {
-            painter.strokeRoundedRect(handle.adjusted(0.5, 0.5, -0.5, -0.5), kHandle / 2 - 0.5,
+            painter.strokeRoundedRect(bead.adjusted(0.5, 0.5, -0.5, -0.5), handle / 2 - 0.5,
                                       Color{0, 0, 0, 22}, painter.borderWidth(1), Corners::Circular);
         }
     } else {
-        painter.drawSmoothRectangle(handle, kHandle / 2, color(ColorId::SwitchHandle));
+        painter.drawSmoothRectangle(bead, handle / 2, color(ColorId::SwitchHandle));
     }
     painter.restore();
 }

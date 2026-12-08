@@ -67,6 +67,8 @@ public:
     void sync();
     void editName();
     ui::TextField *nameField() const;
+    // The name and the dots ink against the folder card's themed surface.
+    void updateInk();
 
     LauncherCell *cell(const std::string &id) const;
     // In the view's coordinates.

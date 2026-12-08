@@ -54,6 +54,7 @@ public:
         m_busy->setLayoutHints({.preferredWidth = 18, .preferredHeight = 18});
         m_switch = addContent<Switch>();
         setTrailingSwitchPadding(m_switch);
+        m_switch->setIcon(SwitchIcon::Close, SwitchIcon::Check);
         m_switch->onToggled = [this](bool checked) {
             if (onSwitched)
                 onSwitched(checked);

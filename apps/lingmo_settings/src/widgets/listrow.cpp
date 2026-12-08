@@ -356,12 +356,19 @@ SwitchRow::SwitchRow(std::string text)
     : ListRow(std::move(text))
 {
     setInteractive(false);
-    m_switch = addContent<Switch>();
-    setTrailingSwitchPadding(m_switch);
+    // 44×24 比 SDK 默认的 38×20 稍大；内边距归零让指示器贴住内容边缘。
+    m_switch = addContent<Switch>(std::string{}, SizeF{44, 24});
+    m_switch->setPadding({0, 0, 0, 0});
+    m_switch->setIcon(SwitchIcon::Close, SwitchIcon::Check);
     m_switch->onToggled = [this](bool checked) {
         if (onToggled)
             onToggled(checked);
     };
+}
+
+void SwitchRow::setIcon(SwitchIcon icon, std::optional<SwitchIcon> checked)
+{
+    m_switch->setIcon(icon, checked);
 }
 
 void SwitchRow::setChecked(bool checked)

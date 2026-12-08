@@ -44,14 +44,22 @@ sigma) and `Dock/TaskbarMagnification` (default on). `org.lingmo.Dock` exposes
 matching setters and read-only properties; the Settings page shows them only
 while efficient mode is active. The taskbar reuses the dock's own
 magnification, scaling icons about their centre inside the plate rather than
-lifting them out of the bar, so the bar keeps its height.
+lifting them out of the bar, so the bar keeps its height. `TaskbarIconSize` is
+the value at the 52 px baseline height; changing `TaskbarHeight` scales the
+application icons and the status area's tray, clock and recording items from
+that baseline, so the bar never grows around icons pinned to one size.
+`Dock/TaskbarSearch` shows a search button at the status end; it opens Lingmo
+Search (`org.lingmo.Search`, toggled with a shell activation token) rather
+than the launcher's own field.
 
 The launcher in efficient mode is a shelf-anchored panel above the taskbar,
 not a full-screen wallpaper sheet: half the output wide and as tall as the
 space above the shelf, with a gap on either side. Its geometry follows the
 taskbar's height and the mode change, not only the dock's place.
-It paints an opaque themed
-surface and draws no wallpaper or blur inside it. Its grid is fixed at five
+It wears the taskbar's frosted glass, with the same blur strength, tint and
+fill opacity, so the desktop shows through the panel instead of an opaque
+sheet; its fill is translucent but the panel still casts no wallpaper of its
+own. Its grid is fixed at five
 columns (the panel is narrower than the output, which alone would give four),
 its search field spans the panel with its placeholder at the left edge, and
 the names and page dots take the ink that contrasts with the light surface

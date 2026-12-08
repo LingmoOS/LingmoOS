@@ -316,6 +316,7 @@ private:
             row.label->setLayoutHints({.fillWidth = true});
             row.toggle = row.row->addChild<Switch>();
             setTrailingSwitchPadding(row.toggle);
+            row.toggle->setIcon(SwitchIcon::Close, SwitchIcon::Check);
             const std::string key = field.key;
             row.toggle->onToggled = [this, key](bool checked) { setValue(key, checked ? "true" : "false"); };
             break;
@@ -473,6 +474,7 @@ public:
         routesLabel->setLayoutHints({.fillWidth = true});
         m_peerRoutes = routes->addChild<Switch>();
         setTrailingSwitchPadding(m_peerRoutes);
+        m_peerRoutes->setIcon(SwitchIcon::Close, SwitchIcon::Check);
         m_peerRoutes->setChecked(true);
 
         m_peers = addChild<ColumnLayout>();
@@ -721,6 +723,7 @@ VpnEditor::VpnEditor()
         label->setLayoutHints({.fillWidth = true});
         Switch* toggle = row->addChild<Switch>();
         setTrailingSwitchPadding(toggle);
+        toggle->setIcon(SwitchIcon::Close, SwitchIcon::Check);
         return toggle;
     };
     m_shared = addSwitch(tr("Available to all users"));

@@ -38,8 +38,8 @@ public:
         : BarItem(bar)
     {
         setName("tray-overflow");
-        setInsets(BarContext::kHighlightGap / 2, BarContext::kHighlightGap / 2);
-        setGlyphWidth(16);
+        setInsets(bar->highlightGap() / 2, bar->highlightGap() / 2);
+        setGlyphWidth(bar->iconSize());
         onClicked = [clicked = std::move(clicked)](const ui::PointerEvent &) { clicked(); };
     }
 
@@ -89,7 +89,11 @@ private:
 class OverflowRoot final : public ui::View
 {
 public:
-    OverflowRoot() { setClipsChildren(true); }
+    explicit OverflowRoot(double itemWidth)
+        : m_itemWidth(itemWidth)
+    {
+        setClipsChildren(true);
+    }
 
     void add(std::unique_ptr<TrayItemView> item)
     {
@@ -99,31 +103,31 @@ public:
 
     void layout() override
     {
-        const int columns = std::max(1, int(std::floor((geometry().width - 24) / SystemTrayView::kItemWidth)));
+        const int columns = std::max(1, int(std::floor((geometry().width - 24) / m_itemWidth)));
         for (size_t i = 0; i < m_items.size(); ++i) {
             const int col = int(i % size_t(columns));
             const int row = int(i / size_t(columns));
-            m_items[i]->setGeometry({12 + col * SystemTrayView::kItemWidth,
-                                     12 + row * SystemTrayView::kItemWidth,
-                                     SystemTrayView::kItemWidth, SystemTrayView::kItemWidth});
+            m_items[i]->setGeometry({12 + col * m_itemWidth, 12 + row * m_itemWidth,
+                                     m_itemWidth, m_itemWidth});
         }
     }
 
     double popupWidth() const
     {
         const int columns = std::max(1, std::min(10, int(m_items.size())));
-        return columns * SystemTrayView::kItemWidth + 24;
+        return columns * m_itemWidth + 24;
     }
 
     double popupHeight() const
     {
         const int columns = std::max(1, std::min(10, int(m_items.size())));
         const int rows = std::max(1, int((m_items.size() + size_t(columns) - 1) / size_t(columns)));
-        return rows * SystemTrayView::kItemWidth + 24;
+        return rows * m_itemWidth + 24;
     }
 
 private:
     std::vector<TrayItemView *> m_items;
+    double m_itemWidth;
 };
 
 // FishUI's ThemeManager::isMonochromeIcon on a 32 px rendering: every
@@ -241,7 +245,7 @@ SystemTrayView::~SystemTrayView()
 double SystemTrayView::preferredWidth() const
 {
     const int visible = visibleCount();
-    return kItemWidth * (visible + (visible < count() ? 1 : 0));
+    return itemWidth() * (visible + (visible < count() ? 1 : 0));
 }
 
 int SystemTrayView::visibleCount() const
@@ -252,7 +256,7 @@ int SystemTrayView::visibleCount() const
         if (area.width > 0)
             width = std::max(160.0, area.width * 0.24);
     }
-    return std::min(count(), std::max(1, int(std::floor(width / kItemWidth)) - 1));
+    return std::min(count(), std::max(1, int(std::floor(width / itemWidth())) - 1));
 }
 
 TrayItemView *SystemTrayView::item(int row) const
@@ -314,7 +318,7 @@ void SystemTrayView::toggleOverflow()
     if (m_host.closePopups)
         m_host.closePopups();
     const int visible = visibleCount();
-    auto root = std::make_unique<OverflowRoot>();
+    auto root = std::make_unique<OverflowRoot>(itemWidth());
     OverflowRoot *rawRoot = root.get();
     m_overflowItems.clear();
     for (int row = visible; row < count(); ++row) {
@@ -330,7 +334,8 @@ void SystemTrayView::toggleOverflow()
     ui::PopupPlacement placement;
     const ui::RectF area = m_host.availableGeometry ? m_host.availableGeometry() : ui::RectF();
     const bool bottomBar = area.height > 0 && area.y < 0;
-    placement.anchorRect = {geometry().width - kItemWidth, bottomBar ? 0 : geometry().height, kItemWidth, 1};
+    placement.anchorRect = {geometry().width - itemWidth(), bottomBar ? 0 : geometry().height,
+                            itemWidth(), 1};
     placement.anchor = bottomBar ? ui::PopupAnchor::BottomRight : ui::PopupAnchor::TopRight;
     placement.gravity = bottomBar ? ui::PopupAnchor::BottomRight : ui::PopupAnchor::TopRight;
     placement.flipX = true;
@@ -366,7 +371,7 @@ void SystemTrayView::closeOverflow()
 double SystemTrayView::slotX(int row) const
 {
     // RightToLeft: the first item at the right end.
-    return geometry().width - kItemWidth * (row + 1);
+    return geometry().width - itemWidth() * (row + 1);
 }
 
 void SystemTrayView::layout()
@@ -411,11 +416,11 @@ void SystemTrayView::layout()
         double x = slotX(row + (visible < count() ? 1 : 0));
         if (const auto it = m_moves.find(item); it != m_moves.end())
             x = it->second.first + (it->second.second - it->second.first) * m_moveProgress;
-        item->setGeometry({x, 0, kItemWidth, height});
+        item->setGeometry({x, 0, itemWidth(), height});
     }
     if (m_overflowButton) {
         m_overflowButton->setVisible(visible < count());
-        m_overflowButton->setGeometry({0, 0, kItemWidth, height});
+        m_overflowButton->setGeometry({0, 0, itemWidth(), height});
     }
 }
 
@@ -431,7 +436,7 @@ void SystemTrayView::startItemDrag(TrayItemView *item)
     source.actions = ui::MoveAction;
     source.icon = item->dragImage(scale);
     source.iconScale = scale;
-    source.hotSpot = {BarContext::kIconSize / 2, BarContext::kIconSize / 2};
+    source.hotSpot = {m_bar->iconSize() / 2, m_bar->iconSize() / 2};
     const std::string id = item->itemId();
     source.onFinished = [this, id, alive = m_alive](ui::DropAction) {
         if (!*alive)
@@ -585,8 +590,8 @@ TrayItemView::TrayItemView(BarContext *bar, SystemTrayView *tray, std::string id
     , m_id(std::move(id))
 {
     setName("tray:" + m_id);
-    setInsets(BarContext::kHighlightGap / 2, BarContext::kHighlightGap / 2);
-    setGlyphWidth(BarContext::kIconSize);
+    setInsets(bar->highlightGap() / 2, bar->highlightGap() / 2);
+    setGlyphWidth(bar->iconSize());
     onClicked = [this](const ui::PointerEvent &event) { m_tray->itemClicked(this, event); };
     onPositionChanged = [this](const ui::PointerEvent &event) {
         if (!isPressed() || event.button != ui::MouseButton::Left)
@@ -627,7 +632,7 @@ void TrayItemView::setIcon(const std::string &name, const std::vector<ui::Bitmap
 
     if (!m_name.empty()) {
         if (!m_themeIcon)
-            m_themeIcon = addChild<ui::ThemeIcon>(m_name, BarContext::kIconSize);
+            m_themeIcon = addChild<ui::ThemeIcon>(m_name, bar()->iconSize());
         m_themeIcon->setIconName(m_name);
         m_themeIcon->setVisible(!m_iconHidden);
     } else if (m_themeIcon) {
@@ -690,7 +695,7 @@ void TrayItemView::updatePixmapImage()
 {
     const ui::Window *w = window();
     const double scale = w ? w->scale() : 1;
-    m_image = toImage(pickPixmap(m_pixmaps, int(std::lround(BarContext::kIconSize * scale))));
+    m_image = toImage(pickPixmap(m_pixmaps, int(std::lround(bar()->iconSize() * scale))));
     m_tintedColor = {};
     m_tinted = ui::Image();
     updateLook();
@@ -699,12 +704,16 @@ void TrayItemView::updatePixmapImage()
 void TrayItemView::layout()
 {
     // A picture is picked for the device size, which follows the scale.
+    setInsetsForScale(BarContext::kHighlightGap / 2, BarContext::kHighlightGap / 2);
+    setGlyphWidth(bar()->iconSize());
     const ui::Window *w = window();
-    const int side = int(std::lround(BarContext::kIconSize * (w ? w->scale() : 1)));
+    const int side = int(std::lround(bar()->iconSize() * (w ? w->scale() : 1)));
     if (!m_pixmaps.empty() && m_image.width() != side)
         updatePixmapImage();
-    if (m_themeIcon)
-        m_themeIcon->setGeometry(centred({BarContext::kIconSize, BarContext::kIconSize}));
+    if (m_themeIcon) {
+        m_themeIcon->setSize(bar()->iconSize());
+        m_themeIcon->setGeometry(centred({bar()->iconSize(), bar()->iconSize()}));
+    }
 }
 
 void TrayItemView::setIconHidden(bool hidden)
@@ -717,7 +726,7 @@ void TrayItemView::setIconHidden(bool hidden)
 
 ui::Bitmap TrayItemView::dragImage(double scale) const
 {
-    const int side = int(std::lround(BarContext::kIconSize * scale));
+    const int side = int(std::lround(bar()->iconSize() * scale));
     ui::Bitmap bitmap;
     const ui::Image &image = m_monochrome && !m_tinted.isNull() ? m_tinted : m_image;
     if (!image.isNull()) {
@@ -773,7 +782,7 @@ void TrayItemView::paint(ui::Painter &painter)
     BarItem::paint(painter);
     if (m_image.isNull() || m_iconHidden)
         return;
-    const ui::RectF rect = centred({BarContext::kIconSize, BarContext::kIconSize});
+    const ui::RectF rect = centred({bar()->iconSize(), bar()->iconSize()});
     painter.drawImage(m_monochrome && !m_tinted.isNull() ? m_tinted : m_image, rect);
 }
 

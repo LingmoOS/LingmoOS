@@ -10,6 +10,8 @@
 
 #include "core/main_loop.h"
 #include "shell/common/count_badge.h"
+#include "shell/dock/dock.h"
+#include "shell/dock/dock_model.h"
 #include "shell/dock/dock_window.h"
 #include "shell/shell_window.h"
 #include "ui/animation.h"
@@ -154,19 +156,22 @@ void DockIcon::setIcon(std::string name, bool file)
 
 void DockIcon::updateFace()
 {
+    // The launcher in efficient mode paints its own bullseye circle; hide
+    // the SVG and theme faces so paint() has a clear canvas.
+    const bool ownFace = m_drawOwnFace;
     if (m_iconIsFile) {
         if (m_themeFace)
             m_themeFace->setVisible(false);
         if (!m_svgFace)
             m_svgFace = addChild<SvgFace>();
-        m_svgFace->setVisible(m_thumbnail.isNull() && !m_dragHidden);
+        m_svgFace->setVisible(!ownFace && m_thumbnail.isNull() && !m_dragHidden);
         m_svgFace->setFile(m_iconName);
     } else {
         if (m_svgFace)
             m_svgFace->setVisible(false);
         if (!m_themeFace)
             m_themeFace = addChild<ui::ThemeIcon>(m_iconName, m_iconRect.width);
-        m_themeFace->setVisible(m_thumbnail.isNull() && !m_dragHidden);
+        m_themeFace->setVisible(!ownFace && m_thumbnail.isNull() && !m_dragHidden);
         m_themeFace->setIconName(m_iconName);
     }
     if (m_badge) {
@@ -439,12 +444,16 @@ void DockIcon::setMenuOpen(bool open)
 void DockIcon::pointerEnter()
 {
     m_hovered = true;
+    // The taskbar draws a tonal plate behind the hovered icon, as the
+    // ChromeOS shelf does; the pointer entering it is what raises that plate.
+    requestPaint();
     m_dock->iconHovered(this, true);
 }
 
 void DockIcon::pointerLeave()
 {
     m_hovered = false;
+    requestPaint();
     m_dock->iconHovered(this, false);
 }
 
@@ -498,6 +507,39 @@ void DockIcon::paint(ui::Painter &painter)
 {
     if (m_dragHidden)
         return;
+    // The ChromeOS shelf highlights the icon under the pointer with a round
+    // tonal plate. It is painted here, under the icon faces, so the icon keeps
+    // its own colours.
+    if (m_hovered && m_dock->dock().settings().efficientMode()) {
+        const ui::RectF icon = presentedIconRect();
+        const double plate = icon.width * 1.25;
+        const ui::Color ink = ui::Theme::current().text;
+        painter.drawSmoothRectangle({icon.x + icon.width / 2 - plate / 2,
+                                     icon.y + icon.height / 2 - plate / 2, plate, plate},
+                                    plate / 2, ink.withAlpha(ui::Theme::current().darkMode ? 0.14 : 0.10));
+    }
+    // The launcher in efficient mode: a bullseye circle instead of the launchpad
+    // artwork, as the ChromeOS shelf shows. Outer ring + inner ring, both in the
+    // theme's text colour so they read against the frosted plate.
+    if (m_drawOwnFace) {
+        const ui::RectF icon = presentedIconRect();
+        const ui::Color ink = ui::Theme::current().text;
+        // Outer ring: ~86 % of the icon size, stroked.
+        const double outerSize = icon.width * 0.86;
+        const ui::RectF outer {icon.x + (icon.width - outerSize) / 2,
+                               icon.y + (icon.height - outerSize) / 2,
+                               outerSize, outerSize};
+        painter.drawRoundedRect(outer, {outerSize / 2, 0, ui::Corners::Circular},
+                                ui::Color {0, 0, 0, 0}, 1.5, ink);
+        // Inner ring: ~38 % of the icon size, stroked.
+        const double innerSize = icon.width * 0.38;
+        const ui::RectF inner {icon.x + (icon.width - innerSize) / 2,
+                               icon.y + (icon.height - innerSize) / 2,
+                               innerSize, innerSize};
+        painter.drawRoundedRect(inner, {innerSize / 2, 0, ui::Corners::Circular},
+                                ui::Color {0, 0, 0, 0}, 1.5, ink);
+        return;
+    }
     if (!m_thumbnail.isNull())
         paintThumbnail(painter);
     if (isDotShown() && m_dotRect.width > 0) {

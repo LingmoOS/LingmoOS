@@ -188,7 +188,6 @@ private:
     // on the taskbar. They differ in efficient mode, where the launcher is
     // pulled to the left edge; drag and drop must use the drawn one.
     double alongOfPosition(double position) const;
-    double positionOfAlong(double along) const;
     void showTooltip(DockIcon *icon);
     // Asks the compositor for a picture of the window `icon` would bring
     // forward, and shows it when it arrives.

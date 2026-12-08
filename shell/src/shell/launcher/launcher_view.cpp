@@ -162,6 +162,9 @@ public:
         if (current == m_current)
             return;
         m_current = current;
+        // The pill changes the row's width, so the row is laid out again to
+        // stay centred on the panel.
+        m_view->requestLayout();
         const std::vector<double> from = m_alphas;
         m_colorTween.start(animate ? window() : nullptr, 0, 1, std::chrono::milliseconds(160), easing::linear,
                            [this, from](double t) {
@@ -175,17 +178,29 @@ public:
 
     double dotSize() const { return m_view->m_metrics.indicatorDotSize; }
     double spacing() const { return jsRound(dotSize() * 1.4); }
+    // The current page's dot stretches into a pill, as ChromeOS's launcher
+    // shows it; the others stay round.
+    double dotWidth(int index) const
+    {
+        return index == m_current ? jsRound(dotSize() * 2.4) : dotSize();
+    }
 
     // The indicator's own size, padding included, as the row centres it.
     ui::SizeF implicitSize() const
     {
         const int n = std::max(0, m_count);
-        return {n * dotSize() + std::max(0, n - 1) * spacing() + 2 * kPadding, dotSize() + 2 * kPadding};
+        double width = 2 * kPadding;
+        for (int i = 0; i < n; ++i)
+            width += dotWidth(i) + (i + 1 < n ? spacing() : 0);
+        return {width, dotSize() + 2 * kPadding};
     }
 
     ui::RectF dotRect(int index) const
     {
-        return {kPadding + index * (dotSize() + spacing()), kPadding, dotSize(), dotSize()};
+        double x = kPadding;
+        for (int i = 0; i < index; ++i)
+            x += dotWidth(i) + spacing();
+        return {x, kPadding, dotWidth(index), dotSize()};
     }
 
 protected:
@@ -356,8 +371,21 @@ void LauncherView::setCompact(bool compact)
         cell->setBackdrop(compact ? compactPanelColor() : m_wallpaper.backdropColor());
         cell->setCompact(compact);
     }
+    // A folder opened across the switch follows the new ink.
+    if (m_folderView)
+        m_folderView->updateInk();
     requestLayout();
     requestPaint();
+}
+
+void LauncherView::setPanelOpacity(double opacity)
+{
+    opacity = std::clamp(opacity, 0.0, 1.0);
+    if (opacity == m_panelOpacity)
+        return;
+    m_panelOpacity = opacity;
+    if (m_compact)
+        requestPaint();
 }
 
 void LauncherView::setShown(bool shown)
@@ -494,9 +522,16 @@ void LauncherView::paint(ui::Painter &painter)
 {
     const ui::RectF bounds = localRect();
     if (m_compact) {
-        // A shelf-anchored panel, as ChromeOS's launcher: an opaque rounded
-        // surface, so the wallpaper is neither shown nor blurred inside it.
-        painter.fillRoundedRect(bounds, 18, compactPanelColor());
+        // A shelf-anchored panel, as ChromeOS's launcher: the same frosted
+        // glass as the taskbar, so the desktop shows through it instead of a
+        // white sheet. The larger corner and the hairline rim read as a sheet
+        // lifted off the desktop rather than a bar continuing it.
+        const ui::Color ink = compactPanelColor();
+        ui::Color panel = ink;
+        panel.a = uint8_t(std::lround(255 * m_panelOpacity));
+        painter.fillRoundedRect(bounds, kCompactPanelRadius, panel);
+        painter.strokeRoundedRect(bounds.adjusted(0.5, 0.5, -0.5, -0.5), kCompactPanelRadius - 0.5,
+                                  launcherInkOn(ink, 0.07), 1);
         return;
     }
     // The panel is cut out of the backdrop only while the overlay paints over

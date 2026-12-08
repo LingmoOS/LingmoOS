@@ -5,6 +5,7 @@
 
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 #include "base/signal.h"
@@ -82,11 +83,17 @@ public:
     int taskbarIconSize() const { return m_taskbarIconSize; }
     void setTaskbarIconSize(int size);
     base::Signal<> taskbarIconSizeChanged;
-    // Never taller than the strip it sits in: a 48 px icon in a 40 px bar
-    // would be drawn above it.
+    // The taskbar's icons grow with the bar: the icon-size setting is the
+    // value at the 52 px baseline height, and the height scales it from there.
+    // Never taller than the strip: a 48 px icon in a 40 px bar would overflow.
     int iconSize() const
     {
-        return m_efficientMode ? std::min(m_taskbarIconSize, m_taskbarHeight - 8) : m_iconSize;
+        if (!m_efficientMode)
+            return m_iconSize;
+        const double scaled = double(m_taskbarIconSize) * m_taskbarHeight
+                / double(kDefaultTaskbarHeight);
+        return std::min(std::clamp(int(std::lround(scaled)), kMinTaskbarIconSize, kMaxTaskbarIconSize),
+                        m_taskbarHeight - 8);
     }
     // Written once the size has stopped changing for a moment, as a slider
     // drags it.

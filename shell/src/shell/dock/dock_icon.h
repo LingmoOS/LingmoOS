@@ -49,6 +49,10 @@ public:
 
     // A theme icon's name, or an SVG file for the launcher.
     void setIcon(std::string name, bool file = false);
+    // When true, the icon draws its own face in paint() and the theme/SVG
+    // faces stay hidden. Used by the launcher in efficient mode, which paints
+    // a bullseye circle instead of the launchpad artwork.
+    void setDrawsOwnFace(bool own) { m_drawOwnFace = own; updateFace(); }
     const std::string &iconName() const { return m_iconName; }
     void setToolTip(std::string text) { m_toolTip = std::move(text); }
     const std::string &toolTipText() const { return m_toolTip; }
@@ -132,6 +136,7 @@ private:
     uint64_t m_windowId = 0;
     std::string m_iconName;
     bool m_iconIsFile = false;
+    bool m_drawOwnFace = false;
     std::string m_toolTip;
     bool m_running = false;
     bool m_active = false;

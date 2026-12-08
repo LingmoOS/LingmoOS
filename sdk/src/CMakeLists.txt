@@ -220,6 +220,7 @@ add_library(lingmo-sdk SHARED
     ui/styled_label.cpp
     ui/subsurface.cpp
     ui/switch.cpp
+    ui/switch_css.cpp
     ui/test_input.cpp
     ui/text_area.cpp
     ui/text_field.cpp
@@ -316,6 +317,15 @@ target_compile_definitions(lingmo-sdk PRIVATE
     LINGMO_JXL_LIBRARY="${LINGMO_jxl_SONAME}"
     LINGMO_JXL_THREADS_LIBRARY="${LINGMO_jxl_threads_SONAME}"
 )
+
+if(TARGET Lingmo::GraphicsReference)
+    target_link_libraries(lingmo-sdk PRIVATE Lingmo::GraphicsReference)
+    target_compile_definitions(lingmo-sdk PRIVATE LINGMO_SDK_HAS_GRAPHICS=1)
+    if(LINGMO_SDK_GRAPHICS_THEME AND NOT LINGMO_SDK_GRAPHICS_THEME MATCHES "-NOTFOUND$")
+        target_compile_definitions(lingmo-sdk
+            PRIVATE LINGMO_SDK_GRAPHICS_THEME="${LINGMO_SDK_GRAPHICS_THEME}")
+    endif()
+endif()
 
 install(TARGETS lingmo-sdk EXPORT LingmoSDKTargets
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}

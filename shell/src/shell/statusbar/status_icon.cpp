@@ -31,6 +31,11 @@ static double windowScale(const ui::View *view)
 class StatusIcon::Indicator final : public ui::View
 {
 public:
+    explicit Indicator(BarContext *bar)
+        : m_bar(bar)
+    {
+    }
+
     void setColor(ui::Color color)
     {
         m_color = color;
@@ -41,7 +46,7 @@ public:
     {
         const double ratio = windowScale(this);
         double pixels = std::round(6 * ratio);
-        if (std::fmod(std::round(BarContext::kIconSize * ratio) - pixels, 2.0) != 0)
+        if (std::fmod(std::round(m_bar->iconSize() * ratio) - pixels, 2.0) != 0)
             pixels += 1;
         return pixels / ratio;
     }
@@ -56,17 +61,20 @@ protected:
     }
 
 private:
+    BarContext *m_bar;
     ui::Color m_color;
 };
 
 StatusIcon::StatusIcon(BarContext *bar)
     : BarItem(bar)
 {
-    setInsets(BarContext::kHighlightGap / 2, BarContext::kHighlightGap / 2);
+    setInsets(bar->highlightGap() / 2, bar->highlightGap() / 2);
+    m_metricScale = bar->scale();
+    m_iconWidth = bar->iconSize();
     m_content = addChild<ui::RowLayout>();
-    m_content->setSpacing(BarContext::kSmallSpacing);
+    m_content->setSpacing(bar->smallSpacing());
     m_icon = m_content->addChild<BarIcon>();
-    m_indicator = m_content->addChild<Indicator>();
+    m_indicator = m_content->addChild<Indicator>(bar);
     m_indicator->setVisible(false);
     m_text = m_content->addChild<BarLabel>();
     m_text->setVisible(false);
@@ -146,13 +154,14 @@ void StatusIcon::updateContent()
     m_text->setVisible(!m_label.empty());
     m_indicator->setVisible(m_indicatorColor.has_value());
     setGlyphWidth(!m_label.empty() || m_indicatorColor ? 0 : m_iconWidth);
+    const double iconSize = bar()->iconSize();
     ui::LayoutHints icon;
     icon.preferredWidth = m_iconWidth;
-    icon.preferredHeight = BarContext::kIconSize;
+    icon.preferredHeight = iconSize;
     m_icon->setLayoutHints(icon);
     ui::LayoutHints dot;
     dot.preferredWidth = m_indicator->size();
-    dot.preferredHeight = BarContext::kIconSize;
+    dot.preferredHeight = iconSize;
     m_indicator->setLayoutHints(dot);
     requestLayout();
     if (onPreferredWidthChanged)
@@ -185,11 +194,17 @@ void StatusIcon::updateLook()
 
 double StatusIcon::preferredWidth() const
 {
-    return BarContext::kItemGap + m_content->horizontalExtent().preferred + BarContext::kSmallSpacing * 2;
+    return bar()->itemGap() + m_content->horizontalExtent().preferred + bar()->smallSpacing() * 2;
 }
 
 void StatusIcon::layout()
 {
+    // The taskbar's scale may have changed since the constructor.
+    setInsetsForScale(BarContext::kHighlightGap / 2, BarContext::kHighlightGap / 2);
+    if (m_metricScale != bar()->scale()) {
+        m_metricScale = bar()->scale();
+        m_content->setSpacing(bar()->smallSpacing());
+    }
     // The dot's size follows the scale.
     ui::LayoutHints dot = m_indicator->layoutHints();
     if (dot.preferredWidth != m_indicator->size()) {
@@ -206,8 +221,10 @@ ClockItem::ClockItem(BarContext *bar)
     : BarItem(bar)
 {
     setName("clock");
-    setInsets(BarContext::kHighlightGap / 2,
-              BarContext::kEdgeMargin - (BarContext::kItemGap - BarContext::kHighlightGap) / 2);
+    // The efficient-mode shelf shows date and time as two rounded pills side by
+    // side; both sit in the same clock item, which shrinks its outer insets so
+    // the pills read as two separate elements.
+    setInsets(BarContext::kHighlightGap / 2, BarContext::kHighlightGap / 2);
     m_label = addChild<BarLabel>();
     m_date = addChild<BarLabel>();
     m_date->setVisible(false);
@@ -267,8 +284,17 @@ void ClockItem::setRecording(bool recording)
 
 double ClockItem::preferredWidth() const
 {
-    return BarContext::kItemGap / 2 + std::max(m_label->sizeHint().width, m_date->sizeHint().width) + BarContext::kSmallSpacing * 2
-            + BarContext::kEdgeMargin;
+    const double pillPad = 8;       // horizontal padding inside each pill
+    const double pillGap = bar()->smallSpacing(); // gap between date and time pills
+    const double itemGap = bar()->itemGap() / 2;
+    const double labelPad = bar()->smallSpacing(); // vertical padding
+    // Edge margin is only needed on the rightmost tray item; when there are
+    // two pills we are not the rightmost tray element, skip it.
+    double content = labelPad;
+    if (m_date->isVisible())
+        content += pillPad + m_date->sizeHint().width + pillPad + pillGap;
+    content += pillPad + m_label->sizeHint().width + pillPad + labelPad;
+    return itemGap + content;
 }
 
 void ClockItem::updateLook()
@@ -282,17 +308,53 @@ void ClockItem::updateLook()
 
 void ClockItem::layout()
 {
-    auto rect = centred(m_label->sizeHint());
+    setInsetsForScale(BarContext::kHighlightGap / 2, BarContext::kHighlightGap / 2);
+    const double pillPad = 8;
+    const double pillGap = bar()->smallSpacing();
     if (m_date->isVisible()) {
-        rect.y -= 9;
-        auto date = centred(m_date->sizeHint()); date.y += 9;
-        m_date->setGeometry(date);
+        // Efficient-mode shelf: date and time as two rounded pills side by side.
+        const double dateW = pillPad + m_date->sizeHint().width + pillPad;
+        const double timeW = pillPad + m_label->sizeHint().width + pillPad;
+        const double contentW = dateW + pillGap + timeW;
+        const double left = (geometry().width - contentW) / 2;
+        const double top = 4;
+        m_date->setGeometry({left + pillPad, (geometry().height - m_date->sizeHint().height) / 2,
+                              m_date->sizeHint().width, m_date->sizeHint().height});
+        m_label->setGeometry({left + dateW + pillGap + pillPad,
+                              (geometry().height - m_label->sizeHint().height) / 2,
+                              m_label->sizeHint().width, m_label->sizeHint().height});
+    } else {
+        // Top bar: single centred label.
+        m_label->setGeometry(centred(m_label->sizeHint()));
     }
-    m_label->setGeometry(rect);
 }
 
 void ClockItem::paint(ui::Painter &painter)
 {
+    // The efficient-mode shelf draws date and time as two separate pill-shaped
+    // plates, like the ChromeOS shelf does. Each pill wraps its label with a
+    // faint translucent fill so it reads as a distinct element.
+    if (m_date->isVisible() && !m_recording) {
+        const double pillPad = 8;
+        const double pillGap = bar()->smallSpacing();
+        const double height = geometry().height - 8;
+        const double dateW = pillPad + m_date->sizeHint().width + pillPad;
+        const double timeW = pillPad + m_label->sizeHint().width + pillPad;
+        const double contentW = dateW + pillGap + timeW;
+        const double left = (geometry().width - contentW) / 2;
+        const double top = 4;
+        // Faint translucent pill fill, matching the tray's hover plate style.
+        const double alpha = bar()->lightContents() ? 0.10 : 0.14;
+        const ui::Color ink = ui::Theme::current().text;
+        const ui::Color plateFill = ink.withAlpha(alpha);
+        // Date pill.
+        ui::RectF pill {left, top, dateW, height};
+        painter.drawRoundedRect(pill, {height / 2, 0, ui::Corners::Circular}, plateFill);
+        // Time pill.
+        pill.x = left + dateW + pillGap;
+        pill.width = timeW;
+        painter.drawRoundedRect(pill, {height / 2, 0, ui::Corners::Circular}, plateFill);
+    }
     if (m_recording) {
         const ui::RectF text = centred(m_label->sizeHint());
         const ui::RectF capsule {text.x - 8, 4, text.width + 16, geometry().height - 8};
@@ -312,7 +374,7 @@ RecordingItem::RecordingItem(BarContext *bar)
     : BarItem(bar)
 {
     setName("recording");
-    setInsets(BarContext::kHighlightGap / 2, BarContext::kHighlightGap / 2);
+    setInsets(bar->highlightGap() / 2, bar->highlightGap() / 2);
     m_icon = addChild<BarIcon>();
     m_icon->setSource(shellDataFile("statusbar/recording-stop.svg"), true);
     m_label = addChild<BarLabel>();
@@ -374,8 +436,8 @@ void RecordingItem::setElapsed(int seconds)
 
 double RecordingItem::preferredWidth() const
 {
-    return BarContext::kItemGap / 2 + BarContext::kIconSize + BarContext::kSmallSpacing
-            + m_label->sizeHint().width + BarContext::kEdgeMargin;
+    return bar()->itemGap() / 2 + bar()->iconSize() + bar()->smallSpacing()
+            + m_label->sizeHint().width + bar()->edgeMargin();
 }
 
 void RecordingItem::updateLook()
@@ -391,12 +453,14 @@ void RecordingItem::updateLook()
 
 void RecordingItem::layout()
 {
-    const ui::RectF icon {0, 0, BarContext::kIconSize, BarContext::kIconSize};
+    setInsetsForScale(BarContext::kHighlightGap / 2, BarContext::kHighlightGap / 2);
+    const double iconSize = bar()->iconSize();
+    const ui::RectF icon {0, 0, iconSize, iconSize};
     const ui::SizeF text = m_label->sizeHint();
-    const double content = icon.width + BarContext::kSmallSpacing + text.width;
+    const double content = icon.width + bar()->smallSpacing() + text.width;
     const double start = std::lround((geometry().width - content) / 2);
     m_icon->setGeometry({start, (geometry().height - icon.height) / 2, icon.width, icon.height});
-    m_label->setGeometry({start + icon.width + BarContext::kSmallSpacing,
+    m_label->setGeometry({start + icon.width + bar()->smallSpacing(),
                           (geometry().height - text.height) / 2, text.width, text.height});
 }
 
@@ -419,8 +483,8 @@ void RecordingItem::paint(ui::Painter &painter)
 StopItem::StopItem(BarContext *bar)
     : BarItem(bar)
 {
-    setInsets(BarContext::kHighlightGap / 2, BarContext::kHighlightGap / 2);
-    setGlyphWidth(BarContext::kIconSize);
+    setInsets(bar->highlightGap() / 2, bar->highlightGap() / 2);
+    setGlyphWidth(bar->iconSize());
     m_icon = addChild<BarIcon>();
     m_icon->setSource(shellDataFile("statusbar/recording-stop.svg"), true);
     updateLook();
@@ -435,7 +499,10 @@ void StopItem::updateLook()
 
 void StopItem::layout()
 {
-    m_icon->setGeometry(centred({BarContext::kIconSize, BarContext::kIconSize}));
+    setInsetsForScale(BarContext::kHighlightGap / 2, BarContext::kHighlightGap / 2);
+    const double size = bar()->iconSize();
+    setGlyphWidth(size);
+    m_icon->setGeometry(centred({size, size}));
 }
 
 } // namespace Lingmo::Shell

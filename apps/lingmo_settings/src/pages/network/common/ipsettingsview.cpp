@@ -128,6 +128,7 @@ IpSettingsView::IpSettingsView(std::string connectionPath)
     automaticLabel->setLayoutHints({.fillWidth = true});
     m_automaticDns = m_automaticDnsRow->addChild<Switch>();
     setTrailingSwitchPadding(m_automaticDns);
+    m_automaticDns->setIcon(SwitchIcon::Close, SwitchIcon::Check);
     m_automaticDns->onToggled = [this](bool) { update(); };
     row = addRow(dns, tr("DNS Servers"));
     m_dns = addField(row.row, {});

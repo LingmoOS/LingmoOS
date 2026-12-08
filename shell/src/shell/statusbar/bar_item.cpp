@@ -40,14 +40,27 @@ BarItem::BarItem(BarContext *bar)
 
 void BarItem::setInsets(double left, double right)
 {
+    if (left == m_leftInset && right == m_rightInset)
+        return;
     m_leftInset = left;
     m_rightInset = right;
     requestLayout();
     requestPaint();
 }
 
+void BarItem::setInsetsForScale(double left, double right)
+{
+    const double scale = m_bar ? m_bar->scale() : 1.0;
+    if (scale == m_insetScale)
+        return;
+    m_insetScale = scale;
+    setInsets(left * scale, right * scale);
+}
+
 void BarItem::setGlyphWidth(double width)
 {
+    if (width == m_glyphWidth)
+        return;
     m_glyphWidth = width;
     requestPaint();
 }

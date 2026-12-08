@@ -160,7 +160,7 @@ StatusBarWindow::StatusBarWindow(Shell *shell, std::unique_ptr<StatusBar> status
     m_volume = statusIcon("volume", Panel::Volume);
     m_network = statusIcon("network", Panel::Network);
     m_battery = statusIcon("battery", Panel::Battery);
-    m_battery->setIconWidth(BarContext::kIconSize + 6);
+    m_battery->setIconWidth(iconSize() + 6);
     m_control = statusIcon("control", Panel::ControlCenter);
     m_control->setIconName("control");
     m_notification = statusIcon("notifications", Panel::NotificationCenter);
@@ -183,9 +183,11 @@ StatusBarWindow::StatusBarWindow(Shell *shell, std::unique_ptr<StatusBar> status
     m_search->setGlyph("search");
     m_search->setLabel(Lingmo::i18n::tr("Search"));
     m_search->onClicked = [this](const ui::PointerEvent &) {
-        if (m_statusBar->sessionBus())
-            m_statusBar->sessionBus()->send(m_statusBar->sessionBus()->newMethodCall(
-                    "org.lingmo.Launcher", "/Launcher", "org.lingmo.Launcher", "focusSearch"));
+        // The focused search overlay, org.lingmo.Search, not the launcher's
+        // own search field; the shell token lets its field take focus.
+        if (base::dbus::Connection *bus = m_statusBar->sessionBus())
+            base::dbus::Proxy(bus, "org.lingmo.Search", "/org/lingmo/Search", "org.lingmo.Search")
+                    .send("toggle", m_shell->activationToken());
     };
     m_search->setVisible(false);
     m_clock = m_root->addChild<ClockItem>(this);
@@ -304,7 +306,13 @@ void StatusBarWindow::followDesktopMode(DockSettings &settings, TaskbarHost &tas
         }
         if (m_menuBar) m_menuBar->closeMenu();
         m_menuSlot->setVisible(!efficient);
-        m_notification->setVisible(efficient);
+        // ChromeOS-style shelf hides the dedicated control-center, notification
+        // and volume icons in efficient mode. The clock opens the notification
+        // centre, the launcher holds quick settings, and audio panels appear
+        // only when needed.
+        m_notification->setVisible(false);
+        m_control->setVisible(!efficient);
+        m_volume->setVisible(!efficient);
         m_statusBar->appMenuRegistrar().setEnabled(!efficient);
         if (wm::StatusItems *items = m_shell->windowManager()
                                              ? m_shell->windowManager()->statusItems()
@@ -316,6 +324,7 @@ void StatusBarWindow::followDesktopMode(DockSettings &settings, TaskbarHost &tas
         // The recording indicator moves between the clock's plate and the
         // taskbar's capsule with the mode.
         setRecording(m_recordingActive);
+        updateScale();
         layoutRow();
         updateGeometry();
         updateStatusItemLimits();
@@ -323,6 +332,8 @@ void StatusBarWindow::followDesktopMode(DockSettings &settings, TaskbarHost &tas
     };
     m_modeChanged = settings.efficientModeChanged.connect(apply);
     m_subscriptions.push_back(settings.taskbarSearchChanged.connect([this] { layoutRow(); }));
+    m_subscriptions.push_back(settings.taskbarHeightChanged.connect([this] { updateScale(); }));
+    m_subscriptions.push_back(settings.iconSizeChanged.connect([this] { updateScale(); }));
     apply();
 }
 
@@ -573,7 +584,9 @@ void StatusBarWindow::setIndicators(StatusBarIndicators *indicators)
 void StatusBarWindow::updateIndicators()
 {
     const StatusBarIndicators::Audio audio = m_indicators ? m_indicators->audio() : StatusBarIndicators::Audio();
-    m_volume->setVisible(audio.hasSink);
+    // The efficient-mode shelf hides the volume icon (ChromeOS-style); the top
+    // bar still shows it when audio is present.
+    m_volume->setVisible(!m_efficientMode && audio.hasSink);
     const double level = audio.hasSink ? audio.volume * 100.0 : -1;
     const char *volumeIcon = level <= 0 ? "audio-volume-muted-symbolic"
             : level <= 25              ? "audio-volume-low-symbolic"
@@ -632,6 +645,37 @@ void StatusBarWindow::setAgentControl(bool active)
 {
     m_agentControl->setVisible(active);
     layoutRow();
+}
+
+void StatusBarWindow::updateScale()
+{
+    // The taskbar's icons follow its height; the status area follows the same
+    // ratio, so the tray never looks pinned to a bar that grew around it.
+    const double scale = m_efficientMode && m_dockSettings
+            ? std::clamp(double(m_dockSettings->iconSize()) / DockSettings::kTaskbarIconSize, 0.75, 1.75)
+            : 1.0;
+    if (std::abs(scale - this->scale()) < 1e-6)
+        return;
+    setScale(scale);
+    const double icon = iconSize();
+    if (m_battery)
+        m_battery->setIconWidth(icon + 6);
+    for (StatusIcon *item : {m_volume, m_network, m_control, m_notification, m_search}) {
+        if (item)
+            item->setIconWidth(icon);
+    }
+    if (m_tray)
+        m_tray->requestLayout();
+    if (m_statusItems)
+        m_statusItems->requestLayout();
+    if (m_agentControl)
+        m_agentControl->requestLayout();
+    if (m_recordingItem)
+        m_recordingItem->requestLayout();
+    if (m_clock)
+        m_clock->requestLayout();
+    layoutRow();
+    updateStatusItemLimits();
 }
 
 void StatusBarWindow::layoutRow()
@@ -718,17 +762,17 @@ BarItem *StatusBarWindow::itemFor(Panel panel) const
 {
     switch (panel) {
     case Panel::ControlCenter:
-        return m_control;
+        return m_efficientMode ? static_cast<BarItem *>(m_clock) : m_control;
     case Panel::Network:
         return m_network;
     case Panel::Bluetooth:
-        return m_control;
+        return m_efficientMode ? static_cast<BarItem *>(m_clock) : m_control;
     case Panel::Volume:
-        return m_volume;
+        return m_efficientMode ? static_cast<BarItem *>(m_clock) : m_volume;
     case Panel::Battery:
         return m_battery;
     case Panel::NotificationCenter:
-        return m_efficientMode ? static_cast<BarItem *>(m_notification) : m_clock;
+        return static_cast<BarItem *>(m_clock);
     }
     return nullptr;
 }
