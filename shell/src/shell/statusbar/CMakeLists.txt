@@ -15,6 +15,8 @@ add_library(lingmo-shell-statusbar STATIC
     clock_format.h
     dbus_menu.cpp
     dbus_menu.h
+    fcitx_status.cpp
+    fcitx_status.h
     gtk_menu.cpp
     gtk_menu.h
     gtk_settings.cpp

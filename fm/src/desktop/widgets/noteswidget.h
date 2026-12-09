@@ -9,6 +9,7 @@
 namespace Lingmo::ui {
 class TextArea;
 class Label;
+class Painter;
 }
 
 namespace fm {
@@ -23,6 +24,7 @@ public:
 
 protected:
     void layoutContent() override;
+    void paintContent(ui::Painter& painter) override;
     void retranslateContent() override;
     void instanceIdChanged() override;
 

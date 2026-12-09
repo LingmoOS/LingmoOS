@@ -26,6 +26,14 @@ struct WeatherHour
     int code = -1;
 };
 
+struct WeatherDay
+{
+    std::string date;
+    int code = -1;
+    double high = -1;
+    double low = -1;
+};
+
 struct WeatherData
 {
     bool valid = false;
@@ -36,6 +44,7 @@ struct WeatherData
     double high = -1;
     double low = -1;
     std::vector<WeatherHour> hourly;
+    std::vector<WeatherDay> daily;
     std::string error;
 };
 
@@ -66,6 +75,8 @@ private:
     std::array<ui::Label*, 6> m_hourTimes {};
     std::array<ui::Label*, 6> m_hourTemperatures {};
     std::array<ui::ThemeIcon*, 6> m_hourIcons {};
+    std::array<ui::Label*, 4> m_dayNames {};
+    std::array<ui::Label*, 4> m_dayTemperatures {};
     base::Timer m_timer;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
     std::string m_requestedCity;

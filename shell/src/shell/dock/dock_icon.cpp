@@ -13,6 +13,7 @@
 #include "shell/dock/dock.h"
 #include "shell/dock/dock_model.h"
 #include "shell/dock/dock_window.h"
+#include "shell/shell_data.h"
 #include "shell/shell_window.h"
 #include "ui/animation.h"
 #include "ui/motion.h"
@@ -509,8 +510,8 @@ void DockIcon::paint(ui::Painter &painter)
         return;
     // The ChromeOS shelf highlights the icon under the pointer with a round
     // tonal plate. It is painted here, under the icon faces, so the icon keeps
-    // its own colours.
-    if (m_hovered && m_dock->dock().settings().efficientMode()) {
+    // its own colours; the launcher draws its own chip below instead.
+    if (m_hovered && !m_drawOwnFace && m_dock->dock().settings().efficientMode()) {
         const ui::RectF icon = presentedIconRect();
         const double plate = icon.width * 1.25;
         const ui::Color ink = ui::Theme::current().text;
@@ -518,26 +519,24 @@ void DockIcon::paint(ui::Painter &painter)
                                      icon.y + icon.height / 2 - plate / 2, plate, plate},
                                     plate / 2, ink.withAlpha(ui::Theme::current().darkMode ? 0.14 : 0.10));
     }
-    // The launcher in efficient mode: a bullseye circle instead of the launchpad
-    // artwork, as the ChromeOS shelf shows. Outer ring + inner ring, both in the
-    // theme's text colour so they read against the frosted plate.
+    // The launcher in efficient mode: the shelf's circular chip with a single
+    // ring on it, as ChromeOS draws its launcher mark. The chip does not
+    // magnify, so the ring never leaves the circle.
     if (m_drawOwnFace) {
-        const ui::RectF icon = presentedIconRect();
-        const ui::Color ink = ui::Theme::current().text;
-        // Outer ring: ~86 % of the icon size, stroked.
-        const double outerSize = icon.width * 0.86;
-        const ui::RectF outer {icon.x + (icon.width - outerSize) / 2,
-                               icon.y + (icon.height - outerSize) / 2,
-                               outerSize, outerSize};
-        painter.drawRoundedRect(outer, {outerSize / 2, 0, ui::Corners::Circular},
-                                ui::Color {0, 0, 0, 0}, 1.5, ink);
-        // Inner ring: ~38 % of the icon size, stroked.
-        const double innerSize = icon.width * 0.38;
-        const ui::RectF inner {icon.x + (icon.width - innerSize) / 2,
-                               icon.y + (icon.height - innerSize) / 2,
-                               innerSize, innerSize};
-        painter.drawRoundedRect(inner, {innerSize / 2, 0, ui::Corners::Circular},
-                                ui::Color {0, 0, 0, 0}, 1.5, ink);
+        const ui::RectF slot = localRect();
+        const bool dark = ui::Theme::current().darkMode;
+        const double chip = std::min({m_iconRect.width * 1.25, slot.width, slot.height});
+        const double centreX = m_iconRect.x + m_iconRect.width / 2;
+        const double centreY = m_iconRect.y + m_iconRect.height / 2;
+        const ui::RectF plate {centreX - chip / 2, centreY - chip / 2, chip, chip};
+        painter.drawRoundedRect(plate, {chip / 2, 0, ui::Corners::Circular}, taskbarChipFill(dark));
+        if (m_hovered)
+            painter.drawRoundedRect(plate, {chip / 2, 0, ui::Corners::Circular}, taskbarChipHover(dark));
+        const double diameter = std::round(chip * 0.44);
+        const double stroke = std::max(2.0, std::round(chip * 0.055));
+        painter.drawRoundedRect({centreX - diameter / 2, centreY - diameter / 2, diameter, diameter},
+                                {diameter / 2, 0, ui::Corners::Circular}, ui::Color {0, 0, 0, 0},
+                                stroke, taskbarChipInk(dark));
         return;
     }
     if (!m_thumbnail.isNull())

@@ -124,7 +124,8 @@ def run():
 
             try:
                 shutil.copy(source_network, target_network, follow_symlinks=False)
-                replace_username(target_network, live_user, user)
+                if user:
+                    replace_username(target_network, live_user, user)
             except FileNotFoundError:
                 libcalamares.utils.debug(
                     "Can't copy network configuration files in {}".format(source_network)

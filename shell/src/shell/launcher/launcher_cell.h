@@ -66,7 +66,6 @@ public:
     void setBackdrop(ui::Color color);
     // The launcher is the compact panel, whose surface is light.
     void setCompact(bool compact);
-    void hoverChanged() override;
 
     // Its place in the page; animated, as the grid's displaced transitions,
     // when `animate`.
@@ -126,9 +125,6 @@ private:
     bool m_compact = false;
     LauncherTween m_hoverTween;
     double m_hoverProgress = 0;
-    // The pointer's tonal plate behind the icon.
-    LauncherTween m_cellHover;
-    double m_cellHoverProgress = 0;
     bool m_selected = false;
     bool m_dragging = false;
     bool m_menuOpen = false;

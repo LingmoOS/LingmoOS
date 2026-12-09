@@ -90,6 +90,16 @@ public:
     const std::string& name() const { return m_name; }
     void setName(std::string name) { m_name = std::move(name); }
 
+    // What a screen reader announces for this view. A control with visible
+    // text falls back to it; an icon-only control should set this. The text
+    // is kept beside the view so the class layout, and with it the ABI of
+    // liblingmo-sdk.so.1, does not change.
+    void setAccessibleName(std::string name);
+    const std::string& accessibleName() const;
+    // What the control does, read after its role and name.
+    void setAccessibleDescription(std::string description);
+    const std::string& accessibleDescription() const;
+
     View* parent() const { return m_parent; }
     Window* window() const;
     // How the view's text lays out: as its window's, or out of a window as

@@ -7,7 +7,7 @@
 - 全局 XDG autostart 启动 /usr/bin/lingmo-live-installer。脚本仅在 /proc/cmdline 包含 boot=live 时执行，检查安装器可执行文件，使用 flock 防止并发启动。
 - 废弃复制不存在的 install-lingmo.desktop 的旧逻辑，程序坞入口改为实际提供的 lingmo-installer-config.desktop。
 - 安装器使用唯一密码规则 minLength: 1；密码确认仍必须一致。不使用 libpwquality 长度/复杂度/字典规则。
-- 用户与时区在安装器设置。安装后的 DM 首次自动登录进入 `lingmo-initial-setup`，完成后写入用户标记；后续启动自动进入 `lingmo-wayland`。
+- 安装器不创建用户，时区仍在安装器中设置。安装后的 DM 首次自动登录 `lingmo-initial-setup` 系统用户运行初始设置；用户在初始设置中创建账户并设置主机名，root helper 完成后重启自动进入 `lingmo-wayland`；后续启动直接进入桌面。
 - 安装结束清除 /etc/debian_chroot、Live 安装器自启动项、本地 file:/cdrom: 软件源；同时处理 .list 和 deb822 .sources，保留独立的远程仓库和签名设置。
 - 清理模块从 Calamares globalstorage 获取 rootMountPoint，拒绝 / 和逃出目标系统的路径。清理本身不要求联网。
 

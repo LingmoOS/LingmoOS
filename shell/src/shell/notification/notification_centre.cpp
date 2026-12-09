@@ -689,7 +689,11 @@ void NotificationCentre::build(const Placement &placement)
     m_scroll->setElastic(false);
     m_list = m_scroll->setContent<List>(this, window);
     if(const auto& provider=NotificationWidgetProvider::instance();provider.create) {
-        auto widgets=std::unique_ptr<ui::View>(provider.create());m_widgets=widgets.get();m_widgets->setVisible(false);m_list->addChild(std::move(widgets));
+        // The provider lives in the file manager's library; a library built
+        // against another SDK can fail to make the view.
+        if(auto widgets=std::unique_ptr<ui::View>(provider.create())){
+            m_widgets=widgets.get();m_widgets->setVisible(false);m_list->addChild(std::move(widgets));
+        }
     }
     m_empty = content->addChild<ui::Label>(tr("No Notifications"));
     m_empty->setElide(ui::Label::Elide::None);

@@ -115,7 +115,9 @@ DockSettings::Values DockSettings::load(const std::string &path)
         settings.setValue("Dock/TaskbarAlignment", int(AlignCenter));
     if (!settings.contains("Dock/TaskbarSearch"))
         settings.setValue("Dock/TaskbarSearch", int(SearchHidden));
-    if (!settings.contains("Dock/TaskbarIconSize"))
+    // The taskbar's icons are no longer adjustable; an older install may still
+    // hold the former 32 px default, which is brought back to the minimum.
+    if (settings.intValue("Dock/TaskbarIconSize", kTaskbarIconSize) != kTaskbarIconSize)
         settings.setValue("Dock/TaskbarIconSize", kTaskbarIconSize);
     if (!settings.contains("Dock/TaskbarHeight"))
         settings.setValue("Dock/TaskbarHeight", kDefaultTaskbarHeight);
@@ -142,8 +144,7 @@ DockSettings::Values DockSettings::load(const std::string &path)
     values.bounceOnLaunch = settings.boolValue("Dock/BounceOnLaunch", true);
     values.taskbarAlignment = TaskbarAlignment(settings.intValue("Dock/TaskbarAlignment", AlignCenter));
     values.taskbarSearch = TaskbarSearch(settings.intValue("Dock/TaskbarSearch", SearchHidden));
-    values.taskbarIconSize = std::clamp(int(settings.intValue("Dock/TaskbarIconSize", kTaskbarIconSize)),
-                                        kMinTaskbarIconSize, kMaxTaskbarIconSize);
+    values.taskbarIconSize = kTaskbarIconSize;
     values.taskbarHeight = std::clamp(int(settings.intValue("Dock/TaskbarHeight", kDefaultTaskbarHeight)),
                                       kMinTaskbarHeight, kMaxTaskbarHeight);
     values.taskbarOpacity = std::clamp(settings.doubleValue("Dock/TaskbarOpacity", 0.85), 0.25, 1.0);

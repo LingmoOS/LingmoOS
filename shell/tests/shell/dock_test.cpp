@@ -416,7 +416,7 @@ TEST_F(DockTest, EfficientModePreservesNormalDockSettings)
     EXPECT_TRUE(settings.efficientMode());
     EXPECT_EQ(settings.direction(), shell::DockSettings::Bottom);
     EXPECT_EQ(settings.visibility(), shell::DockSettings::AlwaysShow);
-    EXPECT_EQ(settings.iconSize(), 32);
+    EXPECT_EQ(settings.iconSize(), 24);
     EXPECT_EQ(settings.edgeMargins(), 0);
     EXPECT_FALSE(settings.magnification());
     EXPECT_FALSE(settings.bounceOnLaunch());
@@ -437,15 +437,15 @@ TEST_F(DockTest, EfficientModeScalesItsIconsWithTheTaskbarHeight)
     start("[Desktop]\nMode=1\n");
     auto &settings = dock->settings();
     ASSERT_TRUE(settings.efficientMode());
-    // The icon-size setting is the value at the 52 px baseline.
-    EXPECT_EQ(32, settings.iconSize());
+    // The taskbar's icons are at their smallest by default.
+    EXPECT_EQ(24, settings.iconSize());
     settings.setTaskbarHeight(64);
-    EXPECT_EQ(39, settings.iconSize());
+    EXPECT_EQ(30, settings.iconSize());
     // The upper bound wins before the icon could reach the bar's edge.
     settings.setTaskbarHeight(96);
-    EXPECT_EQ(48, settings.iconSize());
+    EXPECT_EQ(44, settings.iconSize());
     settings.setTaskbarHeight(40);
-    EXPECT_EQ(25, settings.iconSize());
+    EXPECT_EQ(24, settings.iconSize());
 }
 
 TEST_F(DockTest, EfficientModeLoadsAndChangesThroughDBus)
@@ -464,7 +464,7 @@ TEST_F(DockTest, EfficientModeLoadsAndChangesThroughDBus)
     EXPECT_FALSE(enabled.isError());
     EXPECT_TRUE(dock->settings().efficientMode());
     // The taskbar's icons are sized on their own, not by the dock's.
-    EXPECT_EQ(dock->settings().iconSize(), 32);
+    EXPECT_EQ(dock->settings().iconSize(), 24);
     const auto sized = client.call("org.lingmo.Dock", "/Dock", "org.lingmo.Dock", "setTaskbarIconSize", int32_t(40));
     EXPECT_FALSE(sized.isError());
     EXPECT_EQ(dock->settings().taskbarIconSize(), 40);

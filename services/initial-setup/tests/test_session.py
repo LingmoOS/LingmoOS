@@ -22,8 +22,13 @@ assert autostart["Exec"].endswith("/lingmo-initial-setup")
 assert autostart["NoDisplay"] == "true"
 assert "Lingmo" in autostart["OnlyShowIn"]
 
-control = (root / "debian/control").read_text()
-depends = next(line for line in control.splitlines() if line.startswith("Depends:"))
+control = (root / "debian/control").read_text().splitlines()
+start = next(index for index, line in enumerate(control) if line.startswith("Depends:"))
+depends = control[start]
+for line in control[start + 1:]:
+    if not line.startswith(" "):
+        break
+    depends += line
 assert "lingmo-core" in depends and "lingmo-aurora" in depends
 
 print("OOBE session test passed")

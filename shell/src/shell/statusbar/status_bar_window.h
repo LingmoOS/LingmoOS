@@ -25,9 +25,11 @@ class Menu;
 namespace Lingmo::Shell {
 
 class ClockItem;
+class FcitxStatus;
 class RecordingItem;
 class DockSettings;
 class DeviceUsage;
+class ShelfTray;
 class TaskbarHost;
 class VpnNotifier;
 class ShellWindow;
@@ -107,6 +109,8 @@ public:
     StatusIcon *controlIcon() const { return m_control; }
     StatusIcon *notificationIcon() const { return m_notification; }
     ClockItem *clock() const { return m_clock; }
+    // The efficient-mode shelf's chips, in place of the tray and the clock.
+    ShelfTray *shelfTray() const { return m_shelfTray; }
     RecordingItem *recordingItem() const { return m_recordingItem; }
     StatusIcon *searchIcon() const { return m_search; }
     // The bar's contents are light.
@@ -125,6 +129,11 @@ private:
     void updateLook();
     void updateIndicators();
     void updateBattery();
+    // The shelf tray's clock, battery, layout code and colour.
+    void updateShelfTray();
+    void updateNotificationCount();
+    // The keyboard layout's short code, "US" when the seat says nothing.
+    std::string keyboardLayoutCode() const;
     void layoutRow();
     // The taskbar's height scales its contents, the tray included.
     void updateScale();
@@ -153,6 +162,8 @@ private:
     std::unique_ptr<StatusBarBackdrop> m_backdrop;
     std::unique_ptr<DeviceUsage> m_deviceUsage;
     std::unique_ptr<VpnNotifier> m_vpnNotifier;
+    // The input method the shelf's layout chip shows; null without a bus.
+    std::unique_ptr<FcitxStatus> m_fcitx;
     base::Subscription m_deviceUsageChanged;
     std::unique_ptr<ShellWindow> m_window;
     Root *m_root = nullptr;
@@ -169,6 +180,8 @@ private:
     StatusIcon *m_control = nullptr;
     ClockItem *m_clock = nullptr;
     StatusIcon *m_notification = nullptr;
+    // The efficient-mode shelf's chips; hidden in normal mode.
+    ShelfTray *m_shelfTray = nullptr;
     // The taskbar's recording capsule, right of the tray; the clock turns red
     // only in normal mode.
     RecordingItem *m_recordingItem = nullptr;
@@ -177,6 +190,8 @@ private:
     StatusIcon *m_search = nullptr;
     std::vector<StatusBarPanels *> m_panels;
     std::vector<base::Subscription> m_panelSubscriptions;
+    // One per panel, after m_panelSubscriptions.
+    std::vector<base::Subscription> m_panelCountSubscriptions;
     StatusBarIndicators *m_indicators = nullptr;
     base::Subscription m_indicatorsChanged;
     // A wall-clock timerfd: it fires on the minute (or second) the clock

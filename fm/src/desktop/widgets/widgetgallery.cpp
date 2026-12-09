@@ -65,7 +65,7 @@ class WidgetGallery::Category final:public ui::View {
 public:
     explicit Category(WidgetKind value):kind(value) {
         setName(std::string("widget-category:")+widgetKindKey(kind));
-        m_icon=addChild<ui::Icon>(categoryGlyph(kind),18);m_label=label(this,title(kind),13,500);
+        m_icon=addChild<ui::Icon>(categoryGlyph(kind),18);m_label=label(this,title(kind),14,500);
         setCursorShape(ui::CursorShape::Pointer);
     }
     WidgetKind kind; bool selected=false; std::function<void()> onClicked;
@@ -114,7 +114,7 @@ public:
 // settings writes, media subscriptions or network requests while browsing.
 class WidgetGallery::PreviewCard final:public ui::View {
 public:
-    PreviewCard(WidgetKind kind,WidgetSize size):m_size(size){setName(std::string("widget-preview:")+widgetSizeKey(size));setCursorShape(ui::CursorShape::Pointer);setClipsChildren(true);setChildClipRadius(20);setKind(kind);}
+    PreviewCard(WidgetKind kind,WidgetSize size):m_size(size){setName(std::string("widget-preview:")+widgetSizeKey(size));setCursorShape(ui::CursorShape::Pointer);setClipsChildren(true);setChildClipRadius(24);setKind(kind);}
     std::function<void()> onClicked;
     std::function<void(ui::PointF,bool)> onDrag;
     bool acceptsPointer()const override{return true;}
@@ -126,19 +126,26 @@ public:
         auto put=[&](std::string text,ui::RectF r,double font=14,int weight=400,bool accent=false) {
             auto* l=label(this,std::move(text),font,weight);m_text.push_back({l,r,font,accent});return l;
         };
-        put(title(kind),{14,10,w-28,24},13,600,true);
+        if(kind==WidgetKind::Clock) {
+            const double face=std::min(w,h)-28;const double cx=w/2,cy=h/2,radius=face/2;
+            for(int i=1;i<=12;++i){const double a=(i*30-90)*3.141592653589793/180.0;
+                auto* l=put(std::to_string(i),{cx+std::cos(a)*radius*0.72-11,cy+std::sin(a)*radius*0.72-11,22,22},12,400);
+                l->setTextAlignment(ui::Label::TextAlignment::Center);}
+            requestLayout();requestPaint();return;
+        }
+        put(title(kind),{14,10,w-28,26},14,600,true);
         if(kind==WidgetKind::Calendar) {
-            put(tr("April"),{14,33,w-28,28},20,600);
+            put(tr("April"),{14,33,w-28,28},20,600,true);
             const std::array<const char*,7> days{"Mon","Tue","Wed","Thu","Fri","Sat","Sun"};
             const double cell=(w-24)/7,step=(h-76)/6;
-            for(int col=0;col<7;++col){auto* l=put(tr(days[col]),{12+col*cell,66,cell,18},10,500);l->setTextAlignment(ui::Label::TextAlignment::Center);}
-            for(int d=1;d<=30;++d){int index=d;auto* l=put(std::to_string(d),{12+(index%7)*cell,86+(index/7)*step,cell,step},12,d==15?700:400,d==15);l->setTextAlignment(ui::Label::TextAlignment::Center);}
+            for(int col=0;col<7;++col){auto* l=put(tr(days[col]),{12+col*cell,66,cell,18},11,500);l->setTextAlignment(ui::Label::TextAlignment::Center);}
+            for(int d=1;d<=30;++d){int index=d;auto* l=put(std::to_string(d),{12+(index%7)*cell,86+(index/7)*step,cell,step},13,d==15?700:400,d==15);l->setTextAlignment(ui::Label::TextAlignment::Center);}
         } else if(kind==WidgetKind::WorldClock) {
             const int n=m_size==WidgetSize::Small?1:4;
             const std::array<std::string,4> cities{tr("New York"),tr("London"),tr("Shanghai"),tr("Tokyo")};
             for(int i=0;i<n;++i){const auto face=clockFace(i);const double textWidth=face.width+12;
-                auto* l=put(cities[i],{face.x-6,face.bottom()+3,textWidth,18},n==1?14:11,500);l->setTextAlignment(ui::Label::TextAlignment::Center);
-                auto* time=put(i<2?"09:41":"17:41",{face.x-6,face.bottom()+22,textWidth,20},n==1?18:13,600);time->setTextAlignment(ui::Label::TextAlignment::Center);}
+                auto* l=put(cities[i],{face.x-6,face.bottom()+3,textWidth,18},n==1?15:12,500);l->setTextAlignment(ui::Label::TextAlignment::Center);
+                auto* time=put(i<2?"09:41":"17:41",{face.x-6,face.bottom()+22,textWidth,20},n==1?19:14,600);time->setTextAlignment(ui::Label::TextAlignment::Center);}
         } else {
             std::string value,detail;
             switch(kind) {
@@ -155,32 +162,88 @@ public:
             default:break;
             }
             const bool sentence=kind==WidgetKind::NowPlaying||kind==WidgetKind::Notes||kind==WidgetKind::Launcher;
-            auto* main=put(value,{14,h*.27,w-28,h*.29},sentence?20:42,600);main->setWrap(true);
-            put(detail,{14,h*.61,w-28,30},13);
+            auto* main=put(value,{14,h*.27,w-28,h*.29},sentence?21:42,600);main->setWrap(true);
+            put(detail,{14,h*.61,w-28,30},14);
             if(m_size==WidgetSize::Large) {
-                put(tr("Sample preview"),{14,h-64,w-28,22},12);
-                put(tr("Content updates on your desktop"),{14,h-42,w-28,24},11);
+                put(tr("Sample preview"),{14,h-64,w-28,22},13);
+                put(tr("Content updates on your desktop"),{14,h-42,w-28,24},12);
             }
         }
         requestLayout();requestPaint();
     }
     void layout()override {
         const double s=geometry().width/widgetSizeSpec(m_size).width;const auto& t=ui::Theme::current();
-        for(auto& item:m_text){const auto& r=item.rect;item.label->setGeometry({r.x*s,r.y*s,r.width*s,r.height*s});item.label->setFontSize(std::max(9.0,item.font*s));item.label->setColor(ui::ColorRecipe(item.accent?t.highlight:t.text));}
+        ui::Color accent=t.highlight;ui::Color ink=t.text;
+        switch(m_kind) {
+        case WidgetKind::Calendar:accent=t.darkMode?ui::Color{255,69,58}:ui::Color{255,59,48};break;
+        case WidgetKind::Battery:accent=ui::Color{52,199,89};break;
+        case WidgetKind::Todo:accent=ui::Color{0,122,255};break;
+        case WidgetKind::Weather:accent=ui::Color{255,255,255};ink=ui::Color{255,255,255,235};break;
+        case WidgetKind::Notes:accent=ui::Color{22,22,22,245};break;
+        case WidgetKind::Countdown:accent=t.darkMode?ui::Color{240,170,110}:ui::Color{166,94,46};break;
+        default:break;
+        }
+        for(auto& item:m_text){const auto& r=item.rect;item.label->setGeometry({r.x*s,r.y*s,r.width*s,r.height*s});item.label->setFontSize(std::max(9.0,item.font*s));item.label->setColor(ui::ColorRecipe(item.accent?accent:ink));}
     }
     void paint(ui::Painter& p)override {
         const auto& t=ui::Theme::current();const auto r=localRect();
-        p.fillRoundedRect(r,20,t.darkMode?ui::Color{59,61,80,255}:ui::Color{235,237,249,255});
-        p.drawRoundedRect(r,{20,0,ui::Corners::Continuous},{0,0,0,0},m_hovered||hasFocus()?2:1,(m_hovered||hasFocus()?t.highlight:t.text.withAlpha(.10)));
+        const double scale=r.width/widgetSizeSpec(m_size).width;
+        if(m_kind==WidgetKind::Weather) {
+            const ui::Color top{111,177,217,255},bottom{46,125,166,255};
+            p.fillRoundedRect(r,24,ui::LinearGradient::vertical(r,top,bottom),ui::Corners::Continuous);
+            const double s=std::min(r.width,r.height)*0.18;const double cx=r.right()-s*0.9,cy=r.y+s*0.9;
+            const ui::Color cloud{255,255,255,235};
+            p.fillEllipse({cx-s*0.34,cy-s*0.02,s*0.44,s*0.34},cloud);
+            p.fillEllipse({cx-s*0.06,cy-s*0.20,s*0.50,s*0.40},cloud);
+            p.fillEllipse({cx+s*0.20,cy,s*0.36,s*0.30},cloud);
+            p.fillRoundedRect({cx-s*0.36,cy+s*0.08,s*0.76,s*0.20},s*0.10,cloud);
+            p.strokeRoundedRect(r,24,ui::Color{255,255,255,60},1,ui::Corners::Continuous);
+        } else if(m_kind==WidgetKind::Notes) {
+            p.save();p.clipRoundedRect(r,24,ui::Corners::Continuous);
+            const double header=36*scale;
+            p.fillRect({r.x,r.y,r.width,header},ui::Color{255,204,0,255});
+            p.fillRect({r.x,r.y+header,r.width,r.height-header},t.darkMode?ui::Color{44,44,46}:ui::Color{251,250,245});
+            p.restore();
+        } else if(m_kind==WidgetKind::Countdown) {
+            p.fillRoundedRect(r,24,t.darkMode?ui::Color{42,38,32}:ui::Color{246,241,231},ui::Corners::Continuous);
+        } else if(m_kind==WidgetKind::Clock) {
+            p.fillRoundedRect(r,24,t.darkMode?ui::Color{28,28,30}:ui::Color{236,236,242},ui::Corners::Continuous);
+        } else {
+            p.fillRoundedRect(r,24,t.darkMode?ui::Color{59,61,80}:ui::Color{235,237,249},ui::Corners::Continuous);
+        }
+        if(m_kind!=WidgetKind::Weather)
+            p.drawRoundedRect(r,{24,0,ui::Corners::Continuous},{0,0,0,0},m_hovered||hasFocus()?2:1,(m_hovered||hasFocus()?t.highlight:t.text.withAlpha(.10)));
+        if(m_kind==WidgetKind::Clock) {
+            const auto spec=widgetSizeSpec(m_size);const double face=(std::min(spec.width,spec.height)-28)*scale;
+            const ui::RectF f{(r.width-face)/2,(r.height-face)/2,face,face};
+            p.fillEllipse(f,t.darkMode?ui::Color{0,0,0}:ui::Color{255,255,255});
+            ui::Path rim;rim.addEllipse(f);p.strokePath(rim,t.text.withAlpha(.08),1);
+            const double cx=f.x+f.width/2,cy=f.y+f.height/2,radius=f.width/2;
+            for(int i=0;i<60;++i){const double a=i*3.141592653589793/30;const bool hour=i%5==0;const double inner=radius*(hour?.80:.87);
+                p.drawLine({cx+std::sin(a)*inner,cy-std::cos(a)*inner},{cx+std::sin(a)*radius*.96,cy-std::cos(a)*radius*.96},t.text.withAlpha(hour?.62:.28),(hour?2.0:1.0)*p.scale());}
+            const auto hand=[&](double deg,double len,double width,ui::Color color){const double a=(deg-90)*3.141592653589793/180;
+                p.drawLine({cx,cy},{cx+std::cos(a)*radius*len,cy+std::sin(a)*radius*len},color,width*p.scale());};
+            hand(305,0.45,4.0,t.text);hand(60,0.68,2.5,t.text);hand(210,0.82,1.2,ui::Color{255,149,0});
+            p.fillEllipse({cx-3,cy-3,6,6},ui::Color{255,149,0});
+            return;
+        }
         if(m_kind==WidgetKind::WorldClock) {
             const int n=m_size==WidgetSize::Small?1:4;const double scale=r.width/widgetSizeSpec(m_size).width;
-            for(int i=0;i<n;++i){const auto f=clockFace(i);const double radius=f.width*scale/2;const ui::PointF c{(f.x+f.width/2)*scale,(f.y+f.height/2)*scale};p.fillEllipse({c.x-radius,c.y-radius,2*radius,2*radius},t.text.withAlpha(.08));
+            for(int i=0;i<n;++i){const auto f=clockFace(i);const double radius=f.width*scale/2;const ui::PointF c{(f.x+f.width/2)*scale,(f.y+f.height/2)*scale};p.fillEllipse({c.x-radius,c.y-radius,2*radius,2*radius},t.darkMode?ui::Color{44,44,46}:ui::Color{242,242,247});
                 for(int tick=0;tick<12;++tick){const double a=tick*3.141592653589793/6; p.drawLine({c.x+std::sin(a)*radius*.82,c.y-std::cos(a)*radius*.82},{c.x+std::sin(a)*radius*.93,c.y-std::cos(a)*radius*.93},t.text.withAlpha(.5),1);}
-                p.drawLine(c,{c.x-radius*.48,c.y-radius*.18},t.text,2);p.drawLine(c,{c.x+radius*.48,c.y-radius*.5},t.text,2);p.fillEllipse({c.x-2,c.y-2,4,4},t.highlight);
+                p.drawLine(c,{c.x-radius*.48,c.y-radius*.18},t.text,2);p.drawLine(c,{c.x+radius*.48,c.y-radius*.5},t.text,2);p.fillEllipse({c.x-2,c.y-2,4,4},ui::Color{255,149,0});
             }
         }
-        if(m_kind==WidgetKind::System||m_kind==WidgetKind::Battery) {
-            const ui::RectF bar{r.width*.08,r.height*.86,r.width*.84,5};p.fillRoundedRect(bar,2,t.text.withAlpha(.1));auto fill=bar;fill.width*=m_kind==WidgetKind::Battery?.86:.24;p.fillRoundedRect(fill,2,t.highlight);
+        if(m_kind==WidgetKind::Battery) {
+            const double ring=std::min(r.width,r.height)*0.15;
+            const ui::RectF gauge{r.right()-ring-10*scale,r.y+10*scale,ring,ring};
+            ui::Path path;path.addEllipse(gauge);p.strokePath(path,ui::Color{52,199,89},3.0);
+            const double cx=gauge.x+gauge.width/2,cy=gauge.y+gauge.height/2;
+            p.drawRoundedRect({cx-ring*0.18,cy-ring*0.15,ring*0.36,ring*0.26},{2,0,ui::Corners::Circular},ui::Color{0,0,0,0},1.5,t.text.withAlpha(.8));
+            p.drawHorizontalLine(cx-ring*0.25,cy+ring*0.15,ring*0.5,t.text.withAlpha(.8),1.5);
+        }
+        if(m_kind==WidgetKind::System) {
+            const ui::RectF bar{r.width*.08,r.height*.86,r.width*.84,5};p.fillRoundedRect(bar,2,t.text.withAlpha(.1));auto fill=bar;fill.width*=.24;p.fillRoundedRect(fill,2,ui::Color{0,122,255});
         }
     }
 protected:
@@ -213,15 +276,15 @@ private:
 };
 class WidgetGallery::DragPreview final:public ui::View {
 public:
-    void paint(ui::Painter& p)override{const auto& t=ui::Theme::current();p.fillRoundedRect(localRect(),20,t.highlight.withAlpha(.25));p.drawRoundedRect(localRect(),{20,0,ui::Corners::Continuous},{0,0,0,0},2,t.highlight);}
+    void paint(ui::Painter& p)override{const auto& t=ui::Theme::current();p.fillRoundedRect(localRect(),24,t.highlight.withAlpha(.25));p.drawRoundedRect(localRect(),{24,0,ui::Corners::Continuous},{0,0,0,0},2,t.highlight);}
 };
 WidgetGallery::WidgetGallery() {
     setName("widget-gallery");setVisible(false);setClipsChildren(false);
     m_panel=addChild<PanelView>();m_search=m_panel->addChild<ui::TextField>();m_search->setName("widget-gallery:search");m_search->setFontSize(12);
     m_categories=m_panel->addChild<ui::ScrollView>();m_categories->setElastic(false);m_list=m_categories->setContent<ui::Column>();m_list->setSpacing(3);
     for(auto kind:kinds){auto* row=m_list->addChild<Category>(kind);row->setLayoutHints({.fillWidth=true});row->onClicked=[this,kind]{selectKind(kind);};m_rows.push_back(row);}
-    m_title=label(m_panel,"",23,650);m_description=label(m_panel,"",12);m_hint=label(m_panel,"",12);m_hint->setWrap(true);
-    m_empty=label(m_panel,"",16,500);m_empty->setTextAlignment(ui::Label::TextAlignment::Center);m_empty->setWrap(true);
+    m_title=label(m_panel,"",23,650);m_description=label(m_panel,"",13);m_hint=label(m_panel,"",13);m_hint->setWrap(true);
+    m_empty=label(m_panel,"",17,500);m_empty->setTextAlignment(ui::Label::TextAlignment::Center);m_empty->setWrap(true);
     for(auto size:{WidgetSize::Small,WidgetSize::Medium,WidgetSize::Large}) {
         auto* preview=m_panel->addChild<PreviewCard>(m_selected,size);preview->onClicked=[this,size]{add(m_selected,size);};
         preview->onDrag=[this,size](ui::PointF point,bool finished){

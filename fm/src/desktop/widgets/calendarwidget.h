@@ -28,6 +28,7 @@ protected:
     void layoutContent() override;
     void paintContent(ui::Painter& painter) override;
     void retranslateContent() override;
+    bool scroll(const ui::ScrollEvent& event) override;
 
 private:
     void showMonth(int year, int month);

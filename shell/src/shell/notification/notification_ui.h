@@ -5,6 +5,7 @@
 
 
 #include <memory>
+#include <vector>
 
 #include "base/signal.h"
 #include "shell/shell.h"
@@ -39,12 +40,15 @@ public:
     void openPanel(Panel panel, ShellWindow *bar, const base::Rect &anchor) override;
     void closePanels() override;
     bool isOpen(Panel panel) const override;
+    // The shelf's count chip: the banners on screen plus the history.
+    int notificationCount() const override;
 
 private:
     std::unique_ptr<Notifications> m_notifications;
     std::unique_ptr<NotificationPopups> m_popups;
     std::unique_ptr<NotificationCentre> m_centre;
     base::Subscription m_openChanged;
+    std::vector<base::Subscription> m_countSubscriptions;
 };
 
 } // namespace Lingmo::Shell

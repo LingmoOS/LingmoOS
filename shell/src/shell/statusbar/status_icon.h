@@ -36,6 +36,9 @@ public:
     void setLabel(std::string label);
     // The dot after the icon; none when unset.
     void setIndicatorColor(std::optional<ui::Color> color);
+    // Draws the efficient-mode shelf's chip behind the item, as the status
+    // area's chips are drawn; the taskbar's search button uses it.
+    void setChipBackground(bool chip);
 
     // The battery's level, and its percentage with `percentage`; hidden
     // without a battery.
@@ -55,6 +58,8 @@ public:
 
 protected:
     void layout() override;
+    void paint(ui::Painter &painter) override;
+    void hoverChanged() override;
 
 private:
     class Indicator;
@@ -63,6 +68,7 @@ private:
     void updateContent();
 
     bool m_localLight = false;
+    bool m_chip = false;
     std::string m_iconName;
     std::string m_glyph;
     std::string m_label;

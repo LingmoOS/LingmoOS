@@ -4,8 +4,10 @@
 #include "desktop/widgets/weatherwidget.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 #include <mutex>
 #include <numbers>
 #include <optional>
@@ -21,6 +23,7 @@
 #include "base/settings.h"
 #include "base/thread_pool.h"
 #include "core/config.h"
+#include "desktop/widgets/widgetstyle.h"
 #include "ui/icon.h"
 #include "ui/label.h"
 #include "ui/painter.h"
@@ -155,8 +158,8 @@ bool fetchWeather(const std::string& city, WeatherData& data)
     std::ostringstream url;
     url << kForecast << "?latitude=" << latitude << "&longitude=" << longitude
         << "&current=temperature_2m,relative_humidity_2m,weather_code"
-        << "&daily=temperature_2m_max,temperature_2m_min"
-        << "&hourly=temperature_2m,weather_code&forecast_days=1&timezone=auto";
+        << "&daily=weather_code,temperature_2m_max,temperature_2m_min"
+        << "&hourly=temperature_2m,weather_code&forecast_days=7&timezone=auto";
     const std::optional<HttpResponse> forecast = get(url.str());
     if (!forecast || !forecast->ok)
         return false;
@@ -175,12 +178,26 @@ bool fetchWeather(const std::string& city, WeatherData& data)
 
     const Value& daily = (*json)["daily"];
     if (daily.isObject()) {
+        const Value& dates = daily["time"];
+        const Value& codes = daily["weather_code"];
         const Value& highs = daily["temperature_2m_max"];
         const Value& lows = daily["temperature_2m_min"];
         if (highs.isArray() && highs.size() > 0)
             data.high = highs[0].toDouble(-1);
         if (lows.isArray() && lows.size() > 0)
             data.low = lows[0].toDouble(-1);
+        if (dates.isArray() && codes.isArray() && highs.isArray() && lows.isArray()) {
+            const size_t count = std::min({dates.size(), codes.size(), highs.size(), lows.size()});
+            data.daily.reserve(count);
+            for (size_t i = 0; i < count; ++i) {
+                WeatherDay day;
+                day.date = dates[i].toString();
+                day.code = int(codes[i].toDouble(-1));
+                day.high = highs[i].toDouble(-1);
+                day.low = lows[i].toDouble(-1);
+                data.daily.push_back(std::move(day));
+            }
+        }
     }
 
     const Value& hourly = (*json)["hourly"];
@@ -193,11 +210,10 @@ bool fetchWeather(const std::string& city, WeatherData& data)
         size_t first = 0;
         const std::string currentTime = current["time"].toString();
         for (size_t i = 0; i < count; ++i) {
-            if (times[i].toString() >= currentTime) {
+            if (times[i].toString() <= currentTime)
                 first = i;
+            else
                 break;
-            }
-            first = i;
         }
         const size_t end = std::min(count, first + 6);
         data.hourly.reserve(end - first);
@@ -294,40 +310,104 @@ std::string hourText(const std::string& isoTime)
     return base::Locale::system().toString(time, "h AP");
 }
 
-void drawWeatherGlyph(ui::Painter& painter, const ui::RectF& rect, int code, const ui::Theme& theme)
+// The weekday an ISO date names, abbreviated as the system's calendar does.
+std::string weekdayName(const std::string& date)
+{
+    int year = 0, month = 0, day = 0;
+    if (std::sscanf(date.c_str(), "%d-%d-%d", &year, &month, &day) != 3)
+        return {};
+    if (month < 1 || month > 12 || day < 1 || day > 31)
+        return {};
+    // strftime gives the weekday in the user's language; no mktime, so the
+    // local time zone cannot shift the date.
+    std::tm value {};
+    value.tm_year = year - 1900;
+    value.tm_mon = month - 1;
+    value.tm_mday = day;
+    // strftime takes tm_wday as given, so compute it without mktime and its
+    // local time zone.
+    static const int offsets[] = {0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4};
+    int shifted = year;
+    if (month < 3)
+        --shifted;
+    value.tm_wday =
+            (shifted + shifted / 4 - shifted / 100 + shifted / 400 + offsets[month - 1] + day) % 7;
+    char buffer[32];
+    if (std::strftime(buffer, sizeof buffer, "%a", &value) == 0)
+        return {};
+    return buffer;
+}
+
+ui::Color weatherInk(double alpha = 1.0)
+{
+    return {255, 255, 255, uint8_t(std::clamp(alpha, 0.0, 1.0) * 255)};
+}
+
+// Apple's weather glyphs are white and yellow on the coloured card.
+void drawWeatherGlyph(ui::Painter& painter, const ui::RectF& rect, int code, const ui::Theme&)
 {
     const double size = std::min(rect.width, rect.height);
     const double cx = rect.x + rect.width / 2;
     const double cy = rect.y + rect.height / 2;
-    const ui::Color ink = theme.text.withAlpha(0.62);
-    const ui::Color accent = theme.highlight;
-    if (code <= 2) {
-        const double radius = size * 0.18;
-        painter.fillEllipse({cx - radius, cy - radius, radius * 2, radius * 2}, accent);
+    const ui::Color white = weatherInk(0.95);
+    const ui::Color soft = weatherInk(0.72);
+    const ui::Color sun {255, 214, 10, 255};
+
+    const auto cloud = [&painter](double x, double y, double s, ui::Color color) {
+        painter.fillEllipse({x - s * 0.34, y + s * 0.02, s * 0.44, s * 0.34}, color);
+        painter.fillEllipse({x - s * 0.06, y - s * 0.16, s * 0.50, s * 0.40}, color);
+        painter.fillEllipse({x + s * 0.20, y + s * 0.04, s * 0.36, s * 0.30}, color);
+        painter.fillRoundedRect({x - s * 0.36, y + s * 0.12, s * 0.76, s * 0.20}, s * 0.10, color);
+    };
+    const auto sunShape = [&painter, sun](double x, double y, double s) {
+        const double r = s * 0.18;
+        painter.fillEllipse({x - r, y - r, r * 2, r * 2}, sun);
         for (int i = 0; i < 8; ++i) {
             const double angle = i * std::numbers::pi / 4;
-            painter.drawLine({cx + std::cos(angle) * radius * 1.45, cy + std::sin(angle) * radius * 1.45},
-                             {cx + std::cos(angle) * radius * 1.95, cy + std::sin(angle) * radius * 1.95},
-                             ink, std::max(1.0, size * 0.025));
+            painter.drawLine({x + std::cos(angle) * r * 1.45, y + std::sin(angle) * r * 1.45},
+                             {x + std::cos(angle) * r * 1.95, y + std::sin(angle) * r * 1.95}, sun,
+                             std::max(1.0, s * 0.035));
         }
-        if (code == 2)
-            painter.fillRoundedRect({cx - size * 0.18, cy + size * 0.12, size * 0.42, size * 0.2},
-                                    size * 0.1, theme.text.withAlpha(0.24));
+    };
+
+    if (code == 0) {
+        sunShape(cx, cy, size);
         return;
     }
-    painter.fillRoundedRect({cx - size * 0.28, cy + size * 0.02, size * 0.56, size * 0.22},
-                            size * 0.11, theme.text.withAlpha(0.24));
-    painter.fillRoundedRect({cx - size * 0.04, cy - size * 0.14, size * 0.3, size * 0.24},
-                            size * 0.1, theme.text.withAlpha(0.24));
-    if (isRain(code)) {
-        for (int i = 0; i < 3; ++i)
-            painter.drawLine({cx - size * 0.2 + i * size * 0.18, cy + size * 0.28},
-                             {cx - size * 0.25 + i * size * 0.18, cy + size * 0.44}, accent,
-                             std::max(1.0, size * 0.03));
+    if (code <= 2) {
+        sunShape(cx - size * 0.12, cy - size * 0.14, size * 0.72);
+        cloud(cx + size * 0.06, cy + size * 0.10, size * 0.80, white);
+        return;
+    }
+    if (code == 3 || code == 45 || code == 48) {
+        cloud(cx, cy, size * 0.92, code == 3 ? white : soft);
+        if (code == 45 || code == 48) {
+            for (int i = -1; i <= 1; ++i)
+                painter.drawHorizontalLine(cx - size * 0.34, cy + size * 0.22 + i * size * 0.12,
+                                           size * 0.68, soft, std::max(1.0, size * 0.035));
+        }
+        return;
+    }
+    cloud(cx, cy - size * 0.06, size * 0.92, white);
+    if (code >= 95) {
+        ui::Path bolt;
+        bolt.moveTo(cx + size * 0.04, cy + size * 0.10);
+        bolt.lineTo(cx - size * 0.10, cy + size * 0.34);
+        bolt.lineTo(cx + size * 0.02, cy + size * 0.34);
+        bolt.lineTo(cx - size * 0.06, cy + size * 0.56);
+        bolt.lineTo(cx + size * 0.20, cy + size * 0.24);
+        bolt.lineTo(cx + size * 0.06, cy + size * 0.24);
+        bolt.close();
+        painter.fillPath(bolt, sun);
     } else if (isSnow(code)) {
         for (int i = 0; i < 3; ++i)
-            painter.fillEllipse({cx - size * 0.2 + i * size * 0.2, cy + size * 0.34, size * 0.06, size * 0.06},
-                                accent);
+            painter.fillEllipse(
+                    {cx - size * 0.24 + i * size * 0.22, cy + size * 0.26, size * 0.07, size * 0.07}, white);
+    } else {
+        for (int i = 0; i < 3; ++i)
+            painter.drawLine({cx - size * 0.22 + i * size * 0.20, cy + size * 0.22},
+                             {cx - size * 0.28 + i * size * 0.20, cy + size * 0.42}, soft,
+                             std::max(1.0, size * 0.04));
     }
 }
 
@@ -338,21 +418,26 @@ WeatherWidget::WeatherWidget(WidgetLayer& layer, WidgetSize size)
 {
     setName("weather-widget");
     m_city = addChild<ui::Label>();
-    m_city->setFontSize(11);
-    m_city->setColor(ui::ColorRecipe(widgetTheme(this).text.withAlpha(0.58)));
+    m_city->setFontSize(15);
+    m_city->setWeight(600);
+    m_city->setColor(ui::ColorRecipe(weatherInk(1.0)));
     m_city->setElide(ui::Label::Elide::Right);
     m_temperature = addChild<ui::Label>();
     m_temperature->setWeight(300);
+    m_temperature->setColor(ui::ColorRecipe(weatherInk(1.0)));
     m_condition = addChild<ui::Label>();
-    m_condition->setFontSize(11);
-    m_condition->setColor(ui::ColorRecipe(widgetTheme(this).text.withAlpha(0.68)));
+    m_condition->setFontSize(13);
+    m_condition->setWeight(500);
+    m_condition->setColor(ui::ColorRecipe(weatherInk(0.96)));
     m_condition->setElide(ui::Label::Elide::Right);
     m_humidity = addChild<ui::Label>();
-    m_humidity->setFontSize(10);
-    m_humidity->setColor(ui::ColorRecipe(widgetTheme(this).text.withAlpha(0.5)));
+    m_humidity->setVisible(false);
     m_highLow = addChild<ui::Label>();
-    m_highLow->setFontSize(11);
-    m_highLow->setColor(ui::ColorRecipe(widgetTheme(this).text.withAlpha(0.68)));
+    m_highLow->setFontSize(11.5);
+    m_highLow->setWeight(500);
+    m_highLow->setWrap(true);
+    m_highLow->setMaximumLineCount(2);
+    m_highLow->setColor(ui::ColorRecipe(weatherInk(0.86)));
     m_highLow->setElide(ui::Label::Elide::Right);
 
     m_weatherIcon = addChild<ui::ThemeIcon>();
@@ -360,19 +445,35 @@ WeatherWidget::WeatherWidget(WidgetLayer& layer, WidgetSize size)
 
     for (size_t i = 0; i < m_hourTimes.size(); ++i) {
         m_hourTimes[i] = addChild<ui::Label>();
-        m_hourTimes[i]->setFontSize(9);
+        m_hourTimes[i]->setFontSize(10.5);
         m_hourTimes[i]->setTextAlignment(ui::Label::TextAlignment::Center);
-        m_hourTimes[i]->setColor(ui::ColorRecipe(widgetTheme(this).text.withAlpha(0.58)));
+        m_hourTimes[i]->setColor(ui::ColorRecipe(weatherInk(0.88)));
         m_hourTimes[i]->setVisible(false);
         m_hourIcons[i] = addChild<ui::ThemeIcon>();
         m_hourIcons[i]->setSize(22);
         m_hourIcons[i]->setVisible(false);
         m_hourTemperatures[i] = addChild<ui::Label>();
-        m_hourTemperatures[i]->setFontSize(10);
-        m_hourTemperatures[i]->setWeight(600);
+        m_hourTemperatures[i]->setFontSize(11);
+        m_hourTemperatures[i]->setWeight(500);
         m_hourTemperatures[i]->setTextAlignment(ui::Label::TextAlignment::Center);
-        m_hourTemperatures[i]->setColor(ui::ColorRecipe(widgetTheme(this).text.withAlpha(0.82)));
+        m_hourTemperatures[i]->setColor(ui::ColorRecipe(weatherInk(0.96)));
         m_hourTemperatures[i]->setVisible(false);
+    }
+
+    for (size_t i = 0; i < m_dayNames.size(); ++i) {
+        m_dayNames[i] = addChild<ui::Label>();
+        m_dayNames[i]->setFontSize(13);
+        m_dayNames[i]->setWeight(500);
+        m_dayNames[i]->setVerticallyCentered(true);
+        m_dayNames[i]->setColor(ui::ColorRecipe(weatherInk(0.92)));
+        m_dayNames[i]->setVisible(false);
+        m_dayTemperatures[i] = addChild<ui::Label>();
+        m_dayTemperatures[i]->setFontSize(13);
+        m_dayTemperatures[i]->setWeight(500);
+        m_dayTemperatures[i]->setVerticallyCentered(true);
+        m_dayTemperatures[i]->setTextAlignment(ui::Label::TextAlignment::Right);
+        m_dayTemperatures[i]->setColor(ui::ColorRecipe(weatherInk(0.96)));
+        m_dayTemperatures[i]->setVisible(false);
     }
 
     m_timer.setInterval(kRefreshInterval);
@@ -478,11 +579,8 @@ void WeatherWidget::updateLabels()
         m_condition->setText(tr("Updating…"));
     else
         m_condition->setText(tr("Weather unavailable"));
-    m_humidity->setText(valid && m_data.humidity >= 0
-                                ? std::string(tr("Humidity")) + " "
-                                        + base::Locale::system().toString(m_data.humidity, 0) + "%"
-                                : std::string());
-    m_humidity->setVisible(size() == WidgetSize::Small);
+    m_humidity->setText({});
+    m_humidity->setVisible(false);
     if (valid && m_data.high >= 0 && m_data.low >= 0) {
         m_highLow->setText(format(tr("H:{high}° L:{low}°"),
                                    {{"high", base::Locale::system().toString(std::lround(m_data.high), 0)},
@@ -494,7 +592,7 @@ void WeatherWidget::updateLabels()
     for (size_t i = 0; i < m_hourTimes.size(); ++i) {
         const bool show = valid && i < m_data.hourly.size() && size() != WidgetSize::Small;
         m_hourTimes[i]->setVisible(show);
-        m_hourIcons[i]->setVisible(show);
+        m_hourIcons[i]->setVisible(false);
         m_hourTemperatures[i]->setVisible(show);
         if (show) {
             const WeatherHour& hour = m_data.hourly[i];
@@ -504,18 +602,28 @@ void WeatherWidget::updateLabels()
         }
     }
 
-    // Load weather icon via ThemeIcon (self-drawing View)
-    if (m_weatherIcon) {
-        if (valid) {
-            const double iconSize = size() == WidgetSize::Small ? 36
-                                   : size() == WidgetSize::Large ? 64 : 48;
-            m_weatherIcon->setIconName(weatherIconName(m_data.code));
-            m_weatherIcon->setSize(iconSize);
-            m_weatherIcon->setVisible(size() != WidgetSize::Small);
+    for (size_t i = 0; i < m_dayNames.size(); ++i) {
+        // Today's high and low already sit in the header, so the list starts
+        // with tomorrow.
+        const size_t index = i + 1;
+        if (!valid || index >= m_data.daily.size())
+            continue;
+        const WeatherDay& day = m_data.daily[index];
+        m_dayNames[i]->setText(i == 0 ? tr("Tomorrow") : weekdayName(day.date));
+        if (day.high >= 0 && day.low >= 0) {
+            m_dayTemperatures[i]->setText(
+                    format(tr("{high}°  {low}°"),
+                           {{"high", base::Locale::system().toString(std::lround(day.high), 0)},
+                            {"low", base::Locale::system().toString(std::lround(day.low), 0)}}));
         } else {
-            m_weatherIcon->setVisible(false);
+            m_dayTemperatures[i]->setText({});
         }
     }
+
+    // The card draws its own white/yellow glyphs; theme icons would not read
+    // on the coloured background.
+    if (m_weatherIcon)
+        m_weatherIcon->setVisible(false);
 
     requestLayout();
     requestPaint();
@@ -528,114 +636,191 @@ void WeatherWidget::layoutContent()
         return;
     const bool small = size() == WidgetSize::Small;
     const bool large = size() == WidgetSize::Large;
-    const double cityHeight = std::max(14.0, m_city->sizeHint().height);
-    const double conditionHeight = std::max(14.0, m_condition->sizeHint().height);
-    const double humidityHeight = std::max(12.0, m_humidity->sizeHint().height);
-    const ui::Theme& theme = widgetTheme(this);
-    m_humidity->setVisible(small);
-    m_highLow->setVisible(!small);
-    const double textWidth = small ? content.width : std::max(0.0, content.width * 0.52);
-    m_city->setGeometry({content.x, content.y, textWidth, cityHeight});
-    m_temperature->setFontSize(small ? 34 : large ? 54 : 44);
-    m_temperature->setWeight(500);
-    m_temperature->setVerticallyCentered(true);
-    m_city->setWeight(600);
-    m_condition->setColor(theme.text.withAlpha(.7));
-    m_humidity->setColor(theme.text.withAlpha(.6));
-    m_highLow->setColor(theme.text.withAlpha(.68));
-    m_temperature->setGeometry({content.x, content.y + cityHeight + 2, textWidth,
-                                small ? std::max(0.0, content.height - cityHeight - conditionHeight - humidityHeight - 8)
-                                      : std::max(0.0, content.height * .42)});
-    m_condition->setGeometry({content.x, content.bottom() - conditionHeight - humidityHeight - 2,
-                              textWidth, conditionHeight});
-    m_humidity->setGeometry({content.x, content.bottom() - humidityHeight, textWidth, humidityHeight});
 
-    if (!small) {
-        const double sideX = content.right() - std::max(96.0, content.width * .34);
-        const double sideWidth = content.right() - sideX;
-        const double iconSize = m_weatherIcon && m_weatherIcon->isVisible()
-                ? m_weatherIcon->sizeHint().width : (large ? 58 : 46);
-        if (m_weatherIcon && m_weatherIcon->isVisible())
-            m_weatherIcon->setGeometry({content.right() - iconSize, content.y + 2, iconSize, iconSize});
-        m_condition->setGeometry({sideX, content.y + iconSize + 2, sideWidth, conditionHeight});
-        m_highLow->setGeometry({sideX, content.y + iconSize + conditionHeight + 2, sideWidth, 16});
+    m_humidity->setVisible(false);
+    if (m_weatherIcon)
+        m_weatherIcon->setVisible(false);
+
+    const double cityHeight = std::max(18.0, m_city->sizeHint().height);
+    const double conditionHeight = std::max(16.0, m_condition->sizeHint().height);
+    const double highLowHeight = std::max(16.0, m_highLow->sizeHint().height);
+    const double glyph = small ? 38.0 : large ? 64.0 : 48.0;
+
+    m_city->setFontSize(small ? 14 : 15);
+    m_city->setWeight(600);
+    m_city->setColor(weatherInk(1.0));
+    m_city->setGeometry({content.x, content.y, std::max(0.0, content.width - glyph - 10), cityHeight});
+
+    m_temperature->setFontSize(small ? 50 : large ? 60 : 46);
+    m_temperature->setWeight(300);
+    m_temperature->setColor(weatherInk(1.0));
+
+    m_condition->setFontSize(small ? 12 : 13);
+    m_condition->setColor(weatherInk(0.96));
+    m_highLow->setFontSize(small ? 10.5 : 11.5);
+    m_highLow->setColor(weatherInk(0.86));
+
+    if (small) {
+        m_temperature->setGeometry({content.x, content.y + cityHeight + 2,
+                                    std::max(0.0, content.width * 0.62),
+                                    std::max(0.0, content.height - cityHeight - 8)});
+        const double sideX = content.right() - content.width * 0.42;
+        const double sideW = content.right() - sideX;
         m_condition->setTextAlignment(ui::Label::TextAlignment::Right);
         m_highLow->setTextAlignment(ui::Label::TextAlignment::Right);
-
-        const double rowTop = large ? content.y + content.height * .62 : content.bottom() - 54;
-        const double rowHeight = std::max(42.0, content.bottom() - rowTop);
-        const double cellWidth = content.width / double(m_hourTimes.size());
-        for (size_t i = 0; i < m_hourTimes.size(); ++i) {
-            const bool show = m_data.valid && i < m_data.hourly.size();
-            m_hourTimes[i]->setVisible(show);
-            m_hourIcons[i]->setVisible(show);
-            m_hourTemperatures[i]->setVisible(show);
-            if (show) {
-                const WeatherHour& hour = m_data.hourly[i];
-                m_hourTimes[i]->setText(hourText(hour.time));
-                m_hourIcons[i]->setIconName(weatherIconName(hour.code));
-                m_hourTemperatures[i]->setText(base::Locale::system().toString(std::lround(hour.temperature), 0) + "°");
-            }
-            const double x = content.x + cellWidth * double(i);
-            m_hourTimes[i]->setGeometry({x, rowTop, cellWidth, 14});
-            m_hourIcons[i]->setGeometry({x + (cellWidth - 22) / 2, rowTop + 15, 22, 22});
-            m_hourTemperatures[i]->setGeometry({x, rowTop + rowHeight - 14, cellWidth, 14});
-        }
-    } else {
-        m_condition->setTextAlignment(ui::Label::TextAlignment::Left);
-        m_highLow->setGeometry({0, 0, 0, 0});
-        m_humidity->setGeometry({0, 0, 0, 0});
+        m_condition->setGeometry({sideX, content.y + glyph + 4, sideW, conditionHeight});
+        m_highLow->setGeometry({sideX, content.y + glyph + conditionHeight + 6, sideW,
+                                std::max(highLowHeight * 2, 28.0)});
         for (size_t i = 0; i < m_hourTimes.size(); ++i) {
             m_hourTimes[i]->setVisible(false);
             m_hourIcons[i]->setVisible(false);
             m_hourTemperatures[i]->setVisible(false);
         }
+        for (size_t i = 0; i < m_dayNames.size(); ++i) {
+            m_dayNames[i]->setVisible(false);
+            m_dayTemperatures[i]->setVisible(false);
+        }
+        return;
     }
 
-    // Position the weather icon at the top-right of the content area for the compact card.
-    if (m_weatherIcon && m_weatherIcon->isVisible()) {
-        const double iconSize = m_weatherIcon->sizeHint().width;
-        if (small)
-            m_weatherIcon->setGeometry({content.right() - iconSize - 4, content.y + 4, iconSize, iconSize});
+    m_temperature->setGeometry({content.x, content.y + cityHeight + 2,
+                                std::max(0.0, content.width * 0.55),
+                                large ? 96.0 : 66.0});
+    const double sideWidth = large ? std::max(150.0, content.width * 0.40)
+                                   : std::max(112.0, content.width * 0.32);
+    const double sideX = content.right() - sideWidth;
+    const double sideW = sideWidth;
+    m_condition->setTextAlignment(ui::Label::TextAlignment::Right);
+    m_highLow->setTextAlignment(ui::Label::TextAlignment::Right);
+    m_condition->setGeometry({sideX, content.y + glyph + 4, sideW, conditionHeight});
+    m_highLow->setGeometry({sideX, content.y + glyph + conditionHeight + 6, sideW, highLowHeight});
+
+    // Large keeps the hourly strip high, leaving the lower half for the
+    // multi-day forecast.
+    const double hourlyHeight = large ? 56.0 : 54.0;
+    const double rowTop = large ? content.y + 136.0 : content.bottom() - hourlyHeight;
+    const double rowHeight = large ? hourlyHeight : std::max(42.0, content.bottom() - rowTop);
+    const double cellWidth = content.width / double(m_hourTimes.size());
+    for (size_t i = 0; i < m_hourTimes.size(); ++i) {
+        const bool show = m_data.valid && i < m_data.hourly.size();
+        m_hourTimes[i]->setVisible(show);
+        m_hourIcons[i]->setVisible(false);
+        m_hourTemperatures[i]->setVisible(show);
+        const double x = content.x + cellWidth * double(i);
+        m_hourTimes[i]->setGeometry({x, rowTop, cellWidth, 16});
+        m_hourTemperatures[i]->setGeometry({x, rowTop + rowHeight - 16, cellWidth, 16});
+    }
+
+    const double dailyTop = content.y + 200.0;
+    const double dailyHeight =
+            std::max(1.0, (content.bottom() - dailyTop) / double(m_dayNames.size()));
+    for (size_t i = 0; i < m_dayNames.size(); ++i) {
+        const bool show = large && m_data.valid && (i + 1) < m_data.daily.size();
+        m_dayNames[i]->setVisible(show);
+        m_dayTemperatures[i]->setVisible(show);
+        if (!show)
+            continue;
+        const double y = dailyTop + dailyHeight * double(i);
+        m_dayNames[i]->setGeometry({content.x, y, content.width * 0.46, dailyHeight});
+        m_dayTemperatures[i]->setGeometry(
+                {content.x + content.width * 0.52, y, content.width * 0.48, dailyHeight});
     }
 }
 
 void WeatherWidget::paintContent(ui::Painter& painter)
 {
-    if (size() == WidgetSize::Small)
+    const ui::RectF card = localRect();
+    const ui::RectF content = contentRect();
+    if (card.width <= 0 || card.height <= 0)
         return;
 
-    const ui::Theme& theme = widgetTheme(this);
-    const ui::RectF content = contentRect();
-    if (m_data.valid) {
-        if (!m_weatherIcon || m_weatherIcon->path().empty()) {
-            const double iconSize = std::min(64.0, content.width * 0.24);
-            drawWeatherGlyph(painter, {content.right() - iconSize - 4, content.y + 4, iconSize, iconSize},
-                             m_data.code, theme);
-        }
-        const double cellWidth = content.width / double(m_hourIcons.size());
-        const double rowTop = size() == WidgetSize::Large ? content.y + content.height * .62
-                                                           : content.bottom() - 54;
-        for (size_t i = 0; i < m_hourIcons.size() && i < m_data.hourly.size(); ++i) {
-            if (m_hourIcons[i]->path().empty()) {
-                drawWeatherGlyph(painter,
-                                 {content.x + cellWidth * double(i) + (cellWidth - 22) / 2,
-                                  rowTop + 15, 22, 22},
-                                 m_data.hourly[i].code, theme);
-            }
-        }
+    const bool small = size() == WidgetSize::Small;
+    const bool large = size() == WidgetSize::Large;
+    const int code = m_data.valid ? m_data.code : 3;
+
+    // Apple's weather widget is a full-colour gradient card, not glass.
+    ui::Color top {111, 177, 217, 255};
+    ui::Color bottom {46, 125, 166, 255};
+    if (isRain(code)) {
+        top = {92, 122, 140, 255};
+        bottom = {47, 74, 90, 255};
+    } else if (isSnow(code)) {
+        top = {159, 182, 201, 255};
+        bottom = {94, 125, 149, 255};
+    } else if (code == 0) {
+        top = {124, 192, 232, 255};
+        bottom = {44, 127, 184, 255};
+    } else if (code == 3 || code == 45 || code == 48) {
+        top = {132, 156, 176, 255};
+        bottom = {74, 101, 122, 255};
+    }
+    painter.fillRoundedRect(card, kWidgetRadius, ui::LinearGradient::vertical(card, top, bottom),
+                            ui::Corners::Continuous);
+    painter.strokeRoundedRect(card, kWidgetRadius, weatherInk(0.22), 1, ui::Corners::Continuous);
+    painter.drawHorizontalLine(card.x + kWidgetRadius, card.y + 0.5,
+                               std::max(0.0, card.width - kWidgetRadius * 2), weatherInk(0.30), 1);
+
+    const double glyph = small ? 38.0 : large ? 64.0 : 48.0;
+    drawWeatherGlyph(painter, {content.right() - glyph, content.y + 2, glyph, glyph}, code,
+                     widgetTheme(this));
+
+    // The navigation arrow beside the city, as in the system widget.
+    const double cityWidth =
+            std::min(m_city->sizeHint().width, std::max(0.0, content.width - glyph - 12));
+    const double ax = content.x + cityWidth + 5;
+    const double ay = content.y + std::max(18.0, m_city->sizeHint().height) / 2;
+    painter.drawLine({ax, ay + 3}, {ax + 5, ay - 3}, weatherInk(0.95), 1.6);
+    painter.drawLine({ax + 5, ay - 3}, {ax + 1, ay - 3}, weatherInk(0.95), 1.6);
+    painter.drawLine({ax + 5, ay - 3}, {ax + 5, ay + 1}, weatherInk(0.95), 1.6);
+
+    if (small || !m_data.valid)
+        return;
+    const double hourlyHeight = large ? 56.0 : 54.0;
+    const double rowTop = large ? content.y + 136.0 : content.bottom() - hourlyHeight;
+    const double cellWidth = content.width / double(m_hourIcons.size());
+    for (size_t i = 0; i < m_hourIcons.size() && i < m_data.hourly.size(); ++i) {
+        if (!m_hourTimes[i]->isVisible())
+            continue;
+        drawWeatherGlyph(painter,
+                         {content.x + cellWidth * double(i) + (cellWidth - 22) / 2, rowTop + 16, 22,
+                          22},
+                         m_data.hourly[i].code, widgetTheme(this));
+    }
+
+    if (!large)
+        return;
+    const double dailyTop = content.y + 200.0;
+    const double dailyHeight =
+            std::max(1.0, (content.bottom() - dailyTop) / double(m_dayNames.size()));
+    painter.drawHorizontalLine(content.x, dailyTop - 6, content.width, weatherInk(0.22), 1);
+    for (size_t i = 0; i < m_dayNames.size(); ++i) {
+        if (!m_dayNames[i]->isVisible())
+            continue;
+        const size_t index = i + 1;
+        if (index >= m_data.daily.size())
+            continue;
+        const double y = dailyTop + dailyHeight * double(i);
+        const double glyph = 20;
+        drawWeatherGlyph(painter,
+                         {content.x + content.width * 0.49 + (content.width * 0.03 - glyph) / 2,
+                          y + (dailyHeight - glyph) / 2, glyph, glyph},
+                         m_data.daily[index].code, widgetTheme(this));
     }
 }
 
 void WeatherWidget::retranslateContent()
 {
-    m_city->setColor(ui::ColorRecipe(widgetTheme(this).text.withAlpha(0.58)));
-    m_condition->setColor(ui::ColorRecipe(widgetTheme(this).text.withAlpha(0.68)));
-    m_humidity->setColor(ui::ColorRecipe(widgetTheme(this).text.withAlpha(0.5)));
-    m_highLow->setColor(ui::ColorRecipe(widgetTheme(this).text.withAlpha(0.68)));
+    m_city->setColor(ui::ColorRecipe(weatherInk(1.0)));
+    m_condition->setColor(ui::ColorRecipe(weatherInk(0.96)));
+    m_humidity->setColor(ui::ColorRecipe(weatherInk(0.80)));
+    m_highLow->setColor(ui::ColorRecipe(weatherInk(0.86)));
     for (size_t i = 0; i < m_hourTimes.size(); ++i) {
-        m_hourTimes[i]->setColor(ui::ColorRecipe(widgetTheme(this).text.withAlpha(0.58)));
-        m_hourTemperatures[i]->setColor(ui::ColorRecipe(widgetTheme(this).text.withAlpha(0.82)));
+        m_hourTimes[i]->setColor(ui::ColorRecipe(weatherInk(0.88)));
+        m_hourTemperatures[i]->setColor(ui::ColorRecipe(weatherInk(0.96)));
+    }
+    for (size_t i = 0; i < m_dayNames.size(); ++i) {
+        m_dayNames[i]->setColor(ui::ColorRecipe(weatherInk(0.92)));
+        m_dayTemperatures[i]->setColor(ui::ColorRecipe(weatherInk(0.96)));
     }
     refresh();
 }

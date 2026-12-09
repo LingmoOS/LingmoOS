@@ -19,10 +19,10 @@ class WidgetShelf final : public ui::View {
 public:
     WidgetShelf() {
         setName("notification-widgets");
-        m_title=addChild<ui::Label>(shelfTr("Widgets"));m_title->setFontSize(16);m_title->setWeight(600);
+        m_title=addChild<ui::Label>(shelfTr("Widgets"));m_title->setFontSize(15);m_title->setWeight(600);
         m_edit=addChild<ui::Button>(shelfTr("Edit Widgets…"));m_edit->setName("notification-widgets:edit");
         m_edit->onClicked=[] { base::dbus::Proxy(base::dbus::Connection::session(),"org.lingmo.FileManager","/FileManager","org.lingmo.FileManager").send("EditNotificationWidgets"); };
-        m_empty=addChild<ui::Label>(shelfTr("Add widgets to Notification Center"));m_empty->setWrap(true);m_empty->setFontSize(12);
+        m_empty=addChild<ui::Label>(shelfTr("Add widgets to Notification Center"));m_empty->setWrap(true);m_empty->setFontSize(13);
         m_layer=addChild<WidgetLayer>();m_layer->setFlowLayout(true);
         m_layer->onEditWidgets=m_edit->onClicked;
         m_layer->onChanged=[this] {
@@ -55,7 +55,7 @@ public:
         m_title->setGeometry({0,0,std::max(0.0,width-146),32});
         m_edit->setGeometry({std::max(0.0,width-140),0,140,32});
         m_empty->setGeometry({0,48,width,40});
-        m_empty->setColor(ui::Theme::current().text.withAlpha(.6));
+        m_empty->setColor(ui::Theme::current().text.withAlpha(.62));
         m_layer->setDesktopWindow(window());
         m_layer->setGeometry({0,48,width,std::max(0.0,heightForWidth(width)-48)});
         m_layer->setWorkArea({0,0,width,100000});m_layer->layout();

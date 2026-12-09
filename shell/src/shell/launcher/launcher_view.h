@@ -42,7 +42,7 @@ public:
     // The MIME type an application dragged out of the launcher carries: its
     // desktop id, as UTF-8.
     static constexpr const char *kDesktopIdMimeType = "application/x-lingmo-desktop-id";
-    // The compact panel's corner, shared with the blur behind it.
+    // The compact panel's corner.
     static constexpr double kCompactPanelRadius = 24;
 
     LauncherView(Launcher &launcher, LauncherWallpaper &wallpaper, ApplicationBadges &badges);
@@ -50,8 +50,6 @@ public:
 
     void setMargins(const LauncherMetrics::Margins &margins);
     void setCompact(bool compact);
-    // The compact panel's fill opacity, shared with the taskbar beneath it.
-    void setPanelOpacity(double opacity);
     // Where menus stay, in window coordinates: the output's work area.
     void setAvailableGeometry(std::optional<ui::RectF> geometry) { m_availableGeometry = geometry; }
     const LauncherMetrics &metrics() const { return m_metrics; }
@@ -194,7 +192,6 @@ private:
     LauncherMetrics m_metrics;
     bool m_shown = false;
     bool m_compact = false;
-    double m_panelOpacity = 0.85;
 
     Pages *m_pagesView = nullptr;
     bool m_pagesSuppressed = false;

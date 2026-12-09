@@ -23,6 +23,7 @@ public:
     ~Button() override;
 
     void setText(std::string text);
+    const std::string& text() const;
 
     SizeF sizeHint() const override;
     RectF visualRect() const override;

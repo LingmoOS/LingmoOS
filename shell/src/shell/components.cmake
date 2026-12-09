@@ -190,6 +190,8 @@ target_link_libraries(lingmo-aurora PRIVATE lingmo-shell-controlcenter)
 add_library(lingmo-shell-bar-items STATIC
     src/shell/statusbar/bar_item.cpp
     src/shell/statusbar/bar_item.h
+    src/shell/statusbar/shelf_tray.cpp
+    src/shell/statusbar/shelf_tray.h
     src/shell/statusbar/status_bar_panels.h
     src/shell/statusbar/status_icon.cpp
     src/shell/statusbar/status_icon.h

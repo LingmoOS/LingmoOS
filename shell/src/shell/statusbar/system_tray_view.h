@@ -61,7 +61,14 @@ public:
     TrayItemView *item(int row) const;
     double preferredWidth() const;
 
+    // The efficient-mode shelf draws the tray as one chip: up to three items
+    // side by side, or a single pile icon when there are more.
+    void setEfficient(bool efficient);
+    bool efficient() const { return m_efficient; }
+
     void closeMenu();
+    // The pile popup, when it is up.
+    void closeOverflow();
     ui::Menu *openMenu() const;
     // The bar's look changed.
     void barChanged();
@@ -79,6 +86,7 @@ public:
 
 protected:
     void layout() override;
+    void paint(ui::Painter &painter) override;
 
 private:
     void rebuild();
@@ -87,13 +95,16 @@ private:
     void showMenu(TrayItemView *item, DBusMenu *menu);
     void menuClosed();
     void toggleOverflow();
-    void closeOverflow();
     int visibleCount() const;
+    // The items the efficient-mode chip holds: fcitx5's own tray item stays
+    // out, its input method is the layout chip's.
+    std::vector<TrayItemView *> shelfItems() const;
     double slotX(int row) const;
 
     BarContext *m_bar;
     SystemTrayModel *m_model;
     Host m_host;
+    bool m_efficient = false;
     std::vector<TrayItemView *> m_items;
     OverflowButton *m_overflowButton = nullptr;
     std::unique_ptr<ui::Window> m_overflowWindow;

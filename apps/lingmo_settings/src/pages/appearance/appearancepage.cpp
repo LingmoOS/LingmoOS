@@ -87,8 +87,10 @@ protected:
         const RoundedShape circle{ring.width / 2, 0, Corners::Circular};
         if (m_checked || m_pressed)
             painter.drawRoundedRect(ring, circle, Color{0, 0, 0, 0}, 3, m_color.withAlpha(m_pressed ? 0.6 : 0.4));
-        painter.drawRoundedRect(ring.shrunk(Margins::all(4)),
-                                {circle.radius, 4, Corners::Circular}, m_color);
+        // The dot is a circle too: its radius is half its own rect, so the ring
+        // and the fill stay concentric on every cell size.
+        const RectF dot = ring.shrunk(Margins::all(4));
+        painter.drawRoundedRect(dot, {dot.width / 2, 0, Corners::Circular}, m_color);
     }
 
     void pointerPress(const PointerEvent& event) override
@@ -125,9 +127,9 @@ public:
         Card* modeCard = content()->addChild<Card>(Card::Style::List);
         auto* modes=modeCard->addChild<ChoiceRow>(tr("Appearance"));
         const SizeF preview{92,64};
-        m_auto=modes->options()->addChild<ImageSelectionItem>(dataPath("images/auto_mode.svg"),tr("Auto"),preview);
-        m_light=modes->options()->addChild<ImageSelectionItem>(dataPath("images/light_mode.svg"),tr("Light"),preview);
-        m_dark=modes->options()->addChild<ImageSelectionItem>(dataPath("images/dark_mode.svg"),tr("Dark"),preview);
+        m_auto=modes->options()->addChild<ImageSelectionItem>(dataPath("images/auto_mode.svg"),tr("Auto"),preview,2,ImageSelectionItem::PreviewFit::Cover);
+        m_light=modes->options()->addChild<ImageSelectionItem>(dataPath("images/light_mode.svg"),tr("Light"),preview,2,ImageSelectionItem::PreviewFit::Cover);
+        m_dark=modes->options()->addChild<ImageSelectionItem>(dataPath("images/dark_mode.svg"),tr("Dark"),preview,2,ImageSelectionItem::PreviewFit::Cover);
         m_auto->onClicked=[this]{m_appearance.setDarkModeSchedule(Appearance::SunsetToSunrise);};
         m_light->onClicked=[this]{chooseDarkMode(false);};m_dark->onClicked=[this]{chooseDarkMode(true);};
         Section* theme=content()->addChild<Section>(tr("Theme"));

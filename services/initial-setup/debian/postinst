@@ -1,0 +1,34 @@
+#! /bin/sh
+# see: dh_installdeb(1)
+
+set -e
+
+case "$1" in
+    configure)
+        # The setup session's own user; it owns nothing but its home and is
+        # never a login account. The first real user is created by the OOBE
+        # helper from /var/lib/lingmo-initial-setup/request.conf.
+        if ! getent passwd lingmo-initial-setup >/dev/null; then
+            adduser --system --group --home /var/lib/lingmo-initial-setup \
+                --gecos "Lingmo initial setup" --quiet lingmo-initial-setup
+        fi
+        mkdir -p /var/lib/lingmo-initial-setup
+        chown lingmo-initial-setup:lingmo-initial-setup /var/lib/lingmo-initial-setup
+        chmod 0755 /var/lib/lingmo-initial-setup
+        passwd -l lingmo-initial-setup >/dev/null || true
+        systemctl enable lingmo-initial-setup.path >/dev/null 2>&1 || true
+        systemctl start lingmo-initial-setup.path >/dev/null 2>&1 || true
+    ;;
+
+    abort-upgrade|abort-remove|abort-deconfigure)
+    ;;
+
+    *)
+        echo "postinst called with unknown argument \`$1'" >&2
+        exit 1
+    ;;
+esac
+
+#DEBHELPER#
+
+exit 0

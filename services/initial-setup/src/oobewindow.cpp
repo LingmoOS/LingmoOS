@@ -9,12 +9,17 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <regex>
 #include <string>
 #include <vector>
+
+#include <grp.h>
+#include <pwd.h>
 
 #include "base/dbus.h"
 #include "base/paths.h"
 #include "base/i18n.h"
+#include "base/timer.h"
 #include "lingmo/appearance/appearance.h"
 #include "lingmo/timedate/time_date.h"
 #include "ui/application.h"
@@ -29,6 +34,7 @@
 #include "ui/painter.h"
 #include "ui/theme.h"
 #include "ui/text_area.h"
+#include "ui/text_field.h"
 #include "ui/view.h"
 
 #include "oobestate.h"
@@ -172,8 +178,8 @@ public:
         if (page == m_page)
             return;
         static constexpr const char* icons[] = {
-            "", "text-x-generic", "input-keyboard", "preferences-system-time",
-            "network-wireless", "zorin-appearance", "emblem-checked"};
+            "", "text-x-generic", "system-users", "computer", "input-keyboard",
+            "preferences-system-time", "network-wireless", "zorin-appearance", "emblem-checked"};
         View* oldView = m_page == 0 ? static_cast<View*>(m_wallpaper) : static_cast<View*>(m_icon);
         View* newView = page == 0 ? static_cast<View*>(m_wallpaper) : static_cast<View*>(m_icon);
         m_page = page;
@@ -183,7 +189,7 @@ public:
         oldView->setVisible(true);
         oldView->setOpacity(1);
         if (page != 0)
-            m_icon->setIconName(icons[std::min(page, size_t(6))]);
+            m_icon->setIconName(icons[std::min(page, size_t(8))]);
         newView->setVisible(true);
         newView->setOpacity(0);
         if (!window()) {
@@ -428,8 +434,40 @@ public:
         m_next->onClicked = [this] {
             if (m_page + 1 < kPageCount)
                 showPage(m_page + 1);
-            else if (m_onComplete)
-                m_onComplete();
+            else
+                finishSetup();
+        };
+
+        m_poll.onTimeout = [this] {
+            if (const std::optional<oobe::Result> result = oobe::readResult()) {
+                m_poll.stop();
+                if (result->ok) {
+                    m_title->setText(tr("Restarting"));
+                    m_subtitle->setText(tr("The new account is ready."));
+                    showStatus(tr("Setup is complete. The computer will restart."));
+                    m_finishTimer.setSingleShot(true);
+                    m_finishTimer.onTimeout = [this] {
+                        if (m_onComplete)
+                            m_onComplete();
+                    };
+                    m_finishTimer.start(std::chrono::seconds(8));
+                } else {
+                    setWaiting(false);
+                    m_title->setText(tr("Could not create the account"));
+                    m_subtitle->setText(tr("Check the details and try again."));
+                    showStatus(result->message);
+                    m_next->setText(tr("Try again"));
+                    m_next->setEnabled(true);
+                }
+                return;
+            }
+
+            if (++m_pollCount > 150) {
+                m_poll.stop();
+                setWaiting(false);
+                showStatus(tr("Setup is taking longer than expected. Try again."));
+                m_next->setEnabled(true);
+            }
         };
 
         showPage(0);
@@ -466,7 +504,7 @@ protected:
     }
 
 private:
-    static constexpr size_t kPageCount = 7;
+    static constexpr size_t kPageCount = 9;
 
     static std::unique_ptr<ColumnLayout> page(std::string text)
     {
@@ -477,6 +515,63 @@ private:
         body->setMaximumLineCount(3);
         body->setFontSize(14);
         return result;
+    }
+
+    static TextField* addField(GridLayout* grid, const std::string& label, bool password)
+    {
+        auto* caption = grid->addChild<Label>(label);
+        caption->setColor(ColorId::DisabledText);
+        TextField* field = grid->addChild<TextField>();
+        field->setPlaceholder(label);
+        if (password)
+            field->setEchoMode(TextField::EchoMode::Password);
+        field->setLayoutHints({.fillWidth = true});
+        return field;
+    }
+
+    static bool validUsername(const std::string& value)
+    {
+        static const std::regex pattern("^[a-z][a-z0-9_-]{0,31}$");
+        return std::regex_match(value, pattern);
+    }
+
+    static bool validHostname(const std::string& value)
+    {
+        static const std::regex pattern("^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$");
+        return std::regex_match(value, pattern);
+    }
+
+    static bool usernameAvailable(const std::string& value)
+    {
+        return !::getpwnam(value.c_str()) && !::getgrnam(value.c_str());
+    }
+
+    bool accountReady() const
+    {
+        if (!m_username || !m_password || !m_verify)
+            return false;
+        const std::string& username = m_username->text();
+        return validUsername(username) && usernameAvailable(username) && !m_password->text().empty()
+                && m_password->text() == m_verify->text();
+    }
+
+    bool hostnameReady() const
+    {
+        return m_hostname && validHostname(m_hostname->text());
+    }
+
+    bool pageReady(size_t page) const
+    {
+        switch (page) {
+        case 1:
+            return m_agreementAccepted && m_agreementAccepted->isChecked();
+        case 2:
+            return accountReady();
+        case 3:
+            return hostnameReady();
+        default:
+            return true;
+        }
     }
 
     void addPages()
@@ -505,6 +600,43 @@ private:
         };
         m_pages->addPage(std::move(agreement));
 
+        auto account = page(tr("Create the account you will use on this computer. Your password can be changed later in Settings."));
+        auto* accountForm = account->addChild<GridLayout>(2);
+        accountForm->setColumnSpacing(Theme::current().mediumSpacing);
+        accountForm->setRowSpacing(8);
+        accountForm->setLayoutHints({.fillWidth = true});
+        m_username = addField(accountForm, tr("User name"), false);
+        m_username->setMaximumLength(32);
+        m_username->setValidator([](const std::string& text) { return text.empty() || validUsername(text); });
+        m_fullName = addField(accountForm, tr("Full name"), false);
+        m_fullName->setMaximumLength(64);
+        m_password = addField(accountForm, tr("Password"), true);
+        m_password->setMaximumLength(64);
+        m_verify = addField(accountForm, tr("Verify password"), true);
+        m_verify->setMaximumLength(64);
+        m_accountError = account->addChild<Label>();
+        m_accountError->setWrap(true);
+        m_accountError->setFontSize(12);
+        m_accountError->setColor(ColorId::DisabledText);
+        m_accountError->setVisible(false);
+        for (TextField* field : {m_username, m_password, m_verify})
+            field->onTextChanged = [this] { updateAccountState(); };
+        m_pages->addPage(std::move(account));
+
+        auto hostname = page(tr("Give this computer a name. It identifies the system on your local network."));
+        auto* hostnameForm = hostname->addChild<GridLayout>(2);
+        hostnameForm->setColumnSpacing(Theme::current().mediumSpacing);
+        hostnameForm->setRowSpacing(8);
+        hostnameForm->setLayoutHints({.fillWidth = true});
+        m_hostname = addField(hostnameForm, tr("Computer name"), false);
+        m_hostname->setMaximumLength(63);
+        m_hostname->setText(oobe::currentHostname());
+        m_hostname->setValidator([](const std::string& text) {
+            return text.empty() || validHostname(text);
+        });
+        m_hostname->onTextChanged = [this] { m_next->setEnabled(pageReady(m_page)); };
+        m_pages->addPage(std::move(hostname));
+
         auto keyboard = page(tr("Select the keyboard layout you use most often. You can add more layouts later in Settings."));
         m_usKeyboard = keyboard->addChild<ChoiceCard>("input-keyboard", tr("English (US)"),
                                                        tr("QWERTY keyboard layout"));
@@ -522,10 +654,12 @@ private:
         if (!m_timeDate.timezone().empty())
             timeText += std::string(tr("\n\nCurrent time zone: ")) + m_timeDate.timezone();
         auto time = page(std::move(timeText));
+        m_ntpWanted = m_timeDate.ntp();
         auto* ntp = time->addChild<CheckBox>(tr("Set time automatically"));
-        ntp->setChecked(m_timeDate.ntp());
+        ntp->setChecked(m_ntpWanted);
         ntp->setEnabled(m_timeDate.canNtp());
         ntp->onToggled = [this](bool checked) {
+            m_ntpWanted = checked;
             if (m_timeDate.canNtp())
                 m_timeDate.setNtp(checked);
         };
@@ -547,7 +681,13 @@ private:
         updateAppearanceChoices();
         m_pages->addPage(std::move(appearance));
 
-        m_pages->addPage(page(tr("Your basic preferences are ready. Select Finish to enter the Lingmo Aurora desktop.")));
+        auto ready = page(tr("Your account and preferences are ready. Select Finish to create the account and restart the computer."));
+        m_status = ready->addChild<Label>();
+        m_status->setWrap(true);
+        m_status->setFontSize(12);
+        m_status->setColor(ColorId::DisabledText);
+        m_status->setVisible(false);
+        m_pages->addPage(std::move(ready));
     }
 
     void showPage(size_t page)
@@ -556,6 +696,8 @@ private:
         static const char* const titles[] = {
             tr("Welcome to Lingmo Aurora"),
             tr("Service agreement"),
+            tr("Your account"),
+            tr("Computer name"),
             tr("Keyboard layout"),
             tr("Time & date"),
             tr("Network access"),
@@ -565,11 +707,13 @@ private:
         static const char* const subtitles[] = {
             tr("Let's get your new desktop ready."),
             tr("Review the terms before continuing."),
+            tr("Choose the name and password you will sign in with."),
+            tr("Name this computer for your network."),
             tr("Choose your primary input method."),
             tr("Keep your clock in sync."),
             tr("Connect after you enter the desktop."),
             tr("Choose a comfortable appearance."),
-            tr("Finish setup to start using Aurora."),
+            tr("Finish setup to create your account."),
         };
         m_steps->setCount(kPageCount);
         m_title->setText(titles[page]);
@@ -579,7 +723,11 @@ private:
         m_visual->setPage(page);
         m_back->setVisible(page > 0);
         m_next->setText(page + 1 == kPageCount ? tr("Finish") : tr("Continue"));
-        m_next->setEnabled(page != 1 || (m_agreementAccepted && m_agreementAccepted->isChecked()));
+        m_next->setEnabled(pageReady(page));
+        if (page == 2 && m_username)
+            m_username->setFocus();
+        if (page == 3 && m_hostname)
+            m_hostname->setFocus();
         requestLayout();
         requestPaint();
     }
@@ -613,6 +761,73 @@ private:
             m_darkAppearance->setSelected(m_appearance.darkMode());
     }
 
+    void updateAccountState()
+    {
+        if (!m_accountError || !m_next)
+            return;
+
+        const std::string& username = m_username->text();
+        const std::string& password = m_password->text();
+        const std::string& verify = m_verify->text();
+        std::string error;
+        if (!username.empty() && !validUsername(username))
+            error = tr("Use 1-32 lowercase letters, digits, dashes or underscores, starting with a letter.");
+        else if (!username.empty() && !usernameAvailable(username))
+            error = tr("That user name is already taken.");
+        else if (!verify.empty() && password != verify)
+            error = tr("The passwords do not match.");
+
+        m_accountError->setText(error);
+        m_accountError->setVisible(!error.empty());
+        m_next->setEnabled(pageReady(m_page));
+    }
+
+    void setWaiting(bool waiting)
+    {
+        m_waiting = waiting;
+        if (m_pages)
+            m_pages->setEnabled(!waiting);
+        m_back->setVisible(!waiting && m_page > 0);
+        m_next->setEnabled(!waiting && pageReady(m_page));
+    }
+
+    void showStatus(const std::string& text)
+    {
+        if (!m_status)
+            return;
+        m_status->setText(text);
+        m_status->setVisible(!text.empty());
+        requestLayout();
+    }
+
+    void finishSetup()
+    {
+        if (m_waiting)
+            return;
+
+        oobe::Request request;
+        request.username = m_username->text();
+        request.fullName = m_fullName->text();
+        request.password = m_password->text();
+        request.hostname = m_hostname->text();
+        request.darkMode = m_appearance.darkMode();
+        request.ntp = m_ntpWanted;
+
+        oobe::clearResult();
+        std::string error;
+        if (!oobe::writeRequest(request, error)) {
+            showStatus(tr("The account could not be created: ") + error);
+            return;
+        }
+
+        setWaiting(true);
+        m_title->setText(tr("Setting up your account"));
+        m_subtitle->setText(tr("Your user account is being created. This takes a moment."));
+        showStatus(tr("Creating your account..."));
+        m_pollCount = 0;
+        m_poll.start(std::chrono::milliseconds(400));
+    }
+
     Lingmo::appearance::Appearance& m_appearance;
     Lingmo::timedate::TimeDate m_timeDate;
     base::Subscription m_appearanceChanged;
@@ -628,10 +843,22 @@ private:
     DialogButton* m_back = nullptr;
     DialogButton* m_next = nullptr;
     CheckBox* m_agreementAccepted = nullptr;
+    TextField* m_username = nullptr;
+    TextField* m_fullName = nullptr;
+    TextField* m_password = nullptr;
+    TextField* m_verify = nullptr;
+    TextField* m_hostname = nullptr;
+    Label* m_accountError = nullptr;
+    Label* m_status = nullptr;
     ChoiceCard* m_usKeyboard = nullptr;
     ChoiceCard* m_pinyinKeyboard = nullptr;
     ChoiceCard* m_lightAppearance = nullptr;
     ChoiceCard* m_darkAppearance = nullptr;
+    base::Timer m_poll;
+    base::Timer m_finishTimer;
+    int m_pollCount = 0;
+    bool m_waiting = false;
+    bool m_ntpWanted = true;
     size_t m_page = 0;
 };
 
@@ -720,11 +947,8 @@ void OobeWindow::show()
 
 void OobeWindow::complete()
 {
-    if (!oobe::markComplete(Lingmo::base::paths::home()))
-        return;
-    oobe::clearAccountState();
-    // The first-run session runs the regular desktop, so the setup app has to
-    // end that session itself; a normal desktop keeps running.
+    // The root helper has created the account and restarts the computer; if
+    // it could not, end the setup session so the login screen comes back.
     if (std::getenv("LINGMO_INITIAL_SETUP")) {
         if (auto* bus = Lingmo::base::dbus::Connection::session()) {
             Lingmo::base::dbus::Proxy session(bus, "org.lingmo.Session", "/org/lingmo/Session",

@@ -103,6 +103,10 @@ DesktopWindow::DesktopWindow(ui::TrustedConnection* connection, FileManagerHost&
     auto widgets = std::make_unique<WidgetLayer>();
     m_widgets = widgets.get();
     widgets->setDesktopWindow(m_window.get());
+    // The cards align to the same cells the desktop icons use.
+    widgets->setGridProvider([this] {
+        return WidgetGrid {m_view->gridRect(), m_view->cellWidth(), m_view->cellHeight()};
+    });
     widgets->onChanged = [this] { m_saveWidgets.start(); };
     widgets->onEditWidgets = [this] { editWidgets(); };
     m_root->addChild(std::move(widgets));

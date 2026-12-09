@@ -30,7 +30,7 @@ namespace fm {
 class LauncherWidget::AppIcon : public ui::View
 {
 public:
-    AppIcon(LauncherWidget::App app, int iconSize)
+    AppIcon(LauncherWidget::App app, int iconSize, double labelSize)
         : m_app(std::move(app))
         , m_iconSize(iconSize)
     {
@@ -40,7 +40,7 @@ public:
         m_label->setText(m_app.name);
         m_label->setTextAlignment(ui::Label::TextAlignment::Center);
         m_label->setElide(ui::Label::Elide::Right);
-        m_label->setFontSize(10);
+        m_label->setFontSize(labelSize);
         m_label->setWrap(true);
         m_label->setMaximumLineCount(2);
         setToolTip(m_app.name);
@@ -59,7 +59,7 @@ public:
     void layout() override
     {
         const ui::RectF cell = localRect();
-        const double iconAreaH = cell.height * 0.70;
+        const double iconAreaH = cell.height * 0.64;
         m_iconSize=int(std::max(12.0,std::min({double(m_iconSize),cell.width-12,iconAreaH-6})));
         m_icon->setSize(m_iconSize);
         m_icon->setColor(widgetMonochrome(this) ? std::optional<ui::ColorRecipe>(widgetTheme(this).text) : std::nullopt);
@@ -239,10 +239,11 @@ void LauncherWidget::rebuildIcons()
 
     const int slots = maxSlots();
     const int iconSize = (size() == WidgetSize::Small) ? 36 : 48;
+    const double labelSize = (size() == WidgetSize::Small) ? 11 : 12;
 
     const int count = std::min(static_cast<int>(m_apps.size()), slots);
     for (int i = 0; i < count; ++i) {
-        AppIcon* icon = addChild<AppIcon>(m_apps[i], iconSize);
+        AppIcon* icon = addChild<AppIcon>(m_apps[i], iconSize, labelSize);
         m_icons.push_back(icon);
     }
     requestLayout();

@@ -12,14 +12,18 @@
 #include <cstdlib>
 #include <ctime>
 #include <cxxabi.h>
+#include <functional>
+#include <mutex>
 #include <typeinfo>
 #include <unordered_map>
+#include <vector>
 
 #include "include/core/SkCanvas.h"
 #include "include/core/SkImageInfo.h"
 #include "include/core/SkSurface.h"
 
 #include "base/event_loop.h"
+#include "ui/accessibility_bridge.h"
 #include "ui/application.h"
 #include "ui/drag.h"
 #include "ui/embedded_platform_window.h"
@@ -50,6 +54,18 @@ static constexpr double kToolTipMargin = 6;
 static constexpr double kToolTipShadowSigma = 2.75;
 
 namespace {
+
+// Title and focus listeners live beside the window: members would change the
+// layout of every Window and break applications built against an earlier
+// liblingmo-sdk.so.1.
+struct WindowSideData
+{
+    std::string title;
+    std::vector<std::function<void(View*, View*)>> focusCallbacks;
+};
+
+std::mutex s_sideDataMutex;
+std::unordered_map<const Window*, WindowSideData> s_sideData;
 
 class ToolTipView final : public View
 {
@@ -197,6 +213,11 @@ std::unique_ptr<Window> Window::createPopup(Window* parent, const PopupPlacement
 
 Window::~Window()
 {
+    AccessibilityBridge::removeWindow(this);
+    {
+        std::lock_guard lock(s_sideDataMutex);
+        s_sideData.erase(this);
+    }
     // A window closed right after a resize still keeps it.
     if (m_saveTimer) {
         Application::instance()->loop().stopTimer(m_saveTimer);
@@ -230,7 +251,27 @@ Window::~Window()
 
 void Window::setTitle(const std::string& title)
 {
+    {
+        std::lock_guard lock(s_sideDataMutex);
+        s_sideData[this].title = title;
+    }
     m_platform->setTitle(title);
+}
+
+const std::string& Window::title() const
+{
+    static const std::string empty;
+    std::lock_guard lock(s_sideDataMutex);
+    const auto it = s_sideData.find(this);
+    return it != s_sideData.end() ? it->second.title : empty;
+}
+
+void Window::addFocusViewChangedCallback(std::function<void(View*, View*)> callback)
+{
+    if (!callback)
+        return;
+    std::lock_guard lock(s_sideDataMutex);
+    s_sideData[this].focusCallbacks.push_back(std::move(callback));
 }
 
 void Window::setMinimumSize(SizeF size)
@@ -603,6 +644,10 @@ void Window::show()
         return;
     }
     m_shown = true;
+    // The GUI application's frames join the accessibility tree; tests and
+    // embedded hosts have no accessible clients to serve.
+    if (!m_parent && Application::instance()->platform() == Application::Platform::Wayland)
+        AccessibilityBridge::addWindow(this);
     restoreSize();
     fitContentHeight();
     m_platform->show(int(std::ceil(m_size.width)), int(std::ceil(m_size.height)));
@@ -1263,6 +1308,14 @@ void Window::setFocusView(View* view, FocusReason reason)
         view->focusIn(reason);
     updateTextInput();
     requestPaint();
+    std::vector<std::function<void(View*, View*)>> callbacks;
+    {
+        std::lock_guard lock(s_sideDataMutex);
+        if (const auto it = s_sideData.find(this); it != s_sideData.end())
+            callbacks = it->second.focusCallbacks;
+    }
+    for (const auto& callback : callbacks)
+        callback(previous, view);
 }
 
 void Window::focusNext(bool backwards)

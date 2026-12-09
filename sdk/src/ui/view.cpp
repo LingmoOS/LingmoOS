@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <functional>
+#include <mutex>
+#include <unordered_map>
 #include <utility>
 
 #include "ui/drag.h"
@@ -26,8 +28,56 @@ static View* s_layingOut = nullptr;
 
 View::View() = default;
 
+// Accessibility text lives beside the view instead of in it: adding members
+// would change the layout of every View and break applications built against
+// an earlier liblingmo-sdk.so.1.
+namespace {
+
+struct AccessibilityText
+{
+    std::string name;
+    std::string description;
+};
+
+std::mutex s_accessibilityMutex;
+std::unordered_map<const View*, AccessibilityText> s_accessibilityText;
+
+} // namespace
+
+void View::setAccessibleName(std::string name)
+{
+    std::lock_guard lock(s_accessibilityMutex);
+    s_accessibilityText[this].name = std::move(name);
+}
+
+const std::string& View::accessibleName() const
+{
+    static const std::string empty;
+    std::lock_guard lock(s_accessibilityMutex);
+    const auto it = s_accessibilityText.find(this);
+    return it != s_accessibilityText.end() ? it->second.name : empty;
+}
+
+void View::setAccessibleDescription(std::string description)
+{
+    std::lock_guard lock(s_accessibilityMutex);
+    s_accessibilityText[this].description = std::move(description);
+}
+
+const std::string& View::accessibleDescription() const
+{
+    static const std::string empty;
+    std::lock_guard lock(s_accessibilityMutex);
+    const auto it = s_accessibilityText.find(this);
+    return it != s_accessibilityText.end() ? it->second.description : empty;
+}
+
 View::~View()
 {
+    {
+        std::lock_guard lock(s_accessibilityMutex);
+        s_accessibilityText.erase(this);
+    }
     if (Window* window = this->window())
         window->viewDestroyed(this);
 }

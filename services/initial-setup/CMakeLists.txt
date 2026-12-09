@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(lingmo-initial-setup VERSION 1.3.10 LANGUAGES CXX)
+project(lingmo-initial-setup VERSION 1.4.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,6 +24,10 @@ target_compile_definitions(lingmo-initial-setup PRIVATE
 target_link_libraries(lingmo-initial-setup PRIVATE Lingmo::SDK Lingmo::AppearanceClient Lingmo::TimeDateClient)
 
 install(TARGETS lingmo-initial-setup RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(PROGRAMS data/lingmo-initial-setup-finalize
+        DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/lingmo-initial-setup)
+install(FILES data/lingmo-initial-setup.service data/lingmo-initial-setup.path
+        DESTINATION /usr/lib/systemd/system)
 install(DIRECTORY data/images/
         DESTINATION ${INITIAL_SETUP_DATA_DIR}/images)
 
@@ -43,4 +47,6 @@ if(BUILD_TESTING)
             python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_state.py)
     add_test(NAME initial-setup-session-test
         COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_session.py)
+    add_test(NAME initial-setup-finalize-test
+        COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_finalize.py)
 endif()

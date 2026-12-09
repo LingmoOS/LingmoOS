@@ -94,7 +94,7 @@ private:
     int m_taskbarAlignment = 0;
     int m_taskbarSearch = 0;
     int m_taskbarHeight = 52;
-    int m_taskbarIconSize = 32;
+    int m_taskbarIconSize = 24;
     double m_taskbarOpacity = 0.85;
     double m_taskbarBlur = 0.7;
     bool m_taskbarMagnification = true;

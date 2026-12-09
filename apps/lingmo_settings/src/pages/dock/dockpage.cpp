@@ -73,18 +73,8 @@ public:
             m_settings.setTaskbarHeight(int(std::round(value)));
             taskbarSize->setValue(m_settings.taskbarHeight());
         };
-        // The strip's icons have a size of their own, smaller by default than
-        // the dock's: a full-width bar is read at a glance, not reached into.
-        SliderRow* taskbarIcons = taskbar->addChild<SliderRow>(tr("Taskbar icon size"));
-        taskbarIcons->setName("dock:taskbar-icon-size");
-        taskbarIcons->setCaptions(tr("Small"), tr("Large"));
-        taskbarIcons->setRange(24, 48);
-        taskbarIcons->setStepSize(1);
-        taskbarIcons->setValue(m_settings.taskbarIconSize());
-        taskbarIcons->onMoved = [this, taskbarIcons](double value) {
-            m_settings.setTaskbarIconSize(int(std::round(value)));
-            taskbarIcons->setValue(m_settings.taskbarIconSize());
-        };
+        // The strip's icons keep the smallest size: a full-width bar is read at
+        // a glance, not reached into.
         SliderRow* taskbarOpacity = taskbar->addChild<SliderRow>(tr("Background opacity"));
         taskbarOpacity->setName("dock:taskbar-opacity");
         taskbarOpacity->setCaptions(tr("More clear"), tr("Solid"));

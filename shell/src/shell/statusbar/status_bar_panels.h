@@ -37,9 +37,13 @@ public:
     virtual void openPanel(Panel panel, ShellWindow *bar, const base::Rect &anchor) = 0;
     virtual void closePanels() = 0;
     virtual bool isOpen(Panel panel) const = 0;
+    // What the shelf's count chip shows: the notifications the panel holds.
+    virtual int notificationCount() const { return 0; }
 
     // A panel opened or closed.
     base::Signal<> panelsChanged;
+    // notificationCount() changed.
+    base::Signal<> notificationCountChanged;
 };
 
 // What the bar's icons show, read from the clients the control centre reads

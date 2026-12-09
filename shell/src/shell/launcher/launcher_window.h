@@ -52,9 +52,6 @@ private:
     void showWindow();
     void hideWindow();
     void updateGeometry();
-    // The compact panel's frost: the taskbar's glass and opacity, so the two
-    // surfaces agree, and no blur in normal mode.
-    void updatePanelAppearance();
     void activeChanged();
     bool keepsShownWhileInactive() const;
 

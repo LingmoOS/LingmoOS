@@ -12,6 +12,7 @@
 
 #include "base/i18n.h"
 #include "base/locale.h"
+#include "desktop/widgets/widgetstyle.h"
 #include "ui/label.h"
 #include "ui/painter.h"
 #include "ui/path.h"
@@ -57,7 +58,7 @@ NetworkSpeedWidget::NetworkSpeedWidget(WidgetLayer& layer, WidgetSize size)
     m_combined->setElide(ui::Label::Elide::Right);
 
     const ui::Theme& theme = widgetTheme(this);
-    const ui::Color sub = theme.text.withAlpha(0.62);
+    const ui::Color sub = widgetstyle::secondary(theme);
     m_downLabel->setColor(ui::ColorRecipe(sub));
     m_upLabel->setColor(ui::ColorRecipe(sub));
 
@@ -189,16 +190,16 @@ void NetworkSpeedWidget::layoutContent()
         return;
 
     const ui::Theme& theme = widgetTheme(this);
-    const ui::Color sub = theme.text.withAlpha(0.62);
+    const ui::Color sub = widgetstyle::secondary(theme);
 
     if (size() == WidgetSize::Small) {
         // "Network" subtitle above a large combined speed label.
-        m_downLabel->setFontSize(11);
+        m_downLabel->setFontSize(widgetstyle::kCaption);
         m_downLabel->setColor(ui::ColorRecipe(sub));
         m_downLabel->setText(tr("Network"));
         m_downLabel->setTextAlignment(ui::Label::TextAlignment::Center);
 
-        m_combined->setFontSize(26);
+        m_combined->setFontSize(28);
         m_combined->setWeight(300);
         m_combined->setTextAlignment(ui::Label::TextAlignment::Center);
 
@@ -227,23 +228,23 @@ void NetworkSpeedWidget::layoutContent()
     const double halfW    = std::floor(content.width / 2.0) - 8;
     const double rightX   = content.x + halfW + 16;
 
-    m_downSpeed->setFontSize(20);
+    m_downSpeed->setFontSize(22);
     m_downSpeed->setWeight(300);
-    m_upSpeed->setFontSize(20);
+    m_upSpeed->setFontSize(22);
     m_upSpeed->setWeight(300);
 
-    m_downLabel->setFontSize(10);
+    m_downLabel->setFontSize(12);
     m_downLabel->setColor(ui::ColorRecipe(sub));
     m_downLabel->setText(tr("Download"));
     m_downLabel->setTextAlignment(ui::Label::TextAlignment::Left);
 
-    m_upLabel->setFontSize(10);
+    m_upLabel->setFontSize(12);
     m_upLabel->setColor(ui::ColorRecipe(sub));
     m_upLabel->setText(tr("Upload"));
     m_upLabel->setTextAlignment(ui::Label::TextAlignment::Left);
 
-    const double labelH = std::max(13.0, m_downLabel->sizeHint().height);
-    const double speedH = std::max(24.0, m_downSpeed->sizeHint().height);
+    const double labelH = std::max(15.0, m_downLabel->sizeHint().height);
+    const double speedH = std::max(26.0, m_downSpeed->sizeHint().height);
     const double blockH = speedH + 4 + labelH;
     const double blockY = content.y + (speedSectionH - blockH) / 2.0;
 
@@ -311,8 +312,9 @@ void NetworkSpeedWidget::paintContent(ui::Painter& painter)
     }
 
     // Medium / Large: mini speed bars + sparkline.
-    const ui::Color rxColor = theme.highlight;
-    const ui::Color txColor = theme.highlight.withAlpha(0.59); // ~150/255
+    const bool mono = widgetMonochrome(this);
+    const ui::Color rxColor = mono ? theme.text : widgetstyle::systemBlue();
+    const ui::Color txColor = mono ? theme.text.withAlpha(0.60) : widgetstyle::systemGreen();
     const ui::Color track   = theme.text.withAlpha(0.12);
 
     // Find max for bar scaling — use the greater of rx and tx independently.
@@ -395,7 +397,7 @@ void NetworkSpeedWidget::paintContent(ui::Painter& painter)
 void NetworkSpeedWidget::retranslateContent()
 {
     const ui::Theme& theme = widgetTheme(this);
-    const ui::Color sub = theme.text.withAlpha(0.62);
+    const ui::Color sub = widgetstyle::secondary(theme);
     m_downLabel->setColor(ui::ColorRecipe(sub));
     m_upLabel->setColor(ui::ColorRecipe(sub));
 

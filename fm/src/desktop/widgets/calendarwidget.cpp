@@ -11,6 +11,7 @@
 
 #include "base/i18n.h"
 #include "base/locale.h"
+#include "desktop/widgets/widgetstyle.h"
 #include "ui/label.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
@@ -55,6 +56,8 @@ public:
         const ui::Theme& theme = widgetTheme(this);
         const ui::Color color = theme.text.withAlpha(m_hovered ? 0.9 : 0.55);
         const ui::RectF rect = localRect();
+        if (m_hovered)
+            painter.fillRoundedRect(rect, 6, theme.text.withAlpha(0.08));
         const double cx = rect.width / 2;
         const double cy = rect.height / 2;
         const double dx = m_forward ? 2.5 : -2.5;
@@ -191,26 +194,40 @@ void CalendarWidget::shiftMonth(int delta)
     showMonth(year, month);
 }
 
+bool CalendarWidget::scroll(const ui::ScrollEvent& event)
+{
+    // Apple's widget is static; keep month browsing on the trackpad without
+    // adding arrow chrome back to the card.
+    if (event.stop || event.deltaY == 0)
+        return false;
+    shiftMonth(event.deltaY > 0 ? 1 : -1);
+    return true;
+}
+
 void CalendarWidget::layoutContent()
 {
     const ui::RectF content = contentRect();
     if (content.width <= 0 || content.height <= 0)
         return;
-    const double titleHeight = 22;
+    const ui::Theme& theme = widgetTheme(this);
+    const double titleHeight = 26;
     const double weekdayHeight = 16;
-    const double arrowsWidth = 20;
-    m_title->setFontSize(12);
-    m_title->setColor(widgetTheme(this).highlight);
-    m_title->setGeometry({content.x, content.y, std::max(0.0, content.width - arrowsWidth * 2), titleHeight});
-    m_previous->setGeometry({content.right() - arrowsWidth * 2, content.y, arrowsWidth, titleHeight});
-    m_next->setGeometry({content.right() - arrowsWidth, content.y, arrowsWidth / 2 + 4, titleHeight});
+    m_previous->setVisible(false);
+    m_next->setVisible(false);
+    m_title->setFontSize(size() == WidgetSize::Small ? 14 : 15);
+    m_title->setWeight(600);
+    m_title->setColor(widgetMonochrome(this) ? theme.text
+                                            : theme.darkMode ? ui::Color {255, 69, 58}
+                                                             : widgetstyle::systemRed());
+    m_title->setGeometry({content.x, content.y, content.width, titleHeight});
 
     const double cellWidth = content.width / 7;
     const double weekdayY = content.y + titleHeight + 4;
     for (int i = 0; i < 7; ++i) {
         ui::Label* weekday = m_weekdays[size_t(i)];
-        weekday->setFontSize(10);
-        weekday->setColor(ui::ColorRecipe(widgetTheme(this).text.withAlpha(0.65)));
+        weekday->setFontSize(11);
+        weekday->setWeight(500);
+        weekday->setColor(ui::ColorRecipe(widgetstyle::secondary(widgetTheme(this))));
         weekday->setGeometry({content.x + i * cellWidth, weekdayY, cellWidth, weekdayHeight});
     }
 
@@ -222,9 +239,9 @@ void CalendarWidget::layoutContent()
         ui::Label* day = m_days[size_t(i)];
         const int row = i / 7;
         const int column = i % 7;
-        day->setFontSize(std::clamp(cellWidth * 0.42, 9.0, 12.0));
+        day->setFontSize(std::clamp(cellWidth * 0.40, 11.0, 13.0));
         day->setWeight(i == m_todayIndex ? 700 : 400);
-        day->setColor(i == m_todayIndex ? std::optional<ui::ColorRecipe>(widgetTheme(this).highlightedText)
+        day->setColor(i == m_todayIndex ? std::optional<ui::ColorRecipe>(ui::Color {255, 255, 255, 255})
                                         : std::nullopt);
         day->setGeometry({content.x + column * cellWidth, gridY + row * cellHeight, cellWidth, cellHeight});
     }
@@ -236,14 +253,16 @@ void CalendarWidget::paintContent(ui::Painter& painter)
     const ui::RectF content = contentRect();
     if (content.width <= 0)
         return;
-    // Today's day gets a faint disc behind its label.
+    // Today's day gets the system red disc, as in Apple's Calendar widget.
     if (m_todayIndex >= 0 && size_t(m_todayIndex) < m_days.size()) {
         const ui::RectF cell = m_days[size_t(m_todayIndex)]->geometry();
-        const double radius = std::min(cell.width, cell.height) * 0.46;
+        const double radius = std::min(cell.width, cell.height) * 0.42;
         const double cx = cell.x + cell.width / 2;
         const double cy = cell.y + cell.height / 2;
         painter.fillEllipse({cx - radius, cy - radius, radius * 2, radius * 2},
-                            theme.highlight);
+                            widgetMonochrome(this) ? theme.text
+                                                   : theme.darkMode ? ui::Color {255, 69, 58}
+                                                                    : widgetstyle::systemRed());
     }
 
 }

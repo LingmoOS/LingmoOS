@@ -8,6 +8,7 @@
 #include "ui/painter.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <ctime>
@@ -20,9 +21,14 @@
 #include "base/i18n.h"
 #include "base/locale.h"
 #include "core/main_loop.h"
+#include "input/seat.h"
+#include "input/xkb_tracker.h"
+#include "shell/shell_data.h"
 #include "shell/shell_window.h"
 #include "shell/wallpaper/wallpaper.h"
 #include "shell/statusbar/clock_format.h"
+#include "shell/statusbar/fcitx_status.h"
+#include "shell/statusbar/shelf_tray.h"
 #include "shell/statusbar/status_bar.h"
 #include "shell/statusbar/device_usage.h"
 #include "shell/statusbar/status_bar_backdrop.h"
@@ -204,6 +210,39 @@ StatusBarWindow::StatusBarWindow(Shell *shell, std::unique_ptr<StatusBar> status
     };
     m_clock->onPreferredWidthChanged = [this] { layoutRow(); };
 
+    // The efficient-mode shelf replaces the tray and the clock with one row of
+    // ChromeOS-style chips; normal mode keeps both and hides this.
+    m_shelfTray = m_root->addChild<ShelfTray>(this);
+    m_shelfTray->setVisible(false);
+    m_shelfTray->onPreferredWidthChanged = [this] { layoutRow(); };
+    m_shelfTray->onChipClicked = [this](ShelfTray::Chip chip) {
+        switch (chip) {
+        case ShelfTray::Chip::Layout:
+            // The fcitx5 tray's left click toggles the input method; without
+            // fcitx the chip has no input method to switch.
+            if (m_fcitx && m_fcitx->available())
+                m_fcitx->toggle();
+            else
+                togglePanel(Panel::ControlCenter);
+            break;
+        case ShelfTray::Chip::Count:
+        case ShelfTray::Chip::Date:
+            togglePanel(Panel::NotificationCenter);
+            break;
+        default:
+            togglePanel(Panel::ControlCenter);
+            break;
+        }
+    };
+
+    if (bus) {
+        m_fcitx = std::make_unique<FcitxStatus>(bus);
+        m_subscriptions.push_back(m_fcitx->changed.connect([this] {
+            updateShelfTray();
+            layoutRow();
+        }));
+    }
+
     m_window->setContentView(std::move(root));
 
     // The clock, in the primary language's words.
@@ -313,6 +352,8 @@ void StatusBarWindow::followDesktopMode(DockSettings &settings, TaskbarHost &tas
         m_notification->setVisible(false);
         m_control->setVisible(!efficient);
         m_volume->setVisible(!efficient);
+        // The tray keeps its own chip on the shelf, three icons wide at most.
+        m_tray->setEfficient(efficient);
         m_statusBar->appMenuRegistrar().setEnabled(!efficient);
         if (wm::StatusItems *items = m_shell->windowManager()
                                              ? m_shell->windowManager()->statusItems()
@@ -321,6 +362,7 @@ void StatusBarWindow::followDesktopMode(DockSettings &settings, TaskbarHost &tas
             items->setBar(host->surface(), host->shellSurface());
         }
         updateClock();
+        updateShelfTray();
         // The recording indicator moves between the clock's plate and the
         // taskbar's capsule with the mode.
         setRecording(m_recordingActive);
@@ -474,6 +516,7 @@ void StatusBarWindow::updateLook()
         icon->updateLook();
     m_recordingItem->updateLook();
     m_clock->updateLook();
+    updateShelfTray();
     m_agentControl->updateLook();
 }
 
@@ -569,7 +612,57 @@ void StatusBarWindow::updateBattery()
 {
     const Battery &battery = m_statusBar->battery();
     m_battery->showBattery(battery, battery.showPercentage());
+    updateShelfTray();
     layoutRow();
+}
+
+std::string StatusBarWindow::keyboardLayoutCode() const
+{
+    std::string name;
+    if (const input::Seat *seat = m_shell ? m_shell->seat() : nullptr) {
+        if (const input::XkbTracker *tracker = seat->xkbTracker())
+            name = tracker->layoutName();
+    }
+    // The tracker compiles xkb's built-in default (us) when the settings say
+    // nothing, and so does the shelf.
+    if (name.empty())
+        return "US";
+    const size_t dash = name.find('-');
+    if (dash != std::string::npos)
+        name.resize(dash);
+    for (char &c : name)
+        c = char(std::toupper(static_cast<unsigned char>(c)));
+    if (name.size() > 3)
+        name.resize(3);
+    return name;
+}
+
+void StatusBarWindow::updateShelfTray()
+{
+    if (!m_shelfTray)
+        return;
+    const Battery &battery = m_statusBar->battery();
+    // The bar's own artwork takes the variant that contrasts with its contents.
+    const std::string variant = lightContents() ? "statusbar/dark/" : "statusbar/light/";
+    m_shelfTray->setBattery(shellDataFile(variant + battery.iconSource()), battery.isAvailable());
+    if (m_fcitx && m_fcitx->available()) {
+        // The icon fcitx5's tray shows; the layout text stays as its fallback.
+        m_shelfTray->setLayoutIcon(m_fcitx->iconName());
+        m_shelfTray->setLayoutCode(m_fcitx->label().empty() ? keyboardLayoutCode() : m_fcitx->label());
+    } else {
+        m_shelfTray->setLayoutIcon(std::string());
+        m_shelfTray->setLayoutCode(efficientMode() ? keyboardLayoutCode() : std::string());
+    }
+    m_shelfTray->updateLook();
+}
+
+void StatusBarWindow::updateNotificationCount()
+{
+    int count = 0;
+    for (StatusBarPanels *panels : m_panels)
+        count = std::max(count, panels->notificationCount());
+    if (m_shelfTray)
+        m_shelfTray->setNotificationCount(count);
 }
 
 void StatusBarWindow::setIndicators(StatusBarIndicators *indicators)
@@ -664,8 +757,10 @@ void StatusBarWindow::updateScale()
         if (item)
             item->setIconWidth(icon);
     }
-    if (m_tray)
+    if (m_tray) {
         m_tray->requestLayout();
+        m_tray->requestPaint();
+    }
     if (m_statusItems)
         m_statusItems->requestLayout();
     if (m_agentControl)
@@ -674,6 +769,10 @@ void StatusBarWindow::updateScale()
         m_recordingItem->requestLayout();
     if (m_clock)
         m_clock->requestLayout();
+    if (m_shelfTray) {
+        updateShelfTray();
+        m_shelfTray->requestLayout();
+    }
     layoutRow();
     updateStatusItemLimits();
 }
@@ -691,17 +790,31 @@ void StatusBarWindow::layoutRow()
             view->setLayoutHints(hints);
     };
     preferred(m_agentControl, m_agentControl->preferredWidth());
-    m_statusItems->setVisible(m_statusItems->count() > 0);
+    m_statusItems->setVisible(!m_efficientMode && m_statusItems->count() > 0);
     preferred(m_statusItems, m_statusItems->preferredWidth());
-    m_tray->setVisible(m_tray->count() > 0);
+    m_tray->setVisible(m_tray->preferredWidth() > 0);
     preferred(m_tray, m_tray->preferredWidth());
     for (StatusIcon *icon : {m_volume, m_network, m_battery, m_control, m_notification})
         preferred(icon, icon->preferredWidth());
     preferred(m_recordingItem, m_recordingItem->preferredWidth());
     preferred(m_clock, m_clock->preferredWidth());
+    m_clock->setVisible(!m_efficientMode);
+    if (m_shelfTray) {
+        m_shelfTray->setVisible(m_efficientMode);
+        preferred(m_shelfTray, m_shelfTray->preferredWidth());
+    }
+    if (m_efficientMode) {
+        // ChromeOS's shelf keeps only its chips on the bar: the tray, the
+        // Wi-Fi and the control icons live in the panels the chips open.
+        for (StatusIcon *icon : {m_volume, m_network, m_battery, m_control, m_notification})
+            icon->setVisible(false);
+    } else {
+        m_control->setVisible(true);
+    }
     if (m_search) {
         m_search->setVisible(m_efficientMode && m_dockSettings
                              && m_dockSettings->taskbarSearch() == DockSettings::SearchShown);
+        m_search->setChipBackground(m_efficientMode);
         preferred(m_search, m_search->preferredWidth());
     }
     activeRoot()->requestLayout();
@@ -713,8 +826,21 @@ void StatusBarWindow::updateClock()
     const auto now = std::chrono::system_clock::now();
     const int64_t seconds = std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count();
     const base::Locale locale(m_statusBar->timeLocale());
-    m_clock->setText(locale.toString(base::DateTime::fromSecondsSinceEpoch(seconds), m_efficientMode ? (m_statusBar->twentyFourTime() ? "HH:mm" : "h:mm AP") : m_statusBar->timeFormat()));
-    m_clock->setDate(m_efficientMode ? locale.toString(base::DateTime::fromSecondsSinceEpoch(seconds), "MMM d") : std::string());
+    const base::DateTime dateTime = base::DateTime::fromSecondsSinceEpoch(seconds);
+    const bool twentyFour = m_statusBar->twentyFourTime();
+    m_clock->setText(locale.toString(dateTime, m_efficientMode ? (twentyFour ? "HH:mm" : "h:mm AP")
+                                                              : m_statusBar->timeFormat()));
+    if (m_shelfTray) {
+        // The shelf separates the date from the time, as ChromeOS does. A month
+        // name that ends in 月 is Chinese, whose date carries its 日.
+        std::string date = locale.toString(dateTime, "MMM d");
+        if (date.find("月") != std::string::npos) {
+            date.erase(std::remove(date.begin(), date.end(), ' '), date.end());
+            date += "日";
+        }
+        m_shelfTray->setTime(locale.toString(dateTime, twentyFour ? "HH:mm" : "h:mm AP"));
+        m_shelfTray->setDate(std::move(date));
+    }
     armClock();
 }
 
@@ -736,7 +862,10 @@ void StatusBarWindow::addPanels(StatusBarPanels *panels)
         return;
     m_panels.push_back(panels);
     m_panelSubscriptions.push_back(panels->panelsChanged.connect([this] { updateChecked(); }));
+    m_panelCountSubscriptions.push_back(
+            panels->notificationCountChanged.connect([this] { updateNotificationCount(); }));
     updateChecked();
+    updateNotificationCount();
 }
 
 void StatusBarWindow::removePanels(StatusBarPanels *panels)
@@ -744,9 +873,12 @@ void StatusBarWindow::removePanels(StatusBarPanels *panels)
     const auto it = std::find(m_panels.begin(), m_panels.end(), panels);
     if (it == m_panels.end())
         return;
-    m_panelSubscriptions.erase(m_panelSubscriptions.begin() + (it - m_panels.begin()));
+    const size_t index = size_t(it - m_panels.begin());
+    m_panelSubscriptions.erase(m_panelSubscriptions.begin() + index);
+    m_panelCountSubscriptions.erase(m_panelCountSubscriptions.begin() + index);
     m_panels.erase(it);
     updateChecked();
+    updateNotificationCount();
 }
 
 StatusBarPanels *StatusBarWindow::panelsFor(Panel panel) const
@@ -760,19 +892,22 @@ StatusBarPanels *StatusBarWindow::panelsFor(Panel panel) const
 
 BarItem *StatusBarWindow::itemFor(Panel panel) const
 {
+    // The shelf's chips stand in for every tray item in efficient mode.
+    if (m_efficientMode && m_shelfTray)
+        return m_shelfTray;
     switch (panel) {
     case Panel::ControlCenter:
-        return m_efficientMode ? static_cast<BarItem *>(m_clock) : m_control;
+        return m_control;
     case Panel::Network:
         return m_network;
     case Panel::Bluetooth:
-        return m_efficientMode ? static_cast<BarItem *>(m_clock) : m_control;
+        return m_control;
     case Panel::Volume:
-        return m_efficientMode ? static_cast<BarItem *>(m_clock) : m_volume;
+        return m_volume;
     case Panel::Battery:
         return m_battery;
     case Panel::NotificationCenter:
-        return static_cast<BarItem *>(m_clock);
+        return m_clock;
     }
     return nullptr;
 }
@@ -784,7 +919,8 @@ void StatusBarWindow::updateChecked()
     for (Panel panel : {Panel::ControlCenter, Panel::Network, Panel::Volume, Panel::Battery,
                         Panel::NotificationCenter}) {
         StatusBarPanels *panels = panelsFor(panel);
-        itemFor(panel)->setChecked(panels && panels->isOpen(panel));
+        if (BarItem *item = itemFor(panel))
+            item->setChecked(panels && panels->isOpen(panel));
     }
 }
 
@@ -798,9 +934,19 @@ void StatusBarWindow::togglePanel(Panel panel)
     if (wasOpen)
         return;
     BarItem *item = itemFor(panel);
-    const ui::PointF origin = item->mapToWindow({0, 0});
+    if (!item)
+        return;
+    ui::RectF shape;
+    if (m_efficientMode && item == m_shelfTray) {
+        // The panel hangs under the chip that opened it, not the whole row.
+        shape = m_shelfTray->chipRect(panel == Panel::NotificationCenter ? ShelfTray::Chip::Date
+                                                                        : ShelfTray::Chip::Time);
+    } else {
+        shape = {0, 0, item->geometry().width, item->geometry().height};
+    }
+    const ui::PointF origin = item->mapToWindow({shape.x, shape.y});
     const base::Rect anchor(int(std::lround(origin.x)), int(std::lround(origin.y)),
-                            int(std::lround(item->geometry().width)), int(std::lround(item->geometry().height)));
+                            int(std::lround(shape.width)), int(std::lround(shape.height)));
     panels->openPanel(panel, activeWindow(), anchor);
 }
 
@@ -816,6 +962,7 @@ void StatusBarWindow::closePopups()
     if (m_menuBar)
         m_menuBar->closeMenu();
     m_tray->closeMenu();
+    m_tray->closeOverflow();
 }
 
 StatusBarMenuBarHost StatusBarWindow::menuBarHost()

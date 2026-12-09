@@ -17,6 +17,16 @@ NotificationUi::NotificationUi(Shell *shell, std::unique_ptr<Notifications> noti
     , m_centre(std::make_unique<NotificationCentre>(shell, m_notifications->history(), m_notifications->banners()))
 {
     m_openChanged = m_centre->openChanged.connect([this] { panelsChanged(); });
+    // The shelf's count chip follows both lists.
+    const auto countChanged = [this] { notificationCountChanged(); };
+    NotificationHistory &history = m_notifications->history();
+    m_countSubscriptions.push_back(history.rowsInserted.connect([countChanged](int, int) { countChanged(); }));
+    m_countSubscriptions.push_back(history.rowsRemoved.connect([countChanged](int, int) { countChanged(); }));
+    m_countSubscriptions.push_back(history.modelReset.connect(countChanged));
+    NotificationBanners &banners = m_notifications->banners();
+    m_countSubscriptions.push_back(banners.rowsInserted.connect([countChanged](int, int) { countChanged(); }));
+    m_countSubscriptions.push_back(banners.rowsRemoved.connect([countChanged](int, int) { countChanged(); }));
+    m_countSubscriptions.push_back(banners.modelReset.connect(countChanged));
 }
 
 NotificationUi::~NotificationUi()
@@ -54,6 +64,11 @@ void NotificationUi::closePanels()
 bool NotificationUi::isOpen(Panel panel) const
 {
     return panel == Panel::NotificationCenter && m_centre->isOpen();
+}
+
+int NotificationUi::notificationCount() const
+{
+    return m_notifications->banners().count() + m_notifications->history().count();
 }
 
 } // namespace Lingmo::Shell

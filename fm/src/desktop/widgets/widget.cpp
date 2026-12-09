@@ -33,6 +33,7 @@
 #include "desktop/widgets/todowidget.h"
 #include "desktop/widgets/launcherwidget.h"
 #include "desktop/widgets/widgetlayer.h"
+#include "desktop/widgets/widgetstyle.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
 #include "ui/window.h"
@@ -59,14 +60,16 @@ ui::Theme widgetTheme(const ui::View* view)
 namespace {
 
 constexpr double kRemoveInset = 8;
-constexpr double kRemoveSize = 18;
+constexpr double kRemoveSize = 22;
 constexpr double kDragDistance = 4;
-constexpr double kContentPaddingX = 14;
-constexpr double kContentPaddingY = 14;
+constexpr double kContentPaddingX = widgetstyle::kPadding;
+constexpr double kContentPaddingY = widgetstyle::kPadding;
 
-ui::PointF removeCentre(const ui::RectF& card)
+ui::PointF removeCentre(const ui::RectF&)
 {
-    return {card.width - kRemoveInset - kRemoveSize / 2, kRemoveInset + kRemoveSize / 2};
+    // macOS puts the edit control at the card's top-left, a white disc with a
+    // dark minus.
+    return {kRemoveInset + kRemoveSize / 2, kRemoveInset + kRemoveSize / 2};
 }
 
 } // namespace
@@ -221,43 +224,50 @@ void DesktopWidget::paint(ui::Painter& painter)
     const ui::RectF card = localRect();
     // The compositor blurs the card's silhouette behind the window; the fill is
     // a light tint over it. Without the blur the card is its own background.
+    // Apple's full-colour widgets read as near-opaque white cards; the glass
+    // only tints them toward the wallpaper.
     ui::Color fill;
-    if (frosted()) fill = theme.darkMode ? ui::Color{24,24,30,80} : ui::Color{255,255,255,70};
-    else fill = theme.darkMode ? ui::Color{38,38,45,255} : ui::Color{248,248,252,255};
+    if (frosted()) fill = theme.darkMode ? ui::Color{28, 28, 30, 220} : ui::Color{255, 255, 255, 225};
+    else fill = theme.darkMode ? ui::Color{28, 28, 30, 255} : ui::Color{255, 255, 255, 255};
     if (m_hovered && !m_dragging)
-        fill = fill.lighter(theme.darkMode ? 1.15 : 1.02);
+        fill = fill.lighter(theme.darkMode ? 1.06 : 1.01);
 
-    // A card under the pointer, and more so while dragged, sits a little
-    // further above the desktop than the resting ones.
-    const double shadowBlur = m_dragging ? 20 : m_hovered ? 14 : 10;
-    const int shadowAlpha = theme.darkMode ? (m_dragging ? 135 : m_hovered ? 110 : 90)
-                                           : (m_dragging ? 85 : m_hovered ? 65 : 45);
+    const double shadowBlur = m_dragging ? 30 : m_hovered ? 24 : 18;
+    const int shadowAlpha = theme.darkMode ? (m_dragging ? 140 : m_hovered ? 110 : 80)
+                                           : (m_dragging ? 80 : m_hovered ? 50 : 30);
     painter.drawShadow(card, kWidgetRadius, shadowBlur, ui::Color {0, 0, 0, uint8_t(shadowAlpha)},
-                       {0, m_dragging ? 8.0 : 3.0});
+                       {0, m_dragging ? 10.0 : m_hovered ? 4.0 : 3.0});
     const ui::Color border = m_editing ? theme.highlight
-            : (m_hovered || m_dragging) ? theme.text.withAlpha(0.22)
-                                        : theme.text.withAlpha(0.10);
+            : (m_hovered || m_dragging) ? theme.text.withAlpha(0.14)
+                                        : theme.text.withAlpha(0.06);
     painter.drawRoundedRect(card, {kWidgetRadius, 0, ui::Corners::Continuous}, fill,
                             m_editing ? 1.5 : 1.0, border);
 
-    if (frosted() && !m_editing) {
-        // A hairline where the light catches the top of the glass.
+    if (!m_editing) {
+        // A hairline where the light catches the top of the card.
+        const int highlightAlpha = frosted() ? (theme.darkMode ? 22 : 60)
+                                             : (theme.darkMode ? 18 : 40);
         painter.drawHorizontalLine(card.x + kWidgetRadius, card.y + 0.5,
                                    std::max(0.0, card.width - kWidgetRadius * 2),
-                                   ui::Color {255, 255, 255, uint8_t(theme.darkMode ? 18 : 72)}, 1);
+                                   ui::Color {255, 255, 255, uint8_t(highlightAlpha)}, 1);
     }
 
     paintContent(painter);
+
+    // Weather, Notes, Clock and Countdown paint their own card background over
+    // the chrome; restore the hover/edit ring on top of it.
+    if (m_hovered || m_dragging || m_editing)
+        painter.drawRoundedRect(card, {kWidgetRadius, 0, ui::Corners::Continuous},
+                                ui::Color {0, 0, 0, 0}, m_editing ? 1.5 : 1.0, border);
 
     if (m_editing) {
         const ui::PointF centre = removeCentre(card);
         const ui::RectF button {centre.x - kRemoveSize / 2, centre.y - kRemoveSize / 2, kRemoveSize,
                                 kRemoveSize};
-        painter.fillEllipse(button, ui::Color {0, 0, 0, 145});
-        painter.drawLine({centre.x - 3, centre.y - 3}, {centre.x + 3, centre.y + 3},
-                         ui::Color {255, 255, 255, 235}, 1.5);
-        painter.drawLine({centre.x + 3, centre.y - 3}, {centre.x - 3, centre.y + 3},
-                         ui::Color {255, 255, 255, 235}, 1.5);
+        painter.fillEllipse(button, ui::Color {255, 255, 255, 238});
+        painter.strokeRoundedRect(button, button.height / 2, ui::Color {0, 0, 0, 34}, 1);
+        painter.drawHorizontalLine(button.x + 6, std::round(button.y + button.height / 2),
+                                   std::max(0.0, button.width - 12), ui::Color {38, 38, 40, 235}, 2);
     }
 }
 

@@ -39,6 +39,8 @@ public:
 
     // After the user changed the state.
     std::function<void(bool checked)> onToggled;
+    // What the user's press does, for an accessibility action.
+    void activate() { toggle(); }
 
 protected:
     // A switch's padding is horizontal only without text, and its indicator

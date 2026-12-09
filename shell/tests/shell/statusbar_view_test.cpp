@@ -31,6 +31,7 @@
 #include "shell/shell_data.h"
 #include "shell/shell_window.h"
 #include "shell/statusbar/bar_item.h"
+#include "shell/dock/dock_icon.h"
 #include "shell/statusbar/battery.h"
 #include "shell/statusbar/dbus_menu_popup.h"
 #include "shell/statusbar/device_usage.h"
@@ -38,6 +39,7 @@
 #include "shell/statusbar/status_bar_backdrop.h"
 #include "shell/wallpaper/wallpaper.h"
 #include "shell/statusbar/status_bar_window.h"
+#include "shell/statusbar/shelf_tray.h"
 #include "shell/statusbar/status_icon.h"
 #include "shell/statusbar/status_items_view.h"
 #include "shell/statusbar/system_tray_view.h"
@@ -47,6 +49,7 @@
 #include "temporary_directory.h"
 #include "ui/bitmap.h"
 #include "ui/embedded_window.h"
+#include "ui/image.h"
 #include "ui/menu.h"
 #include "wm/status_items.h"
 #include "wm/window.h"
@@ -107,9 +110,16 @@ public:
     }
 
     bool isOpen(Panel panel) const override { return m_isOpen && m_open == panel; }
+    int notificationCount() const override { return notificationCountValue; }
+    void setNotificationCount(int count)
+    {
+        notificationCountValue = count;
+        notificationCountChanged();
+    }
 
     std::vector<Panel> opened;
     int closes = 0;
+    int notificationCountValue = 0;
     shell::ShellWindow *lastBar = nullptr;
     base::Rect lastAnchor;
 
@@ -181,6 +191,22 @@ protected:
     {
         const ui::PointF origin = view->mapToWindow({0, 0});
         return {origin.x, origin.y, view->geometry().width, view->geometry().height};
+    }
+
+    // The dark strokes along one row of an image: a bullseye shows four (each
+    // ring's two sides), a plain circle only two.
+    static int darkRuns(const ui::Image &image, int y, int from, int to)
+    {
+        int runs = 0;
+        bool dark = false;
+        for (int x = std::max(0, from); x < std::min(to, image.width()); ++x) {
+            const ui::Color color = image.pixel(x, y);
+            const bool nowDark = int(color.r) + color.g + color.b < 3 * 140;
+            if (nowDark && !dark)
+                ++runs;
+            dark = nowDark;
+        }
+        return runs;
     }
 };
 
@@ -771,6 +797,8 @@ TEST_F(StatusBarViewTest, EfficientModeMovesSystemItemsBesideTheDockAndRestoresT
     bar->setIndicators(&indicators);
     FakePanels panels;
     panels.notifications = true;
+    // One notification, so the shelf's count chip is part of the capture.
+    panels.setNotificationCount(1);
     bar->addPanels(&panels);
     const base::Rect normalDockGeometry = dock->window()->geometry();
     for (int repeat = 0; repeat < 3; ++repeat) {
@@ -786,20 +814,33 @@ TEST_F(StatusBarViewTest, EfficientModeMovesSystemItemsBesideTheDockAndRestoresT
         EXPECT_EQ(right.height(), 1);
         EXPECT_EQ(dock->panelRect().width(), left.width());
         EXPECT_EQ(dock->cornerRadius(), shell::DockSettings::kDefaultTaskbarHeight / 2);
+        EXPECT_TRUE(bar->statusItems()->window());
         EXPECT_EQ(bar->statusItems()->window(), dock->window()->window());
         EXPECT_EQ(shell->workArea(*shell->output({})), base::Rect(0, 0, 1440, 908));
         const auto firstApp = dock->applicationIcon("files")->geometry();
         const auto lastApp = dock->applicationIcon("settings")->geometry();
         EXPECT_NEAR(720, (firstApp.x + firstApp.width / 2 + lastApp.x + lastApp.width / 2) / 2, 1);
-        EXPECT_TRUE(bar->clock()->isVisible());
-        // ChromeOS-style efficient-mode shelf hides the notification icon; the
-        // clock now opens the notification centre instead.
+        // The launcher's chip carries a single ring: two dark strokes across
+        // its middle, not the four of two concentric rings.
+        auto *launcherIcon = dock->applicationIcon(shell::DockModel::kLauncherId);
+        ASSERT_NE(nullptr, launcherIcon);
+        const ui::RectF launcher = onScreen(launcherIcon);
+        EXPECT_EQ(2, darkRuns(dock->window()->window()->grab(), int(launcher.y + launcher.height / 2),
+                              int(launcher.x) + 5, int(launcher.x + launcher.width) - 5));
+        // The shelf replaces the clock and the tray with its chips.
+        EXPECT_FALSE(bar->clock()->isVisible());
+        EXPECT_TRUE(bar->shelfTray()->isVisible());
+        EXPECT_GT(bar->shelfTray()->chipRect(shell::ShelfTray::Chip::Count).width, 0);
         EXPECT_FALSE(bar->notificationIcon()->isVisible());
+        EXPECT_FALSE(bar->networkIcon()->isVisible());
+        EXPECT_FALSE(bar->batteryIcon()->isVisible());
         bar->togglePanel(Panel::NotificationCenter);
         EXPECT_EQ(panels.opened.back(), Panel::NotificationCenter);
         EXPECT_EQ(panels.lastBar, dock->window());
-        EXPECT_EQ(panels.lastAnchor.height(), shell::DockSettings::kDefaultTaskbarHeight);
-        EXPECT_TRUE(bar->clock()->isChecked());
+        // The panel hangs under the date chip, not the whole bar.
+        EXPECT_GT(panels.lastAnchor.height(), 0);
+        EXPECT_LT(panels.lastAnchor.height(), shell::DockSettings::kDefaultTaskbarHeight);
+        EXPECT_TRUE(bar->shelfTray()->isChecked());
         const char *captures = std::getenv("LINGMO_TASKBAR_CAPTURES");
         if (captures && repeat == 0) {
             std::filesystem::create_directories(captures);
@@ -810,6 +851,8 @@ TEST_F(StatusBarViewTest, EfficientModeMovesSystemItemsBesideTheDockAndRestoresT
         frame();
         EXPECT_FALSE(panels.isOpen(Panel::NotificationCenter));
         EXPECT_FALSE(bar->notificationIcon()->isVisible());
+        EXPECT_TRUE(bar->clock()->isVisible());
+        EXPECT_FALSE(bar->shelfTray()->isVisible());
         EXPECT_EQ(bar->window()->geometry(), base::Rect(0, 0, 1440, 32));
         EXPECT_EQ(dock->window()->geometry(), normalDockGeometry);
         EXPECT_EQ(bar->statusItems()->window(), bar->window()->window());
@@ -820,6 +863,27 @@ TEST_F(StatusBarViewTest, EfficientModeMovesSystemItemsBesideTheDockAndRestoresT
     test::runFor(std::chrono::milliseconds(20)); frame();
     EXPECT_EQ(bar->window()->geometry().bottom(), 800);
     EXPECT_EQ(dock->window()->geometry().right(), bar->window()->geometry().x());
+
+    // The count chip follows the panels' notifications, and disappears at none.
+    panels.setNotificationCount(0);
+    frame();
+    EXPECT_DOUBLE_EQ(0, bar->shelfTray()->chipRect(shell::ShelfTray::Chip::Count).width);
+    panels.setNotificationCount(2);
+    frame();
+    EXPECT_GT(bar->shelfTray()->chipRect(shell::ShelfTray::Chip::Count).width, 0);
+
+    // Clicking a chip opens its panel under that chip.
+    const auto clickChip = [&](shell::ShelfTray::Chip chip) {
+        const ui::RectF rect = bar->shelfTray()->chipRect(chip);
+        const ui::PointF at = bar->shelfTray()->mapToWindow({rect.x + rect.width / 2, rect.y + rect.height / 2});
+        const base::Point origin = dock->window()->geometry().topLeft();
+        click(origin.x() + at.x, origin.y() + at.y);
+    };
+    clickChip(shell::ShelfTray::Chip::Date);
+    EXPECT_EQ(Panel::NotificationCenter, panels.opened.back());
+    clickChip(shell::ShelfTray::Chip::Time);
+    EXPECT_EQ(Panel::ControlCenter, panels.opened.back());
+
     bar->setIndicators(nullptr);
     bar->removePanels(&panels);
 }
@@ -852,8 +916,8 @@ TEST_F(StatusBarViewTest, EfficientModeRecordingShowsACapsuleBesideTheTrayAndKee
     ASSERT_NE(nullptr, capsule);
     EXPECT_TRUE(capsule->isRecording());
     EXPECT_TRUE(capsule->isVisible());
-    // Right of the tray, left of the clock, filling the bar's height.
-    EXPECT_LT(capsule->geometry().x, bar->clock()->geometry().x);
+    // Right of the tray, left of the shelf's chips, filling the bar's height.
+    EXPECT_LT(capsule->geometry().x, bar->shelfTray()->geometry().x);
     EXPECT_GT(capsule->geometry().width, 0);
     EXPECT_EQ(shell::DockSettings::kDefaultTaskbarHeight, capsule->geometry().height);
 
@@ -898,7 +962,8 @@ TEST_F(StatusBarViewTest, EfficientModeScalesTheTrayWithTheTaskbar)
     dock->dock().settings().setEfficientMode(true);
     frame();
 
-    const double trayBefore = bar->volumeIcon()->preferredWidth();
+    const double trayBefore = bar->shelfTray()->preferredWidth();
+    const double layoutBefore = bar->shelfTray()->chipRect(shell::ShelfTray::Chip::Layout).width;
     // The search button is the taskbar's, and it grows with the bar too.
     dock->dock().settings().setTaskbarSearch(shell::DockSettings::SearchShown);
     frame();
@@ -906,8 +971,9 @@ TEST_F(StatusBarViewTest, EfficientModeScalesTheTrayWithTheTaskbar)
     const double searchBefore = bar->searchIcon()->preferredWidth();
     dock->dock().settings().setTaskbarHeight(80);
     frame();
-    // The tray's icon and the space around it grow with the bar.
-    EXPECT_GT(bar->volumeIcon()->preferredWidth(), trayBefore);
+    // The shelf's chips and the search button grow with the bar.
+    EXPECT_GT(bar->shelfTray()->preferredWidth(), trayBefore);
+    EXPECT_GT(bar->shelfTray()->chipRect(shell::ShelfTray::Chip::Layout).width, layoutBefore);
     EXPECT_GT(bar->searchIcon()->preferredWidth(), searchBefore);
     const char *captures = std::getenv("LINGMO_TASKBAR_CAPTURES");
     if (captures) {
@@ -917,8 +983,65 @@ TEST_F(StatusBarViewTest, EfficientModeScalesTheTrayWithTheTaskbar)
 
     dock->dock().settings().setTaskbarHeight(52);
     frame();
-    EXPECT_DOUBLE_EQ(trayBefore, bar->volumeIcon()->preferredWidth());
+    EXPECT_DOUBLE_EQ(trayBefore, bar->shelfTray()->preferredWidth());
 
     bar->setIndicators(nullptr);
     frame();
+}
+
+TEST_F(StatusBarViewTest, EfficientModePutsTheTrayInOneChipUpToThreeItems)
+{
+    directory.write("shell.conf", "[Dock]\nPinned=files\n");
+    auto backend = std::make_unique<shell::Dock>(sessionBus(), shell->tasks(), shell->launcher(),
+        directory.filePath("shell.conf"));
+    auto *dock = shell->addComponent(std::make_unique<shell::DockWindow>(shell.get(), std::move(backend)));
+    ASSERT_TRUE(test::runUntil([&] { return dock->dock().settings().isReady(); }));
+    bar->followDesktopMode(dock->dock().settings(), *dock);
+    auto connection = bar->taskbarWidthChanged.connect([&](int width) { dock->setTaskbarRightWidth(width); });
+    dock->setTaskbarRightWidth(bar->taskbarWidth());
+
+    ASSERT_TRUE(bar->statusBar().registerServices());
+    std::vector<std::unique_ptr<test::DBusTestClient>> clients;
+    std::vector<std::unique_ptr<test::FakeTrayItem>> items;
+    const auto addItem = [&](const std::string &id) {
+        auto client = std::make_unique<test::DBusTestClient>();
+        auto item = std::make_unique<test::FakeTrayItem>(client->connection.get());
+        item->id = id;
+        item->iconName = "no-such-icon-anywhere";
+        client->call("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher",
+                     "org.kde.StatusNotifierWatcher", "RegisterStatusNotifierItem",
+                     std::string("/StatusNotifierItem"));
+        items.push_back(std::move(item));
+        clients.push_back(std::move(client));
+    };
+    addItem("one");
+    addItem("two");
+    ASSERT_TRUE(test::runUntil([&] { return bar->tray()->count() == 2; }));
+    dock->dock().settings().setEfficientMode(true);
+    frame();
+
+    // One chip as wide as its items: no overflow while they fit.
+    const double itemWidth = bar->tray()->itemWidth();
+    EXPECT_DOUBLE_EQ(itemWidth * 2, bar->tray()->preferredWidth());
+    EXPECT_TRUE(bar->tray()->isVisible());
+    if (const char *captures = std::getenv("LINGMO_TASKBAR_CAPTURES")) {
+        std::filesystem::create_directories(captures);
+        EXPECT_TRUE(dock->window()->window()->grab().savePng(std::string(captures) + "/tray-two.png"));
+    }
+
+    // Past three, the chip keeps one slot for the pile icon.
+    addItem("three");
+    addItem("four");
+    ASSERT_TRUE(test::runUntil([&] { return bar->tray()->count() == 4; }));
+    frame();
+    EXPECT_DOUBLE_EQ(itemWidth, bar->tray()->preferredWidth());
+    if (const char *captures = std::getenv("LINGMO_TASKBAR_CAPTURES")) {
+        std::filesystem::create_directories(captures);
+        EXPECT_TRUE(dock->window()->window()->grab().savePng(std::string(captures) + "/tray-pile.png"));
+    }
+
+    // Leaving the mode gives the tray its own slots back.
+    dock->dock().settings().setEfficientMode(false);
+    frame();
+    EXPECT_GT(bar->tray()->preferredWidth(), itemWidth);
 }

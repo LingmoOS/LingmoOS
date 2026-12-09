@@ -11,6 +11,7 @@
 
 #include "base/i18n.h"
 #include "base/locale.h"
+#include "desktop/widgets/widgetstyle.h"
 #include "ui/label.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
@@ -84,9 +85,11 @@ SystemWidget::SystemWidget(WidgetLayer& layer, WidgetSize size)
 {
     setName("system-widget");
     m_cpu = addChild<ui::Label>();
+    m_cpuValue = addChild<ui::Label>();
     m_memory = addChild<ui::Label>();
-    m_cpu->setWeight(600);
-    m_memory->setWeight(600);
+    m_memoryValue = addChild<ui::Label>();
+    m_cpuValue->setTextAlignment(ui::Label::TextAlignment::Right);
+    m_memoryValue->setTextAlignment(ui::Label::TextAlignment::Right);
 
     m_timer.setInterval(std::chrono::seconds(1));
     m_timer.setSingleShot(false);
@@ -110,8 +113,10 @@ void SystemWidget::sample()
     m_memoryUsage = readMemory();
 
     const base::Locale& locale = base::Locale::system();
-    m_cpu->setText(std::string(tr("CPU")) + " " + percentText(locale, m_cpuUsage));
-    m_memory->setText(std::string(tr("Memory")) + " " + percentText(locale, m_memoryUsage));
+    m_cpu->setText(tr("CPU"));
+    m_cpuValue->setText(percentText(locale, m_cpuUsage));
+    m_memory->setText(tr("Memory"));
+    m_memoryValue->setText(percentText(locale, m_memoryUsage));
     requestLayout();
     requestPaint();
 }
@@ -121,28 +126,40 @@ void SystemWidget::layoutContent()
     const ui::RectF content = contentRect();
     if (content.width <= 0 || content.height <= 0)
         return;
-    const double labelHeight = size()==WidgetSize::Small ? 24 : 28;
-    const double rowHeight = labelHeight + 4 + kBarHeight;
-    const double gap = std::max(14.0, content.height * 0.18);
-    m_cpu->setFontSize(size() == WidgetSize::Small ? 14 : 18);
-    m_cpu->setWeight(600);
-    m_memory->setFontSize(size() == WidgetSize::Small ? 14 : 18);
-    m_memory->setWeight(600);
-    m_cpu->setGeometry({content.x, content.y, content.width, labelHeight});
-    m_cpuBar = {content.x, content.y + labelHeight + 4, content.width, kBarHeight};
-    const double memY = content.y + rowHeight + gap;
-    m_memory->setGeometry({content.x, memY, content.width,
-                           std::max(0.0, content.bottom() - memY - kBarHeight - 4)});
-    m_memoryBar = {content.x, std::min(memY + labelHeight + 4, content.bottom() - kBarHeight),
-                   content.width, kBarHeight};
+    const ui::Theme& theme = widgetTheme(this);
+    const bool small = size() == WidgetSize::Small;
+    const double labelHeight = small ? 20 : 22;
+    const double rowHeight = labelHeight + 5 + kBarHeight;
+    const double gap = std::max(12.0, (content.height - rowHeight * 2) / 3.0);
+    const double firstY = content.y + gap;
+    const double secondY = firstY + rowHeight + gap;
+
+    const double labelWidth = content.width * 0.58;
+    const double valueX = content.x + content.width * 0.38;
+    const double valueWidth = content.width - content.width * 0.38;
+
+    for (ui::Label* label : {m_cpu, m_memory})
+        widgetstyle::applyCaption(label, theme, small ? widgetstyle::kCaption : widgetstyle::kCaptionLarge);
+    for (ui::Label* value : {m_cpuValue, m_memoryValue}) {
+        value->setFontSize(small ? 15 : 18);
+        value->setWeight(600);
+        value->setVerticallyCentered(true);
+    }
+
+    m_cpu->setGeometry({content.x, firstY, labelWidth, labelHeight});
+    m_cpuValue->setGeometry({valueX, firstY, valueWidth, labelHeight});
+    m_cpuBar = {content.x, firstY + labelHeight + 5, content.width, kBarHeight};
+
+    m_memory->setGeometry({content.x, secondY, labelWidth, labelHeight});
+    m_memoryValue->setGeometry({valueX, secondY, valueWidth, labelHeight});
+    m_memoryBar = {content.x, secondY + labelHeight + 5, content.width, kBarHeight};
 }
 
 void SystemWidget::paintContent(ui::Painter& painter)
 {
     const ui::Theme& theme = widgetTheme(this);
     const ui::Color track = theme.text.withAlpha(0.14);
-    const ui::Color fill = theme.highlight;
-    const auto bar = [&painter, &track, &fill](const ui::RectF& rect, double value) {
+    const auto bar = [&painter, &track](const ui::RectF& rect, double value, ui::Color fill) {
         if (rect.width <= 0)
             return;
         painter.fillRoundedRect(rect, rect.height / 2, track);
@@ -151,8 +168,9 @@ void SystemWidget::paintContent(ui::Painter& painter)
         if (filled.width > 0)
             painter.fillRoundedRect(filled, rect.height / 2, fill);
     };
-    bar(m_cpuBar, m_cpuUsage);
-    bar(m_memoryBar, m_memoryUsage);
+    const bool mono = widgetMonochrome(this);
+    bar(m_cpuBar, m_cpuUsage, mono ? theme.text : widgetstyle::systemBlue());
+    bar(m_memoryBar, m_memoryUsage, mono ? theme.text : widgetstyle::systemGreen());
 }
 
 } // namespace fm

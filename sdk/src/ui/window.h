@@ -150,6 +150,7 @@ public:
     Window& operator=(const Window&) = delete;
 
     void setTitle(const std::string& title);
+    const std::string& title() const;
     void setMinimumSize(SizeF size);
     void setMaximumSize(SizeF size);
     // The size the window asks for when the compositor leaves it the choice.
@@ -328,6 +329,9 @@ public:
     void requestPaint();
 
     View* focusView() const { return m_focusView; }
+    // The keyboard focus moved from one view to another, either of which may
+    // be null. The accessibility bridge listens; an application need not.
+    void addFocusViewChangedCallback(std::function<void(View* previous, View* now)> callback);
     // Runs when no view takes the key. The key is lower case, as in KeyEvent.
     int addShortcut(uint32_t modifiers, uint32_t key, std::function<void()> action);
     void removeShortcut(int id);

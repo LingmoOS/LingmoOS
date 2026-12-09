@@ -30,6 +30,8 @@ public:
     static constexpr double kItemGap = 12;
     static constexpr double kHighlightGap = 6;
     static constexpr double kSmallSpacing = 6;
+    // The taskbar's height at scale 1, where its chips' metrics come from.
+    static constexpr double kTaskbarHeight = 52;
 
     virtual ~BarContext() = default;
 
@@ -39,6 +41,8 @@ public:
     double scale() const { return m_scale; }
     void setScale(double scale) { m_scale = std::clamp(scale, 0.5, 2.0); }
     double iconSize() const { return kIconSize * m_scale; }
+    // The height the scale stands for; the efficient-mode chips derive from it.
+    double taskbarHeight() const { return kTaskbarHeight * m_scale; }
     double edgeMargin() const { return kEdgeMargin * m_scale; }
     double itemGap() const { return kItemGap * m_scale; }
     double highlightGap() const { return kHighlightGap * m_scale; }

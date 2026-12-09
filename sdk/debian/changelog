@@ -1,3 +1,27 @@
+lingmo-sdk (5.5.1+lingmo5u1) unstable; urgency=high
+
+  * Restore the class layout of View and Window. 5.5.0 added the
+    accessibility text and the focus listener as members without changing the
+    soname, so applications built against 5.3.x allocated the older, smaller
+    objects while liblingmo-sdk.so.1 wrote past them, and every such
+    application aborted at startup with a corrupted heap. The text and the
+    listener are now kept beside the objects, so existing binaries work with
+    this library again and the accessibility features stay.
+
+ -- Lingmo OS Team <team@lingmo.org>  Mon, 08 Dec 2026 23:20:00 +0800
+
+lingmo-sdk (5.5.0+lingmo5u1) unstable; urgency=medium
+
+  * Views publish an accessibility tree on the AT-SPI bus: each control's
+    role, name, description, focus, enabled and checked state, and the actions
+    it supports, so a screen reader such as Orca can read and drive an
+    application. A window announces focus changes, an icon-only control can
+    name itself, and a switch exposes its press as an accessible action.
+    Connections can open an arbitrary D-Bus address, as the accessibility bus
+    requires.
+
+ -- Lingmo OS Team <team@lingmo.org>  Mon, 08 Dec 2026 18:30:00 +0800
+
 lingmo-sdk (5.4.0+lingmo5u1) unstable; urgency=medium
 
   * Switches can be drawn by lingmo-graphics' CSS reference control when its
@@ -6,6 +30,15 @@ lingmo-sdk (5.4.0+lingmo5u1) unstable; urgency=medium
     used, so the fallback is automatic and applies to every application.
 
  -- Lingmo OS Team <team@lingmo.org>  Mon, 08 Dec 2026 00:00:00 +0800
+
+lingmo-sdk (5.3.1+lingmo5u1) unstable; urgency=medium
+
+  * A rounded rectangle's border stays concentric with its fill: the corner
+    radius now follows the inset, so a pill with a one-pixel border (a search
+    field, for instance) keeps an even edge around its rounded ends instead
+    of a thicker one. The CPU and the GPU shader paths agree.
+
+ -- LingmoOS Contributors <contact@lingmo.org>  Sat, 06 Dec 2026 00:00:00 +0800
 
 lingmo-sdk (5.3.0+lingmo5u1) unstable; urgency=medium
 

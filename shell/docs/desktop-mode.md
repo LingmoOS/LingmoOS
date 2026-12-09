@@ -46,11 +46,31 @@ while efficient mode is active. The taskbar reuses the dock's own
 magnification, scaling icons about their centre inside the plate rather than
 lifting them out of the bar, so the bar keeps its height. `TaskbarIconSize` is
 the value at the 52 px baseline height; changing `TaskbarHeight` scales the
-application icons and the status area's tray, clock and recording items from
-that baseline, so the bar never grows around icons pinned to one size.
+application icons and the status area's chips and recording capsule from that
+baseline, so the bar never grows around icons pinned to one size.
 `Dock/TaskbarSearch` shows a search button at the status end; it opens Lingmo
 Search (`org.lingmo.Search`, toggled with a shell activation token) rather
 than the launcher's own field.
+
+The status end is one row of ChromeOS-style chips on the glass, in place of
+the tray and the clock: a circular keyboard-layout chip, the notification
+count on a dark badge, the date (its 日 included in Chinese), and the time
+with a drop-down arrow and the battery glyph. The layout chip reads fcitx5's
+D-Bus controller: it draws the icon of the current input method (or of the
+group's default layout while none is focused), and clicking it toggles the
+input method as fcitx5's own tray item does. The Wi-Fi and battery icons are
+not drawn; they stay in the panels. The date and the count open the
+notification centre, the time opens the control centre, and each panel hangs
+under its own chip rather than under the whole bar. The applications' tray
+keeps its own chip here: up to three StatusNotifierItems sit side by side,
+and past three the chip shows a pile of two sheets, which opens a popup
+above with all of them. fcitx5's tray item stays out of that pile, its
+layout chip is the input method's. The search button, when shown, wears the
+same chip.
+
+The launcher at the other end is the same chip as a circle with a single
+ring on it, rather than the launchpad artwork; the chip does not magnify, so
+the ring never leaves it.
 
 The launcher in efficient mode is a shelf-anchored panel above the taskbar,
 not a full-screen wallpaper sheet: half the output wide and as tall as the
@@ -65,7 +85,7 @@ its search field spans the panel with its placeholder at the left edge, and
 the names and page dots take the ink that contrasts with the light surface
 instead of the launcher's usual white.
 
-Screen recording is shown as a capsule right of the tray: the stop glyph and
+Screen recording is shown as a capsule right of the chips: the stop glyph and
 the elapsed time on a pulsing red plate, which stops the recording when
 clicked. The clock keeps its normal colours on the taskbar; only normal mode
 paints the clock's red capsule.

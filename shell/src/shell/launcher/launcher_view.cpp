@@ -378,16 +378,6 @@ void LauncherView::setCompact(bool compact)
     requestPaint();
 }
 
-void LauncherView::setPanelOpacity(double opacity)
-{
-    opacity = std::clamp(opacity, 0.0, 1.0);
-    if (opacity == m_panelOpacity)
-        return;
-    m_panelOpacity = opacity;
-    if (m_compact)
-        requestPaint();
-}
-
 void LauncherView::setShown(bool shown)
 {
     if (shown == m_shown)
@@ -522,14 +512,11 @@ void LauncherView::paint(ui::Painter &painter)
 {
     const ui::RectF bounds = localRect();
     if (m_compact) {
-        // A shelf-anchored panel, as ChromeOS's launcher: the same frosted
-        // glass as the taskbar, so the desktop shows through it instead of a
-        // white sheet. The larger corner and the hairline rim read as a sheet
-        // lifted off the desktop rather than a bar continuing it.
+        // A shelf-anchored panel, as ChromeOS's launcher: an opaque rounded
+        // surface. A translucent fill over the compositor's blur repaints the
+        // whole panel every frame, which reads as flicker while it is open.
         const ui::Color ink = compactPanelColor();
-        ui::Color panel = ink;
-        panel.a = uint8_t(std::lround(255 * m_panelOpacity));
-        painter.fillRoundedRect(bounds, kCompactPanelRadius, panel);
+        painter.fillRoundedRect(bounds, kCompactPanelRadius, ink);
         painter.strokeRoundedRect(bounds.adjusted(0.5, 0.5, -0.5, -0.5), kCompactPanelRadius - 0.5,
                                   launcherInkOn(ink, 0.07), 1);
         return;

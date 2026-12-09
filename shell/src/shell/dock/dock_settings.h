@@ -36,9 +36,9 @@ public:
     // The icon size the dock's metrics scale from.
     static constexpr int kBaseIconSize = 54;
     // The icon size of the efficient taskbar, where the bar is a full-width
-    // strip rather than a floating dock. The settings page may change it
-    // within these bounds.
-    static constexpr int kTaskbarIconSize = 32;
+    // strip rather than a floating dock. It is fixed at the smallest size;
+    // the bar is read at a glance, not reached into.
+    static constexpr int kTaskbarIconSize = 24;
     static constexpr int kMinTaskbarIconSize = 24;
     static constexpr int kMaxTaskbarIconSize = 48;
 

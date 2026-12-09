@@ -55,51 +55,57 @@ public:
 
     float at(Vec p, float inset) const
     {
-        const float distance = roundedDistance(p) + inset;
+        // The radius follows the inset: an inner outline (a border) has a
+        // smaller corner radius than the shape it sits inside, so the two
+        // stay concentric and the border is even around the corner. The
+        // continuous profile keeps its own radius, which the inset does not
+        // scale.
+        const Vec r = m_continuous ? m_r : m_r - Vec{inset, inset};
+        const float distance = roundedDistance(p, r) + inset;
         if (distance < -1)
             return 1;
         if (distance > 1)
             return 0;
-        const Vec corner = absolute(p - m_half) - m_half + m_r;
-        if (minimum(m_r) <= 0 || minimum(corner) < -0.5f)
-            return tangentCoverage(p, inset, 1);
-        return 0.25f * (tangentCoverage(p + Vec{-0.25f, -0.25f}, inset, 0.5f)
-                        + tangentCoverage(p + Vec{0.25f, -0.25f}, inset, 0.5f)
-                        + tangentCoverage(p + Vec{-0.25f, 0.25f}, inset, 0.5f)
-                        + tangentCoverage(p + Vec{0.25f, 0.25f}, inset, 0.5f));
+        const Vec corner = absolute(p - m_half) - m_half + r;
+        if (minimum(r) <= 0 || minimum(corner) < -0.5f)
+            return tangentCoverage(p, r, inset, 1);
+        return 0.25f * (tangentCoverage(p + Vec{-0.25f, -0.25f}, r, inset, 0.5f)
+                        + tangentCoverage(p + Vec{0.25f, -0.25f}, r, inset, 0.5f)
+                        + tangentCoverage(p + Vec{-0.25f, 0.25f}, r, inset, 0.5f)
+                        + tangentCoverage(p + Vec{0.25f, 0.25f}, r, inset, 0.5f));
     }
 
 private:
-    Vec cornerNormal(Vec corner) const
+    Vec cornerNormal(Vec corner, Vec r) const
     {
         if (!m_continuous)
             return normalize(corner);
-        const Vec q = corner / m_r;
-        return normalize(q * q / m_r);
+        const Vec q = corner / r;
+        return normalize(q * q / r);
     }
 
-    float roundedDistance(Vec p) const
+    float roundedDistance(Vec p, Vec r) const
     {
         const Vec edge = absolute(p - m_half) - m_half;
-        const Vec d = edge + m_r;
-        if (minimum(m_r) <= 0 || minimum(d) <= 0)
+        const Vec d = edge + r;
+        if (minimum(r) <= 0 || minimum(d) <= 0)
             return std::max(edge.x, edge.y);
         if (!m_continuous)
-            return length(d) - m_r.x;
-        const Vec q = d / m_r;
+            return length(d) - r.x;
+        const Vec q = d / r;
         const Vec q2 = q * q;
         const float l = std::pow(q2.x * q.x + q2.y * q.y, 1.0f / 3.0f);
-        return (l - 1) * l * l / length(q2 / m_r);
+        return (l - 1) * l * l / length(q2 / r);
     }
 
-    float tangentCoverage(Vec p, float inset, float pixelSize) const
+    float tangentCoverage(Vec p, Vec r, float inset, float pixelSize) const
     {
         const Vec edge = absolute(p - m_half) - m_half;
-        const Vec corner = edge + m_r;
+        const Vec corner = edge + r;
         Vec normal = edge.x > edge.y ? Vec{1, 0} : Vec{0, 1};
-        if (minimum(m_r) > 0 && minimum(corner) > 0)
-            normal = cornerNormal(corner);
-        const float t = -roundedDistance(p) - inset;
+        if (minimum(r) > 0 && minimum(corner) > 0)
+            normal = cornerNormal(corner, r);
+        const float t = -roundedDistance(p, r) - inset;
         const Vec extent = absolute(normal) * (0.5f * pixelSize);
         const float a = std::max(extent.x, extent.y);
         const float b = std::min(extent.x, extent.y);
@@ -180,11 +186,13 @@ float2 shapeSize()
     return max(size + 2.0 * shapeInset, float2(0.0));
 }
 
-float2 cornerExtent(float2 halfSize)
+float2 cornerExtent(float2 halfSize, float inset)
 {
     if (continuous > 0.5)
         return clamp(float2(radius * 1.5), float2(0.0), halfSize);
-    return float2(clamp(radius, 0.0, min(halfSize.x, halfSize.y)));
+    // A circular corner's radius shrinks as the shape is inset, so an inner
+    // outline stays concentric with the one around it.
+    return float2(clamp(radius - inset, 0.0, min(halfSize.x, halfSize.y)));
 }
 
 float2 cornerNormal(float2 corner, float2 r)
@@ -194,10 +202,9 @@ float2 cornerNormal(float2 corner, float2 r)
     return normalize(corner);
 }
 
-float roundedDistance(float2 p)
+float roundedDistance(float2 p, float2 r)
 {
     float2 halfSize = shapeSize() * 0.5;
-    float2 r = cornerExtent(halfSize);
     float2 edge = abs(p - halfSize) - halfSize;
     float2 d = edge + r;
     if (min(r.x, r.y) <= 0.0 || min(d.x, d.y) <= 0.0)
@@ -209,16 +216,15 @@ float roundedDistance(float2 p)
     return (l - 1.0) * l * l / length(q * q / r);
 }
 
-float tangentCoverage(float2 p, float inset, float pixelSize)
+float tangentCoverage(float2 p, float2 r, float inset, float pixelSize)
 {
     float2 halfSize = shapeSize() * 0.5;
-    float2 r = cornerExtent(halfSize);
     float2 edge = abs(p - halfSize) - halfSize;
     float2 corner = edge + r;
     float2 normal = edge.x > edge.y ? float2(1.0, 0.0) : float2(0.0, 1.0);
     if (min(r.x, r.y) > 0.0 && min(corner.x, corner.y) > 0.0)
         normal = cornerNormal(corner, r);
-    float t = -roundedDistance(p) - inset;
+    float t = -roundedDistance(p, r) - inset;
     float2 extent = abs(normal) * (0.5 * pixelSize);
     float a = max(extent.x, extent.y);
     float b = min(extent.x, extent.y);
@@ -235,19 +241,19 @@ float tangentCoverage(float2 p, float inset, float pixelSize)
 
 float roundedCoverage(float2 p, float inset)
 {
-    float distance = roundedDistance(p) + inset;
+    float2 halfSize = shapeSize() * 0.5;
+    float2 r = cornerExtent(halfSize, inset);
+    float distance = roundedDistance(p, r) + inset;
     if (distance < -1.0) return 1.0;
     if (distance > 1.0) return 0.0;
-    float2 halfSize = shapeSize() * 0.5;
-    float2 r = cornerExtent(halfSize);
     float2 corner = abs(p - halfSize) - halfSize + r;
     if (min(r.x, r.y) <= 0.0 || min(corner.x, corner.y) < -0.5)
-        return tangentCoverage(p, inset, 1.0);
+        return tangentCoverage(p, r, inset, 1.0);
     return 0.25 * (
-        tangentCoverage(p + float2(-0.25, -0.25), inset, 0.5) +
-        tangentCoverage(p + float2( 0.25, -0.25), inset, 0.5) +
-        tangentCoverage(p + float2(-0.25,  0.25), inset, 0.5) +
-        tangentCoverage(p + float2( 0.25,  0.25), inset, 0.5));
+        tangentCoverage(p + float2(-0.25, -0.25), r, inset, 0.5) +
+        tangentCoverage(p + float2( 0.25, -0.25), r, inset, 0.5) +
+        tangentCoverage(p + float2(-0.25,  0.25), r, inset, 0.5) +
+        tangentCoverage(p + float2( 0.25,  0.25), r, inset, 0.5));
 }
 
 half4 main(float2 coord)

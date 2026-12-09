@@ -20,6 +20,14 @@ namespace fm {
 class DesktopWidget;
 class WidgetLayer;
 
+// The desktop's icon grid, in the widget layer's coordinates.
+struct WidgetGrid
+{
+    ui::RectF rect;
+    double cellWidth = 0;
+    double cellHeight = 0;
+};
+
 // The desktop's widget layer: it holds the cards, keeps them inside the work
 // area and on an 8 px grid, edits and sizes them, and asks the desktop window
 // to blur their silhouettes. The layer itself takes no pointer, so a press
@@ -36,6 +44,10 @@ public:
     // The work area in the layer's coordinates; the cards stay inside it.
     void setWorkArea(const ui::RectF& area);
     const ui::RectF& workArea() const { return m_workArea; }
+
+    // Supplied by the desktop: where its icon cells start and how big they
+    // are. Cards snap to these cell corners while dragged.
+    void setGridProvider(std::function<WidgetGrid()> provider);
 
     bool editing() const { return m_editing; }
     void setEditing(bool editing);
@@ -62,6 +74,7 @@ public:
 
     bool acceptsPointer() const override { return false; }
     void layout() override;
+    void paint(ui::Painter& painter) override;
 
     // The window's backdrop blur behind the cards, as one shape of rounded
     // rectangles; empty when there is no blur to ask for.
@@ -90,6 +103,10 @@ private:
     std::vector<DesktopWidget*> m_widgets;
     std::unique_ptr<ui::Menu> m_menu;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
+    std::function<WidgetGrid()> m_gridProvider;
+    // The card being dragged and where it will land on the grid.
+    DesktopWidget* m_dragWidget = nullptr;
+    ui::RectF m_dragPreview;
     bool m_editing = false;
     bool m_monochrome = false;
     bool m_flow = false;

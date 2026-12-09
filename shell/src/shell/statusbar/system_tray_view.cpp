@@ -43,8 +43,22 @@ public:
         onClicked = [clicked = std::move(clicked)](const ui::PointerEvent &) { clicked(); };
     }
 
+    // The efficient-mode shelf's pile: two sheets instead of the chevron.
+    void setStackIcon(bool stack)
+    {
+        if (stack == m_stack)
+            return;
+        m_stack = stack;
+        m_angle = 0;
+        requestPaint();
+    }
+
     void setOpen(bool open, ui::Window *window)
     {
+        if (m_stack) {
+            m_open = open;
+            return;
+        }
         if (open == m_open && !m_animation)
             return;
         m_open = open;
@@ -72,6 +86,22 @@ protected:
     void paint(ui::Painter &painter) override
     {
         BarItem::paint(painter);
+        if (m_stack) {
+            // Two sheets, the front one laid over the back's lower right, as
+            // ChromeOS's tray shows a pile of running applications.
+            const ui::RectF box = centred({bar()->iconSize(), bar()->iconSize()});
+            const double width = std::round(box.width * 0.62);
+            const double height = std::round(box.height * 0.66);
+            const ui::RectF back {box.x + (box.width - width) * 0.10, box.y + (box.height - height) * 0.10,
+                                  width, height};
+            const ui::RectF front {box.x + (box.width - width) * 0.38, box.y + (box.height - height) * 0.38,
+                                   width, height};
+            const ui::Color ink = bar()->textColor();
+            painter.drawRoundedRect(back, {2, 0, ui::Corners::Circular}, ui::Color {0, 0, 0, 0}, 1.5, ink);
+            painter.drawRoundedRect(front, {2, 0, ui::Corners::Circular},
+                                    taskbarChipFill(bar()->lightContents()), 1.5, ink);
+            return;
+        }
         painter.save();
         painter.rotate(m_angle, {geometry().width / 2, geometry().height / 2});
         painter.drawSvg(shellDataFile("statusbar/chevron.svg"), centred({16, 16}), bar()->textColor());
@@ -84,6 +114,7 @@ private:
     double m_from = 0;
     double m_to = 0;
     bool m_open = false;
+    bool m_stack = false;
 };
 
 class OverflowRoot final : public ui::View
@@ -244,12 +275,47 @@ SystemTrayView::~SystemTrayView()
 
 double SystemTrayView::preferredWidth() const
 {
+    if (m_efficient) {
+        // One chip: up to three icons, or the pile icon alone.
+        const int count = int(shelfItems().size());
+        if (count == 0)
+            return 0;
+        return itemWidth() * (count > 3 ? 1 : count);
+    }
     const int visible = visibleCount();
     return itemWidth() * (visible + (visible < count() ? 1 : 0));
 }
 
+void SystemTrayView::setEfficient(bool efficient)
+{
+    if (efficient == m_efficient)
+        return;
+    m_efficient = efficient;
+    requestLayout();
+    requestPaint();
+    if (onCountChanged)
+        onCountChanged();
+}
+
+std::vector<TrayItemView *> SystemTrayView::shelfItems() const
+{
+    std::vector<TrayItemView *> items;
+    items.reserve(m_items.size());
+    for (TrayItemView *item : m_items) {
+        // fcitx5's tray item is the layout chip's; it does not repeat here.
+        if (item->itemId() == "Fcitx")
+            continue;
+        items.push_back(item);
+    }
+    return items;
+}
+
 int SystemTrayView::visibleCount() const
 {
+    if (m_efficient) {
+        const int count = int(shelfItems().size());
+        return count > 3 ? 0 : count;
+    }
     double width = 480;
     if (m_host.availableGeometry) {
         const ui::RectF area = m_host.availableGeometry();
@@ -317,12 +383,13 @@ void SystemTrayView::toggleOverflow()
     }
     if (m_host.closePopups)
         m_host.closePopups();
+    const std::vector<TrayItemView *> items = m_efficient ? shelfItems() : m_items;
     const int visible = visibleCount();
     auto root = std::make_unique<OverflowRoot>(itemWidth());
     OverflowRoot *rawRoot = root.get();
     m_overflowItems.clear();
-    for (int row = visible; row < count(); ++row) {
-        TrayItemView *item = m_items[size_t(row)];
+    for (size_t row = size_t(visible); row < items.size(); ++row) {
+        TrayItemView *item = items[row];
         item->setVisible(true);
         std::unique_ptr<ui::View> child = takeChild(item);
         if (!child)
@@ -377,6 +444,26 @@ double SystemTrayView::slotX(int row) const
 void SystemTrayView::layout()
 {
     const double height = geometry().height;
+    if (m_efficient) {
+        // Right to left as on the bar, with no shift: the chip holds the three
+        // items, or the pile icon alone.
+        const std::vector<TrayItemView *> items = shelfItems();
+        const bool piled = items.size() > 3;
+        const size_t shown = piled ? 0 : items.size();
+        for (TrayItemView *item : m_items)
+            item->setVisible(false);
+        for (size_t row = 0; row < shown; ++row) {
+            TrayItemView *item = items[row];
+            item->setVisible(true);
+            item->setGeometry({slotX(int(row)), 0, itemWidth(), height});
+        }
+        if (m_overflowButton) {
+            m_overflowButton->setStackIcon(true);
+            m_overflowButton->setVisible(piled);
+            m_overflowButton->setGeometry({slotX(0), 0, itemWidth(), height});
+        }
+        return;
+    }
     if (m_animateMoves && window()) {
         m_animateMoves = false;
         m_moves.clear();
@@ -419,9 +506,27 @@ void SystemTrayView::layout()
         item->setGeometry({x, 0, itemWidth(), height});
     }
     if (m_overflowButton) {
+        m_overflowButton->setStackIcon(false);
         m_overflowButton->setVisible(visible < count());
         m_overflowButton->setGeometry({0, 0, itemWidth(), height});
     }
+}
+
+void SystemTrayView::paint(ui::Painter &painter)
+{
+    if (!m_efficient)
+        return;
+    const int count = int(shelfItems().size());
+    if (count == 0)
+        return;
+    // The chip wraps the icons that show, the pile icon included.
+    const int slots = count > 3 ? 1 : count;
+    const double height = taskbarChipHeight(m_bar->taskbarHeight());
+    const ui::RectF chip {geometry().width - itemWidth() * slots,
+                          std::round((geometry().height - height) / 2),
+                          double(itemWidth() * slots), height};
+    painter.drawRoundedRect(chip, {height / 2, 0, ui::Corners::Circular},
+                            taskbarChipFill(m_bar->lightContents()));
 }
 
 void SystemTrayView::startItemDrag(TrayItemView *item)
@@ -470,6 +575,8 @@ void SystemTrayView::barChanged()
 {
     for (TrayItemView *view : m_items)
         view->updateLook();
+    // The chip's fill follows the bar's look.
+    requestPaint();
 }
 
 ui::Menu *SystemTrayView::openMenu() const

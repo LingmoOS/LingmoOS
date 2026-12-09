@@ -920,7 +920,7 @@ class DMsysconfig(DisplayManager):
 
 
 class DMlingmodm(DisplayManager):
-    """Start the installed desktop directly and honor the login preference."""
+    """Start the initial setup as a system user; the first real user is created there."""
     name = "lingmo-dm"
     executable = "lingmo-dm"
 
@@ -935,23 +935,20 @@ class DMlingmodm(DisplayManager):
 
     def set_autologin(self, username, do_autologin, default_desktop_environment):
         import configparser
-        username = libcalamares.globalstorage.value("username") or username
-        if not username:
-            raise ValueError("Lingmo DM requires the installed user")
+        # No user is created by the installer: the first boot logs the setup
+        # session in as its own system user, and the OOBE helper rewrites this
+        # file for the account the user creates there.
         state_path = os.path.join(self.root_mount_point, "etc/lingmo-initial-setup-account.conf")
-        state = configparser.ConfigParser()
-        state.optionxform = str
-        state["Account"] = {"User": username, "Autologin": "true" if do_autologin else "false"}
-        with open(state_path, "w") as stream:
-            state.write(stream)
-        os.chmod(state_path, 0o600)
+        if os.path.exists(state_path):
+            os.remove(state_path)
         conf_path = os.path.join(self.root_mount_point, "etc/lingmo-dm.conf")
-        config = configparser.ConfigParser()
+        config = configparser.ConfigParser(interpolation=None)
         config.optionxform = str
-        config.read(conf_path)
+        if os.path.exists(conf_path):
+            config.read(conf_path)
         if not config.has_section("Autologin"):
             config.add_section("Autologin")
-        config.set("Autologin", "User", username)
+        config.set("Autologin", "User", "lingmo-initial-setup")
         config.set("Autologin", "Session", "lingmo-initial-setup")
         with open(conf_path, "w") as stream:
             config.write(stream)

@@ -3,7 +3,9 @@
 
 #pragma once
 
+#include <array>
 #include <string>
+#include <vector>
 
 #include "base/timer.h"
 #include "desktop/widgets/widget.h"
@@ -14,6 +16,16 @@ class Painter;
 }
 
 namespace fm {
+
+// A battery UPower reports besides the machine's own: headphones, a mouse, a
+// keyboard, a phone. Type is UPower's device kind, used to pick the glyph.
+struct BatteryDevice
+{
+    std::string name;
+    int capacity = -1;
+    int type = 0;
+    bool charging = false;
+};
 
 // The battery's charge and what it is doing, sampled from
 // /sys/class/power_supply; a machine without one says so instead.
@@ -34,11 +46,15 @@ private:
     ui::Label* m_title = nullptr;
     ui::Label* m_percent = nullptr;
     ui::Label* m_status = nullptr;
+    std::array<ui::Label*, 4> m_deviceNames {};
+    std::array<ui::Label*, 4> m_devicePercents {};
+    std::vector<BatteryDevice> m_devices;
     base::Timer m_timer;
     bool m_present = false;
     int m_capacity = -1;
     std::string m_state;
-    ui::RectF m_levelBar;
+    ui::RectF m_gauge;
+    std::array<ui::RectF, 4> m_deviceIcons {};
 };
 
 } // namespace fm

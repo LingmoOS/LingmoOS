@@ -4,6 +4,7 @@
 #include "base/i18n.h"
 #include "base/settings.h"
 #include "core/config.h"
+#include "desktop/widgets/widgetstyle.h"
 #include "ui/label.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
@@ -82,24 +83,28 @@ void WorldClockWidget::layoutContent(){
         const bool shown=i<visible;for(auto* label:{m_cityLabels[i],m_timeLabels[i],m_dayLabels[i]})label->setVisible(shown);
         m_faces[i]={};if(!shown)continue;
         const double x=r.x+(i%columns)*(cw+gap),y=r.y+(i/columns)*(ch+gap);
-        const double face=std::max(0.0,std::min(cw,ch-54));m_faces[i]={x+(cw-face)/2,y,face,face};
+        const double face=std::max(0.0,std::min(cw,ch-62));m_faces[i]={x+(cw-face)/2,y,face,face};
         const double baseline=y+face+6;
-        m_cityLabels[i]->setFontSize(small||large?12:10);m_cityLabels[i]->setWeight(600);m_cityLabels[i]->setGeometry({x,baseline,cw,16});
-        m_timeLabels[i]->setFontSize(12);m_timeLabels[i]->setWeight(500);m_timeLabels[i]->setGeometry({x,baseline+17,cw,16});
-        m_dayLabels[i]->setFontSize(small||large?10:8);m_dayLabels[i]->setColor(widgetTheme(this).text.withAlpha(.65));m_dayLabels[i]->setGeometry({x,baseline+34,cw,15});
+        m_cityLabels[i]->setFontSize(13);m_cityLabels[i]->setWeight(600);m_cityLabels[i]->setGeometry({x,baseline,cw,18});
+        m_timeLabels[i]->setFontSize(14);m_timeLabels[i]->setWeight(500);m_timeLabels[i]->setGeometry({x,baseline+19,cw,18});
+        m_dayLabels[i]->setFontSize(11);m_dayLabels[i]->setWeight(500);m_dayLabels[i]->setColor(widgetstyle::secondary(widgetTheme(this)));m_dayLabels[i]->setGeometry({x,baseline+38,cw,16});
     }
 }
 void WorldClockWidget::paintContent(ui::Painter& p){
     const auto& theme=widgetTheme(this);
+    const bool mono=widgetMonochrome(this);
     for(int i=0;i<4;++i){const auto r=m_faces[i];if(r.width<=0)continue;const auto time=m_times[i];
-        const bool night=time.hour<6||time.hour>=18;const auto face=night?theme.text.withAlpha(.11):theme.highlight.withAlpha(.10);
-        p.fillEllipse(r,face);const double cx=r.x+r.width/2,cy=r.y+r.height/2,rad=r.width/2;
+        const auto face=mono?theme.text.withAlpha(.10):(theme.darkMode?ui::Color{44,44,46,255}:ui::Color{242,242,247,255});
+        p.fillEllipse(r,face);
+        ui::Path rim;rim.addEllipse(r);p.strokePath(rim,theme.text.withAlpha(.08),1.0);
+        const double cx=r.x+r.width/2,cy=r.y+r.height/2,rad=r.width/2;
         for(int n=0;n<12;++n){const double angle=n*std::numbers::pi/6;const double inner=rad*(n%3==0?.73:.82);
             p.drawLine({cx+std::sin(angle)*inner,cy-std::cos(angle)*inner},{cx+std::sin(angle)*rad*.9,cy-std::cos(angle)*rad*.9},theme.text.withAlpha(n%3==0?.65:.25),p.scale());}
         if(!time.valid)continue;
-        auto hand=[&](double turn,double length,double stroke){const auto a=turn*2*std::numbers::pi;p.drawLine({cx,cy},{cx+std::sin(a)*rad*length,cy-std::cos(a)*rad*length},theme.text,stroke*p.scale());};
-        hand((time.hour%12+time.minute/60.0)/12,.48,2.5);hand(time.minute/60.0,.72,1.6);
-        p.fillEllipse({cx-2,cy-2,4,4},theme.highlight);
+        auto hand=[&](double turn,double length,double stroke,ui::Color color){const auto a=turn*2*std::numbers::pi;p.drawLine({cx,cy},{cx+std::sin(a)*rad*length,cy-std::cos(a)*rad*length},color,stroke*p.scale());};
+        hand((time.hour%12+time.minute/60.0)/12,.48,2.5,theme.text);hand(time.minute/60.0,.72,1.6,theme.text);
+        hand(time.second/60.0,.80,.9,mono?theme.text.withAlpha(.75):widgetstyle::systemOrange());
+        p.fillEllipse({cx-2.5,cy-2.5,5,5},mono?theme.text:widgetstyle::systemOrange());
     }
 }
 void WorldClockWidget::retranslateContent(){loadZones();refresh();}

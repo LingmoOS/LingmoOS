@@ -15,6 +15,7 @@
 #include "desktop/widgets/widget.h"
 #include "ui/animation.h"
 #include "ui/menu.h"
+#include "ui/painter.h"
 #include "ui/path.h"
 #include "ui/popup_glass.h"
 #include "ui/theme.h"
@@ -86,6 +87,11 @@ void WidgetLayer::setWorkArea(const ui::RectF& area)
     updateBlur();
 }
 
+void WidgetLayer::setGridProvider(std::function<WidgetGrid()> provider)
+{
+    m_gridProvider = std::move(provider);
+}
+
 void WidgetLayer::setEditing(bool editing)
 {
     if (m_editing == editing)
@@ -109,6 +115,15 @@ ui::PointF WidgetLayer::clamped(ui::PointF position, ui::SizeF size) const
 
 ui::PointF WidgetLayer::snapped(ui::PointF position) const
 {
+    if (m_gridProvider) {
+        const WidgetGrid grid = m_gridProvider();
+        if (grid.rect.width > 0 && grid.cellWidth > 0 && grid.cellHeight > 0) {
+            return {grid.rect.x
+                            + std::round((position.x - grid.rect.x) / grid.cellWidth) * grid.cellWidth,
+                    grid.rect.y
+                            + std::round((position.y - grid.rect.y) / grid.cellHeight) * grid.cellHeight};
+        }
+    }
     return {std::round(position.x / kSnap) * kSnap, std::round(position.y / kSnap) * kSnap};
 }
 
@@ -232,6 +247,10 @@ void WidgetLayer::removeWidget(DesktopWidget* widget)
     if (found == m_widgets.end())
         return;
 
+    if (m_dragWidget == widget) {
+        m_dragWidget = nullptr;
+        m_dragPreview = {};
+    }
     // Remove from list immediately so it is not returned by placements() etc.
     m_widgets.erase(found);
 
@@ -255,6 +274,8 @@ void WidgetLayer::removeWidgetDeferred(DesktopWidget* widget)
 void WidgetLayer::setPlacements(const std::vector<WidgetPlacement>& placements)
 {
     m_menu.reset();
+    m_dragWidget = nullptr;
+    m_dragPreview = {};
     for(auto* widget:m_widgets)takeChild(widget);
     m_widgets.clear();bool assignedIds=false;
     for(const auto& placement:placements){create(placement);assignedIds=assignedIds||placement.id.empty();}
@@ -287,6 +308,45 @@ void WidgetLayer::layout()
     updateBlur();
 }
 
+void WidgetLayer::paint(ui::Painter& painter)
+{
+    if (!m_dragWidget || m_flow)
+        return;
+    const ui::RectF area = m_workArea.width > 0 ? m_workArea : localRect();
+    if (area.width <= 0 || area.height <= 0)
+        return;
+
+    WidgetGrid grid;
+    if (m_gridProvider)
+        grid = m_gridProvider();
+    const bool useGrid = grid.rect.width > 0 && grid.cellWidth > 0 && grid.cellHeight > 0;
+    const double stepX = useGrid ? grid.cellWidth : 16.0;
+    const double stepY = useGrid ? grid.cellHeight : 16.0;
+    const double originX = useGrid ? grid.rect.x : area.x;
+    const double originY = useGrid ? grid.rect.y : area.y;
+
+    // A faint grid of the desktop's own cells, drawn only while a card is in
+    // hand so the resting desktop stays clean.
+    const ui::Theme& theme = widgetTheme(this);
+    const ui::Color line = theme.text.withAlpha(theme.darkMode ? 0.10 : 0.06);
+    if (stepX > 0 && stepY > 0) {
+        const double firstX = originX + std::ceil((area.x - originX) / stepX) * stepX;
+        const double firstY = originY + std::ceil((area.y - originY) / stepY) * stepY;
+        for (double x = firstX; x <= area.right() + 0.5; x += stepX)
+            painter.drawVerticalLine(x, area.y, area.height, line, 1);
+        for (double y = firstY; y <= area.bottom() + 0.5; y += stepY)
+            painter.drawHorizontalLine(area.x, y, area.width, line, 1);
+    }
+
+    // The outline just outside the card marks the cell it will settle into.
+    if (m_dragPreview.width > 0 && m_dragPreview.height > 0) {
+        const ui::RectF outline = m_dragPreview.adjusted(-3, -3, 6, 6);
+        painter.drawRoundedRect(outline, {kWidgetRadius + 3, 0, ui::Corners::Continuous},
+                                ui::Color {0, 0, 0, 0}, 1.5,
+                                theme.highlight.withAlpha(theme.darkMode ? 0.60 : 0.45));
+    }
+}
+
 void WidgetLayer::setWidgetSize(DesktopWidget* widget,WidgetSize size)
 {
     const auto spec=widgetSizeSpec(size);const auto position=clamped(widget->geometry().topLeft(),spec);
@@ -306,8 +366,15 @@ void WidgetLayer::moveWidget(DesktopWidget* widget,ui::PointF position,bool fini
         });
         layout();if(onChanged)onChanged();return;
     }
-    auto where=clamped(position,card.size());if(finished)where=clamped(snapped(where),card.size());
-    widget->setGeometry({where.x,where.y,card.width,card.height});updateBlur();if(finished&&onChanged)onChanged();
+    // While dragging the card follows its snapped cell, and the layer paints
+    // the desktop grid behind it so the alignment is visible.
+    const ui::PointF where = clamped(snapped(position), card.size());
+    widget->setGeometry({where.x, where.y, card.width, card.height});
+    m_dragWidget = finished ? nullptr : widget;
+    m_dragPreview = finished ? ui::RectF() : ui::RectF {where.x, where.y, card.width, card.height};
+    updateBlur();
+    if (finished && onChanged) onChanged();
+    requestPaint();
 }
 
 void WidgetLayer::showWidgetMenu(DesktopWidget* widget,ui::PointF windowPosition)

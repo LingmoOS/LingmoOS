@@ -14,6 +14,7 @@
 #include "base/paths.h"
 #include "base/settings.h"
 #include "core/config.h"
+#include "desktop/widgets/widgetstyle.h"
 #include "ui/label.h"
 #include "ui/painter.h"
 #include "ui/path.h"
@@ -52,7 +53,7 @@ CountdownWidget::CountdownWidget(WidgetLayer& layer, WidgetSize size)
     m_minsVal    = addChild<ui::Label>();
     m_secsVal    = addChild<ui::Label>();
     for (ui::Label* v : {m_daysVal, m_hoursVal, m_minsVal, m_secsVal}) {
-        v->setWeight(300);
+        v->setWeight(700);
         v->setColor(ui::ColorRecipe(widgetTheme(this).text));
     }
 
@@ -61,7 +62,7 @@ CountdownWidget::CountdownWidget(WidgetLayer& layer, WidgetSize size)
     m_minsUnit   = addChild<ui::Label>();
     m_secsUnit   = addChild<ui::Label>();
     for (ui::Label* u : {m_daysUnit, m_hoursUnit, m_minsUnit, m_secsUnit}) {
-        u->setColor(ui::ColorRecipe(widgetTheme(this).text.withAlpha(0.55)));
+        u->setColor(ui::ColorRecipe(widgetstyle::tertiary(widgetTheme(this))));
     }
 
     m_expired = addChild<ui::Label>();
@@ -183,40 +184,51 @@ void CountdownWidget::layoutContent()
     }
 
     if (size() == WidgetSize::Small) {
-        // Event label at top (11 px).
-        m_eventLabel->setFontSize(11);
-        m_eventLabel->setWeight(400);
+        // Event label at top.
+        m_eventLabel->setFontSize(widgetstyle::kCaption);
+        m_eventLabel->setWeight(700);
+        m_eventLabel->setColor(widgetMonochrome(this) ? widgetTheme(this).text
+                                                      : widgetTheme(this).darkMode
+                                                              ? ui::Color {240, 170, 110, 255}
+                                                              : ui::Color {166, 94, 46, 255});
         const double evH = std::max(14.0, m_eventLabel->sizeHint().height);
         m_eventLabel->setGeometry({content.x, content.y, content.width, evH});
 
-        // Days value: large, weight 300, centred between event label and unit.
-        m_daysVal->setFontSize(42);
+        // Days value: large and bold, centred between event label and unit.
+        m_daysVal->setFontSize(46);
+        m_daysVal->setWeight(700);
+        m_daysVal->setColor(ui::ColorRecipe(widgetTheme(this).text));
         const double unitH = 14.0;
         const double valH  = std::max(0.0, content.height - evH - 4 - unitH - 2);
         const double valY  = content.y + evH + 4;
         m_daysVal->setGeometry({content.x, valY, content.width, valH});
 
         // Unit label immediately below the value.
-        m_daysUnit->setFontSize(11);
+        m_daysUnit->setFontSize(12);
+        m_daysUnit->setColor(ui::ColorRecipe(widgetstyle::tertiary(widgetTheme(this))));
         m_daysUnit->setGeometry({content.x, valY + valH + 2, content.width, unitH});
 
     } else {
         // Medium and Large share the four-column strip layout.
-        const double valSize  = (size() == WidgetSize::Large) ? 44.0 : 32.0;
-        const double unitSize = 10.0;
-        const double unitH    = 13.0;
+        const double valSize  = (size() == WidgetSize::Large) ? 50.0 : 36.0;
+        const double unitSize = 12.0;
+        const double unitH    = 15.0;
 
         double stripY      = content.y;
         double stripHeight = content.height;
 
         {
             // Name the event at every size rather than presenting anonymous digits.
-            m_eventLabel->setFontSize(14);
-            m_eventLabel->setWeight(600);
-            const double evH = std::max(18.0, m_eventLabel->sizeHint().height);
+            m_eventLabel->setFontSize(12);
+            m_eventLabel->setWeight(700);
+            m_eventLabel->setColor(widgetMonochrome(this) ? widgetTheme(this).text
+                                                          : widgetTheme(this).darkMode
+                                                                  ? ui::Color {240, 170, 110, 255}
+                                                                  : ui::Color {166, 94, 46, 255});
+            const double evH = std::max(16.0, m_eventLabel->sizeHint().height);
             m_eventLabel->setGeometry({content.x, content.y, content.width, evH});
-            stripY      = content.y + evH + 8;
-            stripHeight = content.height - evH - 8;
+            stripY      = content.y + evH + 10;
+            stripHeight = content.height - evH - 10;
         }
 
         const double colW = content.width / 4.0;
@@ -226,9 +238,12 @@ void CountdownWidget::layoutContent()
         for (int i = 0; i < 4; ++i) {
             const double cx = content.x + colW * i;
             vals[i]->setFontSize(valSize);
+            vals[i]->setWeight(700);
+            vals[i]->setColor(ui::ColorRecipe(widgetTheme(this).text));
             vals[i]->setVerticallyCentered(true);
             vals[i]->setTextAlignment(ui::Label::TextAlignment::Center);
             units[i]->setTextAlignment(ui::Label::TextAlignment::Center);
+            units[i]->setColor(ui::ColorRecipe(widgetstyle::tertiary(widgetTheme(this))));
             // Value label occupies the upper portion of the strip.
             const double valH = std::max(0.0, stripHeight - unitH - 4);
             vals[i]->setGeometry({cx, stripY, colW, valH});
@@ -241,58 +256,16 @@ void CountdownWidget::layoutContent()
 
 void CountdownWidget::paintContent(ui::Painter& painter)
 {
-    if (size() != WidgetSize::Large)
+    if (widgetMonochrome(this))
         return;
-    if (m_isExpired || m_targetTime <= 0)
-        return;
-
-    const ui::Theme& theme   = widgetTheme(this);
-    const ui::RectF  content = contentRect();
-
-    // Fraction of the current 24-hour cycle that has elapsed, used as the
-    // visual sweep so the arc ticks visibly as seconds pass.
-    const std::time_t now  = std::time(nullptr);
-    const std::time_t diff = m_targetTime - now;
-    const double daySeconds = double(diff % 86400L);
-    // elapsed within the day: from 0 (just ticked over) to ~1 (almost done)
-    const double fraction = 1.0 - daySeconds / 86400.0;
-    if (fraction <= 0.001)
-        return;
-
-    // Position: top-right corner of the content area.
-    const double r  = 26.0;
-    const double cx = content.right() - r - 6;
-    const double cy = content.y + r + 6;
-
-    // Subtle background ring.
-    painter.fillEllipse({cx - r, cy - r, r * 2.0, r * 2.0},
-                        theme.text.withAlpha(0.07));
-
-    // Filled sector approximated with 20 quadratic Bezier segments.
-    // Arc starts at 12 o'clock (−π/2) and sweeps clockwise.
-    const double startAngle = -std::numbers::pi / 2.0;
-    const double sweepAngle = fraction * 2.0 * std::numbers::pi;
-    const int    steps      = 20;
-    const double dtheta     = sweepAngle / steps;
-
-    ui::Path path;
-    path.moveTo(cx, cy);
-    // First rim point.
-    path.lineTo(cx + r * std::cos(startAngle),
-                cy + r * std::sin(startAngle));
-    for (int i = 0; i < steps; ++i) {
-        const double t1   = startAngle + dtheta * i;
-        const double t2   = t1 + dtheta;
-        const double tmid = (t1 + t2) * 0.5;
-        // Quadratic Bezier control point on the tangent intersection.
-        const double rctrl = r / std::cos(dtheta * 0.5);
-        path.quadTo(cx + rctrl * std::cos(tmid),
-                    cy + rctrl * std::sin(tmid),
-                    cx + r * std::cos(t2),
-                    cy + r * std::sin(t2));
-    }
-    path.close();
-    painter.fillPath(path, theme.highlight.withAlpha(0.7));
+    const ui::RectF card = localRect();
+    const bool dark = widgetTheme(this).darkMode;
+    painter.fillRoundedRect(card, kWidgetRadius,
+                            dark ? ui::Color {42, 38, 32, 255} : ui::Color {246, 241, 231, 255},
+                            ui::Corners::Continuous);
+    painter.strokeRoundedRect(card, kWidgetRadius,
+                              dark ? ui::Color {255, 255, 255, 20} : ui::Color {0, 0, 0, 18}, 1,
+                              ui::Corners::Continuous);
 }
 
 void CountdownWidget::retranslateContent()

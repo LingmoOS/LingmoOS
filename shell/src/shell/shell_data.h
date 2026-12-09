@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "render/glass.h"
+#include "ui/geometry.h"
 
 namespace Lingmo::Shell {
 
@@ -15,6 +16,15 @@ namespace Lingmo::Shell {
 std::string shellDataFile(std::string_view name);
 // Tests read the artwork from the source tree.
 void setShellDataDirectoryForTesting(std::string directory);
+
+// The efficient-mode shelf's chips, as the status area, the search button and
+// the launcher draw them: the plate's height at a taskbar height, and the
+// translucent fill and ink that read on the bar's glass.
+double taskbarChipHeight(double taskbarHeight);
+ui::Color taskbarChipFill(bool dark);
+ui::Color taskbarChipInk(bool dark);
+// The same fill a step brighter, under the pointer.
+ui::Color taskbarChipHover(bool dark);
 
 // FishUI's glass as a client's lingmo_surface_blur_v1 requests carry it:
 // every value through wl_fixed, so the material is the one the separate

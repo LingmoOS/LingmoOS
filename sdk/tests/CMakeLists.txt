@@ -35,6 +35,8 @@ gtest_discover_tests(lingmo-sdk-base-tests)
 add_executable(lingmo-sdk-tests
     main.cpp
     about_dialog_test.cpp
+    accessibility_test.cpp
+    accessibility_bridge_test.cpp
     animation_test.cpp
     bitmap_test.cpp
     canvas_2d_test.cpp

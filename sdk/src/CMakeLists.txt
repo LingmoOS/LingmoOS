@@ -59,6 +59,8 @@ add_subdirectory(base)
 
 set(LINGMO_TOOLKIT_PUBLIC_HEADERS
     ui/about_dialog.h
+    ui/accessibility.h
+    ui/accessibility_bridge.h
     ui/animated_image.h
     ui/animation.h
     ui/application.h
@@ -148,6 +150,8 @@ add_library(lingmo-sdk SHARED
     wayland/shell_surface.cpp
     wayland/wayland_window.cpp
     ui/about_dialog.cpp
+    ui/accessibility.cpp
+    ui/accessibility_bridge.cpp
     ui/animated_image.cpp
     ui/animation.cpp
     ui/appearance.cpp
@@ -317,7 +321,6 @@ target_compile_definitions(lingmo-sdk PRIVATE
     LINGMO_JXL_LIBRARY="${LINGMO_jxl_SONAME}"
     LINGMO_JXL_THREADS_LIBRARY="${LINGMO_jxl_threads_SONAME}"
 )
-
 if(TARGET Lingmo::GraphicsReference)
     target_link_libraries(lingmo-sdk PRIVATE Lingmo::GraphicsReference)
     target_compile_definitions(lingmo-sdk PRIVATE LINGMO_SDK_HAS_GRAPHICS=1)

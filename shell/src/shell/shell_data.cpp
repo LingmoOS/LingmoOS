@@ -9,6 +9,8 @@
 #include <iterator>
 #include <string_view>
 
+#include "ui/theme.h"
+
 namespace Lingmo::Shell {
 
 static std::string &dataDirectory()
@@ -25,6 +27,30 @@ std::string shellDataFile(std::string_view name)
 void setShellDataDirectoryForTesting(std::string directory)
 {
     dataDirectory() = std::move(directory);
+}
+
+double taskbarChipHeight(double taskbarHeight)
+{
+    // The reference shelf's chips take 77 % of the bar.
+    return std::round(std::max(0.0, taskbarHeight) * 0.77);
+}
+
+ui::Color taskbarChipFill(bool dark)
+{
+    // A white veil, heavier on the light bar; over the glass it reads as the
+    // slightly brighter plate the reference shows.
+    return ui::Color {255, 255, 255, 255}.withAlpha(dark ? 0.14 : 0.58);
+}
+
+ui::Color taskbarChipInk(bool dark)
+{
+    return dark ? ui::Color::rgb(0xFFFFFF) : ui::Theme::current().text;
+}
+
+ui::Color taskbarChipHover(bool dark)
+{
+    return dark ? ui::Color {255, 255, 255, 255}.withAlpha(0.10)
+                : ui::Color {0, 0, 0, 255}.withAlpha(0.05);
 }
 
 float glassFixed(double value)

@@ -5,6 +5,11 @@
 #include "widgets/imageselectionitem.h"
 
 #include <algorithm>
+#include <cstdlib>
+#include <fstream>
+#include <iterator>
+#include <sstream>
+#include <string>
 
 #include "ui/label.h"
 #include "ui/painter.h"
@@ -17,6 +22,47 @@
 using namespace Lingmo::ui;
 
 namespace settings {
+
+namespace {
+
+double attribute(const std::string& tag, const char* name)
+{
+    const std::string key = std::string(name) + "=\"";
+    const size_t at = tag.find(key);
+    if (at == std::string::npos)
+        return 0;
+    return std::strtod(tag.c_str() + at + key.size(), nullptr);
+}
+
+// The drawing's own width / height, from the SVG's root element. A cover
+// needs it to scale the picture past the preview on one axis and crop it,
+// instead of letterboxing it, which leaves a wider margin on that axis.
+double svgAspect(const std::string& path)
+{
+    std::ifstream file(path);
+    if (!file)
+        return 1;
+    const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    const size_t begin = text.find("<svg");
+    if (begin == std::string::npos)
+        return 1;
+    const size_t end = text.find('>', begin);
+    const std::string tag = text.substr(begin, end == std::string::npos ? std::string::npos : end - begin);
+    double width = attribute(tag, "width");
+    double height = attribute(tag, "height");
+    if (width <= 0 || height <= 0) {
+        const std::string key = "viewBox=\"";
+        const size_t at = tag.find(key);
+        if (at == std::string::npos)
+            return 1;
+        std::istringstream box(tag.substr(at + key.size()));
+        double left = 0, top = 0;
+        box >> left >> top >> width >> height;
+    }
+    return width > 0 && height > 0 ? width / height : 1;
+}
+
+} // namespace
 
 // The preview: a picture inside the ring's inset or a view of its own size
 // centred, and the ring while checked. The ring sits the inset outside the
@@ -35,6 +81,7 @@ public:
 
     void setPicture(std::string path)
     {
+        m_aspect = svgAspect(path);
         if (m_fit == ImageSelectionItem::PreviewFit::Cover) {
             m_crop = addChild<View>();
             m_crop->setClipsChildren(true);
@@ -69,17 +116,25 @@ protected:
     {
         const RectF bounds = localRect();
         if (m_picture) {
+            const double edge = m_fit == ImageSelectionItem::PreviewFit::Cover ? 2 : m_inset;
+            const RectF content = bounds.shrunk(Margins::all(edge));
             if (m_crop) {
-                const double edge = 2;
-                const RectF content = bounds.shrunk(Margins::all(edge));
+                // Cover: scale the picture past the content on one axis and
+                // clip it, so its edge to the ring is the same on every side.
                 m_crop->setGeometry(content);
                 m_crop->setChildClipRadius(std::max(0.0, Theme::current().bigRadius - edge));
-                const double side = std::max(content.width, content.height);
+                double width = content.width;
+                double height = content.height;
+                if (width / std::max(1.0, height) > m_aspect)
+                    height = width / m_aspect;
+                else
+                    width = height * m_aspect;
                 m_picture->setCornerRadius(0);
-                m_picture->setGeometry({(content.width - side) / 2, (content.height - side) / 2, side, side});
+                m_picture->setGeometry({(content.width - width) / 2, (content.height - height) / 2,
+                                        width, height});
             } else {
-                m_picture->setCornerRadius(Theme::current().bigRadius);
-                m_picture->setGeometry(bounds.shrunk(Margins::all(m_inset)));
+                m_picture->setCornerRadius(std::max(0.0, Theme::current().bigRadius - m_inset));
+                m_picture->setGeometry(content);
             }
         }
         if (m_icon) {
@@ -109,7 +164,9 @@ protected:
         if (!m_checked)
             return;
         const Theme& theme = Theme::current();
-        painter.drawRoundedRect(localRect(), {theme.bigRadius, -m_inset, m_crop ? Corners::Circular : themeCorners()}, Color{0, 0, 0, 0}, 2,
+        const Corners corners =
+                (m_fit == ImageSelectionItem::PreviewFit::Cover || m_crop) ? Corners::Circular : themeCorners();
+        painter.drawRoundedRect(localRect(), {theme.bigRadius, -m_inset, corners}, Color{0, 0, 0, 0}, 2,
                                 theme.highlight);
     }
 
@@ -119,6 +176,7 @@ private:
     ImageSelectionItem::PreviewFit m_fit;
     View* m_crop = nullptr;
     Picture* m_picture = nullptr;
+    double m_aspect = 1;
     View* m_icon = nullptr;
     bool m_checked = false;
 };

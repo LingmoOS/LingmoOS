@@ -40,6 +40,11 @@ void Button::setText(std::string text)
     m_label->setText(std::move(text));
 }
 
+const std::string& Button::text() const
+{
+    return m_label->text();
+}
+
 SizeF Button::sizeHint() const
 {
     const Theme& theme = Theme::current();

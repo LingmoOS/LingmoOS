@@ -32,7 +32,9 @@ private:
     void sample();
 
     ui::Label* m_cpu = nullptr;
+    ui::Label* m_cpuValue = nullptr;
     ui::Label* m_memory = nullptr;
+    ui::Label* m_memoryValue = nullptr;
     base::Timer m_timer;
     double m_cpuUsage = 0;
     double m_memoryUsage = 0;

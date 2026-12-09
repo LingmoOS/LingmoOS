@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <memory>
 #include <optional>
 #include <string>
@@ -18,6 +19,7 @@
 #include "base/strings.h"
 #include "base/thread_pool.h"
 #include "base/url.h"
+#include "desktop/widgets/widgetstyle.h"
 #include "ui/image_view.h"
 #include "ui/label.h"
 #include "ui/painter.h"
@@ -49,6 +51,23 @@ bool flagOf(const base::dbus::VariantMap& properties, const char* name, bool fal
 {
     const auto it = properties.find(name);
     return it == properties.end() ? fallback : it->second.value<bool>(fallback);
+}
+
+// A playback position as the transport shows it: m:ss, or h:mm:ss.
+std::string timeText(int64_t micros)
+{
+    const int64_t total = std::max<int64_t>(0, micros / 1000000);
+    const int64_t hours = total / 3600;
+    const int64_t minutes = (total % 3600) / 60;
+    const int64_t seconds = total % 60;
+    char buffer[32];
+    if (hours > 0)
+        std::snprintf(buffer, sizeof buffer, "%lld:%02lld:%02lld", static_cast<long long>(hours),
+                      static_cast<long long>(minutes), static_cast<long long>(seconds));
+    else
+        std::snprintf(buffer, sizeof buffer, "%lld:%02lld", static_cast<long long>(minutes),
+                      static_cast<long long>(seconds));
+    return buffer;
 }
 
 std::string artistOf(const base::dbus::VariantMap& metadata)
@@ -99,6 +118,13 @@ public:
         const ui::RectF rect = localRect();
         const double cx = rect.width / 2;
         const double cy = rect.height / 2;
+        // A quiet disc behind the glyph while hovered, as macOS playback
+        // controls do, so each button reads as a target.
+        if (m_hovered && isEnabled()) {
+            const double radius = std::min(rect.width, rect.height) * 0.46;
+            painter.fillEllipse({cx - radius, cy - radius, radius * 2, radius * 2},
+                                theme.text.withAlpha(theme.darkMode ? 0.16 : 0.08));
+        }
         const auto triangle = [&painter, color](double x, double y, bool forward) {
             ui::Path path;
             path.moveTo(x, y - 5);
@@ -148,6 +174,112 @@ private:
     bool m_hovered = false;
 };
 
+// Apple's players put the elapsed time under the transport, with a thin bar
+// that can be dragged; the knob shows while the pointer is over it.
+class PlaybackProgress final : public ui::View
+{
+public:
+    PlaybackProgress()
+    {
+        setCursorShape(ui::CursorShape::Pointer);
+        setTracksHover(true);
+    }
+
+    bool acceptsPointer() const override { return true; }
+
+    void setFraction(double fraction)
+    {
+        const double value = std::clamp(fraction, 0.0, 1.0);
+        if (value == m_fraction)
+            return;
+        m_fraction = value;
+        requestPaint();
+    }
+
+    void setSeekable(bool seekable)
+    {
+        if (m_seekable == seekable)
+            return;
+        m_seekable = seekable;
+        requestPaint();
+    }
+
+    std::function<void(double)> onSeek;
+
+    void paint(ui::Painter& painter) override
+    {
+        const ui::Theme& theme = widgetTheme(this);
+        const ui::RectF rect = localRect();
+        const double inset = 5;
+        const double left = rect.x + inset;
+        const double right = rect.right() - inset;
+        if (right <= left)
+            return;
+        const double y = rect.y + rect.height / 2;
+        painter.drawLine({left, y}, {right, y},
+                         theme.text.withAlpha(theme.darkMode ? 0.22 : 0.14), 3.0);
+        if (m_fraction > 0) {
+            painter.drawLine({left, y}, {left + (right - left) * m_fraction, y},
+                             theme.text.withAlpha(isEnabled() ? 0.84 : 0.32), 3.0);
+        }
+        if (m_seekable && (m_hovered || m_dragging)) {
+            const double cx = left + (right - left) * m_fraction;
+            painter.fillEllipse({cx - 5, y - 5, 10, 10}, theme.text);
+        }
+    }
+
+protected:
+    void pointerEnter() override
+    {
+        m_hovered = true;
+        requestPaint();
+    }
+    void pointerLeave() override
+    {
+        m_hovered = false;
+        requestPaint();
+    }
+    void pointerPress(const ui::PointerEvent& event) override
+    {
+        if (!m_seekable || !isEnabled())
+            return;
+        m_dragging = true;
+        seekTo(event.position.x);
+    }
+    void pointerMove(const ui::PointerEvent& event) override
+    {
+        if (m_dragging)
+            seekTo(event.position.x);
+    }
+    void pointerRelease(const ui::PointerEvent& event) override
+    {
+        if (!m_dragging)
+            return;
+        seekTo(event.position.x);
+        m_dragging = false;
+        requestPaint();
+    }
+
+private:
+    void seekTo(double x)
+    {
+        const ui::RectF rect = localRect();
+        const double left = rect.x + 5;
+        const double width = rect.width - 10;
+        if (width <= 0)
+            return;
+        const double fraction = std::clamp((x - left) / width, 0.0, 1.0);
+        setFraction(fraction);
+        if (onSeek)
+            onSeek(fraction);
+    }
+
+    double m_fraction = 0;
+    bool m_seekable = false;
+    bool m_hovered = false;
+    bool m_dragging = false;
+};
+
 // The session's MPRIS players. A player is chosen once there is one, and the
 // card follows its PropertiesChanged signals; a short poll catches players
 // that do not announce a track change.
@@ -160,7 +292,7 @@ public:
         , m_alive(std::make_shared<bool>(true))
     {
         if (!m_bus) {
-            m_widget.setTrack(false, {}, {}, false, false, false, false, {});
+            m_widget.setTrack(false, {}, {}, false, false, false, false, {}, 0, 0, false, {});
             return;
         }
 
@@ -216,6 +348,32 @@ public:
             m_player.send("Next");
     }
 
+    void seek(double seconds)
+    {
+        if (!m_bus || !m_canControl || !m_canSeek || m_trackId.empty())
+            return;
+        m_player.send("SetPosition", base::dbus::ObjectPath {m_trackId},
+                      int64_t(std::llround(std::max(0.0, seconds) * 1000000.0)));
+    }
+
+    // Some players change Position without announcing it; the card samples it
+    // now and then to stay in step.
+    void refreshPosition()
+    {
+        if (!m_bus || !m_player.isValid())
+            return;
+        m_positionCall = m_player.getPropertyAsync(
+                "Position", [this, alive = m_alive](const base::dbus::Reply& reply) {
+                    if (!*alive)
+                        return;
+                    const auto value = reply.value<base::dbus::Variant>();
+                    if (!value)
+                        return;
+                    if (const auto micros = value->get<int64_t>())
+                        m_widget.setPosition(*micros);
+                });
+    }
+
 private:
     void choose(const std::vector<std::string>& names)
     {
@@ -231,7 +389,7 @@ private:
             m_player = {};
             m_properties = {};
             m_metadata.clear();
-            m_widget.setTrack(false, {}, {}, false, false, false, false, {});
+            m_widget.setTrack(false, {}, {}, false, false, false, false, {}, 0, 0, false, {});
             return;
         }
         if (chosen != m_service) {
@@ -242,8 +400,11 @@ private:
                                             const std::vector<std::string>& invalidated) {
                         if (!*alive)
                             return;
-                        for (const auto& [name, value] : changed)
+                        for (const auto& [name, value] : changed) {
                             m_map[name] = value;
+                            if (name == "Position")
+                                m_positionChanged = true;
+                        }
                         if (!invalidated.empty()) {
                             load();
                             return;
@@ -261,10 +422,11 @@ private:
                 return;
             const auto properties = reply.value<base::dbus::VariantMap>();
             if (!properties) {
-                m_widget.setTrack(false, {}, {}, false, false, false, false, {});
+                m_widget.setTrack(false, {}, {}, false, false, false, false, {}, 0, 0, false, {});
                 return;
             }
             m_map = *properties;
+            m_positionChanged = true;
             m_metadata.clear();
             const auto metadata = m_map.find("Metadata");
             if (metadata != m_map.end())
@@ -280,9 +442,37 @@ private:
         m_canControl = flagOf(m_map, "CanControl", false);
         m_canPrevious = flagOf(m_map, "CanGoPrevious", false);
         m_canNext = flagOf(m_map, "CanGoNext", false);
+        m_canSeek = flagOf(m_map, "CanSeek", false);
+        int64_t duration = 0;
+        if (const auto it = m_metadata.find("mpris:length"); it != m_metadata.end()) {
+            if (const auto value = it->second.get<int64_t>())
+                duration = *value;
+        }
+        m_trackId.clear();
+        if (const auto it = m_metadata.find("mpris:trackid"); it != m_metadata.end()) {
+            if (const auto path = it->second.get<base::dbus::ObjectPath>())
+                m_trackId = path->path;
+        }
+        if (m_trackId.ends_with("/NoTrack"))
+            m_trackId.clear();
+        // Most players announce Metadata and PlaybackStatus but not Position;
+        // read the position only on a track change or an explicit update, so
+        // a pause does not send the scrubber back to the last GetAll value.
+        const bool newTrack = m_trackId != m_lastTrackId;
+        int64_t position = -1;
+        if (m_positionChanged || newTrack) {
+            position = 0;
+            if (const auto it = m_map.find("Position"); it != m_map.end()) {
+                if (const auto value = it->second.get<int64_t>())
+                    position = *value;
+            }
+        }
+        m_positionChanged = false;
+        m_lastTrackId = m_trackId;
         m_widget.setTrack(!title.empty() || status == "Playing" || status == "Paused", title,
                           artistOf(m_metadata), status == "Playing", m_canControl, m_canPrevious,
-                          m_canNext, stringOf(m_metadata, "mpris:artUrl"));
+                          m_canNext, stringOf(m_metadata, "mpris:artUrl"), position, duration,
+                          m_canSeek, m_trackId);
     }
 
     NowPlayingWidget& m_widget;
@@ -294,12 +484,17 @@ private:
     base::dbus::Match m_properties;
     base::dbus::PendingCall m_listing;
     base::dbus::PendingCall m_loading;
+    base::dbus::PendingCall m_positionCall;
     base::dbus::VariantMap m_map;
     base::dbus::VariantMap m_metadata;
     std::string m_service;
+    std::string m_trackId;
+    std::string m_lastTrackId;
+    bool m_positionChanged = false;
     bool m_canControl = false;
     bool m_canPrevious = false;
     bool m_canNext = false;
+    bool m_canSeek = false;
 };
 
 NowPlayingWidget::NowPlayingWidget(WidgetLayer& layer, WidgetSize size)
@@ -310,8 +505,29 @@ NowPlayingWidget::NowPlayingWidget(WidgetLayer& layer, WidgetSize size)
     m_title->setWeight(600);
     m_title->setElide(ui::Label::Elide::Right);
     m_artist = addChild<ui::Label>();
-    m_artist->setColor(ui::ColorRecipe(widgetTheme(this).text.withAlpha(0.62)));
+    m_artist->setColor(ui::ColorRecipe(widgetstyle::secondary(widgetTheme(this))));
     m_artist->setElide(ui::Label::Elide::Right);
+    m_elapsed = addChild<ui::Label>();
+    m_elapsed->setFontSize(11);
+    m_elapsed->setWeight(500);
+    m_elapsed->setColor(ui::ColorRecipe(widgetstyle::secondary(widgetTheme(this))));
+    m_elapsed->setVerticallyCentered(true);
+    m_remaining = addChild<ui::Label>();
+    m_remaining->setFontSize(11);
+    m_remaining->setWeight(500);
+    m_remaining->setColor(ui::ColorRecipe(widgetstyle::secondary(widgetTheme(this))));
+    m_remaining->setTextAlignment(ui::Label::TextAlignment::Right);
+    m_remaining->setVerticallyCentered(true);
+
+    m_progress = addChild<PlaybackProgress>();
+    m_progress->onSeek = [this](double fraction) {
+        if (!m_source || m_durationUs <= 0)
+            return;
+        const int64_t target = int64_t(double(m_durationUs) * fraction);
+        m_positionUs = std::clamp<int64_t>(target, 0, m_durationUs);
+        updateProgress();
+        m_source->seek(double(m_positionUs) / 1000000.0);
+    };
 
     m_previous = addChild<PlaybackButton>(PlaybackButton::Shape::Previous);
     m_previous->setToolTip(tr("Previous"));
@@ -336,7 +552,7 @@ NowPlayingWidget::NowPlayingWidget(WidgetLayer& layer, WidgetSize size)
     m_artView->setAutoTransform(true);
     m_artView->setVisible(false);
 
-    setTrack(false, {}, {}, false, false, false, false, {});
+    setTrack(false, {}, {}, false, false, false, false, {}, 0, 0, false, {});
     m_source = std::make_unique<NowPlayingSource>(*this);
     m_poll.setInterval(std::chrono::seconds(10));
     m_poll.setSingleShot(false);
@@ -345,32 +561,91 @@ NowPlayingWidget::NowPlayingWidget(WidgetLayer& layer, WidgetSize size)
             m_source->refresh();
     };
     m_poll.start();
+    m_tick.setInterval(std::chrono::seconds(1));
+    m_tick.setSingleShot(false);
+    m_tick.onTimeout = [this] { tick(); };
+    m_tick.start();
 }
 
 NowPlayingWidget::~NowPlayingWidget()
 {
     *m_alive = false;
     m_poll.stop();
+    m_tick.stop();
     m_source.reset();
 }
 
 void NowPlayingWidget::setTrack(bool present, const std::string& title, const std::string& artist,
                                 bool playing, bool canControl, bool canPrevious, bool canNext,
-                                const std::string& artUrl)
+                                const std::string& artUrl, int64_t positionUs, int64_t durationUs,
+                                bool canSeek, const std::string& trackId)
 {
     m_present = present;
     m_playing = playing;
     m_canControl = canControl;
     m_canPrevious = canPrevious;
     m_canNext = canNext;
+    m_canSeek = canSeek;
     m_trackTitle = title;
     m_trackArtist = artist;
+    m_trackId = trackId;
+    m_durationUs = present ? std::max<int64_t>(0, durationUs) : 0;
+    // A negative position means "keep the current one": the player announced
+    // something other than the track or the position.
+    if (positionUs >= 0)
+        m_positionUs = present ? std::clamp<int64_t>(positionUs, 0, std::max<int64_t>(0, durationUs))
+                               : 0;
+    m_positionUs = std::min(m_positionUs, m_durationUs);
     m_title->setText(present ? (title.empty() ? tr("Unknown track") : title) : tr("Nothing playing"));
     m_artist->setText(present ? artist : tr("No media"));
     loadArt(present ? artUrl : std::string());
     updateControls();
+    updateProgress();
     requestLayout();
     requestPaint();
+}
+
+void NowPlayingWidget::setPosition(int64_t positionUs)
+{
+    if (!m_present || m_durationUs <= 0)
+        return;
+    const int64_t value = std::clamp<int64_t>(positionUs, 0, m_durationUs);
+    if (value == m_positionUs)
+        return;
+    m_positionUs = value;
+    updateProgress();
+}
+
+void NowPlayingWidget::tick()
+{
+    if (!m_present || !m_playing)
+        return;
+    if (m_durationUs > 0 && m_positionUs < m_durationUs) {
+        m_positionUs = std::min(m_durationUs, m_positionUs + 1000000);
+        updateProgress();
+    }
+    if (m_source && ++m_tickCounter >= 5) {
+        m_tickCounter = 0;
+        m_source->refreshPosition();
+    }
+}
+
+void NowPlayingWidget::updateProgress()
+{
+    const bool show = m_present && m_durationUs > 0;
+    const bool seekable = show && m_canControl && m_canSeek && !m_trackId.empty();
+    m_progress->setVisible(show);
+    m_progress->setSeekable(seekable);
+    m_progress->setEnabled(show);
+    m_progress->setFraction(m_durationUs > 0 ? double(m_positionUs) / double(m_durationUs) : 0.0);
+
+    const bool labels = show && size() != WidgetSize::Small;
+    m_elapsed->setVisible(labels);
+    m_remaining->setVisible(labels);
+    if (labels) {
+        m_elapsed->setText(timeText(m_positionUs));
+        m_remaining->setText("-" + timeText(std::max<int64_t>(0, m_durationUs - m_positionUs)));
+    }
 }
 
 void NowPlayingWidget::loadArt(const std::string& url)
@@ -492,27 +767,48 @@ void NowPlayingWidget::layoutContent()
         return;
     const bool small = size() == WidgetSize::Small;
     const bool large = size() == WidgetSize::Large;
-    const double art = small ? 52 : large ? 124 : 78;
-    m_artRect = {content.x, content.y, art, art};
+    const double art = small ? 52 : large ? 160 : 78;
 
     const double textX = small ? content.x : content.x + art + 12;
     const double textWidth = std::max(0.0, content.right() - textX);
-    const double titleHeight = std::max(18.0, m_title->sizeHint().height);
-    m_title->setFontSize(small ? 12 : large ? 17 : 14);
-    m_title->setGeometry({textX, content.y + (small ? art + 8 : 1), textWidth, titleHeight});
-    m_artist->setFontSize(small ? 10 : large ? 12 : 11);
-    m_artist->setGeometry({textX, content.y + (small ? art + 10 : 2) + titleHeight, textWidth,
-                           small ? 16.0 : std::max(0.0, content.height - titleHeight - 30)});
+    const double titleHeight = std::max(20.0, m_title->sizeHint().height);
 
-    m_artist->setColor(widgetTheme(this).text.withAlpha(.65));
-    const double button = small ? 24 : 30;
+    const double button = small ? 26 : 32;
     const double gap = 2;
     const double controlsWidth = button * 3 + gap * 2;
     const double controlsY = content.bottom() - button;
-    const double controlsX = std::max(content.x, content.right() - controlsWidth);
+    const double controlsX = small ? content.x + (content.width - controlsWidth) / 2
+                                   : content.x + art + 12;
+    // Elapsed time and the scrubber sit just above the transport, as in the
+    // system's now playing widget.
+    const double barHeight = 8;
+    const double progressY = small ? controlsY - 10 : controlsY - barHeight - 6;
+    m_progress->setGeometry({textX, progressY, textWidth, barHeight});
+    const double labelHeight = 13;
+    const double labelY = progressY - labelHeight - 1;
+    m_elapsed->setGeometry({textX, labelY, 64, labelHeight});
+    m_remaining->setGeometry({content.right() - 64, labelY, 64, labelHeight});
+
+    // The large card centres the artwork and text block in the space above
+    // the scrubber; the smaller cards anchor them to the top.
+    const double artTop =
+            large ? content.y + std::max(0.0, (labelY - 8 - content.y - art) / 2) : content.y;
+    m_artRect = {content.x, artTop, art, art};
+    m_title->setFontSize(small ? 13 : large ? 20 : 15);
+    m_title->setGeometry({textX, artTop + (small ? art + 8 : 1), textWidth, titleHeight});
+
+    const double artistTop = artTop + (small ? art + 10 : 2) + titleHeight;
+    const double artistBottom = small ? progressY - 2 : labelY - 3;
+    m_artist->setFontSize(small ? 11 : large ? 13 : 12);
+    m_artist->setGeometry({textX, artistTop, textWidth,
+                           std::max(0.0, artistBottom - artistTop)});
+
+    m_artist->setColor(widgetstyle::secondary(widgetTheme(this)));
     m_previous->setGeometry({controlsX, controlsY, button, button});
     m_play->setGeometry({controlsX + button + gap, controlsY, button, button});
     m_next->setGeometry({controlsX + (button + gap) * 2, controlsY, button, button});
+
+    updateProgress();
 
     m_artView->setVisible(!m_artView->source().empty() && !widgetMonochrome(this));
     m_artView->setGeometry(m_artRect);
@@ -546,10 +842,12 @@ void NowPlayingWidget::paintContent(ui::Painter& painter)
 
 void NowPlayingWidget::retranslateContent()
 {
-    m_artist->setColor(ui::ColorRecipe(widgetTheme(this).text.withAlpha(0.62)));
+    m_artist->setColor(ui::ColorRecipe(widgetstyle::secondary(widgetTheme(this))));
     loadArt(m_artUrl);
+    m_elapsed->setColor(ui::ColorRecipe(widgetstyle::secondary(widgetTheme(this))));
+    m_remaining->setColor(ui::ColorRecipe(widgetstyle::secondary(widgetTheme(this))));
     setTrack(m_present, m_trackTitle, m_trackArtist, m_playing, m_canControl, m_canPrevious,
-             m_canNext, m_artUrl);
+             m_canNext, m_artUrl, m_positionUs, m_durationUs, m_canSeek, m_trackId);
 }
 
 } // namespace fm

@@ -15,6 +15,7 @@
 #include "base/paths.h"
 #include "base/settings.h"
 #include "core/config.h"
+#include "desktop/widgets/widgetstyle.h"
 #include "ui/button.h"
 #include "ui/color_id.h"
 #include "ui/label.h"
@@ -45,12 +46,12 @@ public:
         m_label = addChild<ui::Label>();
         m_label->setText(m_text);
         m_label->setElide(ui::Label::Elide::Right);
-        m_label->setFontSize(13);
+        m_label->setFontSize(14);
     }
 
     bool acceptsPointer() const override { return true; }
 
-    ui::SizeF sizeHint() const override { return {0, 36}; }
+    ui::SizeF sizeHint() const override { return {0, 40}; }
 
     // Update the done state in place instead of a full rebuild, so the
     // strikethrough and checkmark reflect the toggle without recreating rows.
@@ -75,13 +76,14 @@ public:
             painter.fillRoundedRect(cell, 6, theme.text.withAlpha(0.07));
 
         // Circle indicator
-        const double circleSize = 14;
+        const double circleSize = 16;
         const double circleX = cell.x + 4;
         const double circleY = cell.y + (cell.height - circleSize) / 2.0;
         const ui::RectF circleRect{circleX, circleY, circleSize, circleSize};
 
         if (m_done) {
-            painter.fillEllipse(circleRect, theme.highlight);
+            painter.fillEllipse(circleRect, widgetMonochrome(this) ? theme.text
+                                                                   : widgetstyle::systemOrange());
             // Checkmark inside circle
             const double cx = circleRect.x + circleRect.width / 2.0;
             const double cy = circleRect.y + circleRect.height / 2.0;
@@ -92,11 +94,11 @@ public:
         } else {
             // Quiet outlined circle
             painter.fillRoundedRect(circleRect, circleSize / 2,
-                                     theme.text.withAlpha(0.06));
+                                     theme.text.withAlpha(0.05));
             painter.drawRoundedRect(circleRect,
                                     {circleSize / 2, 0, ui::Corners::Circular},
                                     ui::Color {0, 0, 0, 0}, 1.5,
-                                    theme.text.withAlpha(0.30));
+                                    theme.text.withAlpha(0.34));
         }
 
         // Strikethrough line if done
@@ -113,7 +115,7 @@ public:
     void layout() override
     {
         const ui::RectF cell = localRect();
-        const double circleSize = 14;
+        const double circleSize = 16;
         const double labelX = cell.x + 4 + circleSize + 8;
         const double labelW = std::max(0.0, cell.width - labelX - 4);
         const double labelH = std::max(0.0, m_label->sizeHint().height);
@@ -155,7 +157,7 @@ TodoWidget::TodoWidget(WidgetLayer& layer, WidgetSize size)
     // Count label (used in Small mode; also visible in Medium/Large when empty)
     m_countLabel = addChild<ui::Label>();
     m_countLabel->setTextAlignment(ui::Label::TextAlignment::Center);
-    m_countLabel->setFontSize(28);
+    m_countLabel->setFontSize(30);
     m_countLabel->setWeight(300);
 
     // Scroll + list (Medium/Large)
@@ -167,6 +169,7 @@ TodoWidget::TodoWidget(WidgetLayer& layer, WidgetSize size)
     m_addButton = addChild<ui::Button>(tr("Add"));
 
     m_addField->setName("todo-input");m_addButton->setName("todo-add");
+    m_addField->setFontSize(13);
     m_addField->setPlaceholder(tr("New task…"));
     m_addField->onAccepted = [this] {
         const std::string t = m_addField->text();
@@ -310,15 +313,16 @@ void TodoWidget::layoutContent()
     const ui::RectF content = contentRect();
     if (content.width <= 0 || content.height <= 0)
         return;
+    const ui::Theme& theme = widgetTheme(this);
 
     const bool isSmall  = (size() == WidgetSize::Small);
-    const bool isLarge  = (size() == WidgetSize::Large);
-    const bool isMedium = (size() == WidgetSize::Medium);
 
     if (isSmall) {
         // Small: just the centred count label
-        m_countLabel->setFontSize(28);
+        m_countLabel->setFontSize(30);
         m_countLabel->setWeight(300);
+        m_countLabel->setColor(ui::ColorRecipe(theme.text));
+        m_countLabel->setTextAlignment(ui::Label::TextAlignment::Center);
         m_countLabel->setVisible(true);
         m_scroll->setVisible(false);
         m_addField->setVisible(false);
@@ -331,34 +335,34 @@ void TodoWidget::layoutContent()
         return;
     }
 
-    // Medium / Large
-    m_countLabel->setFontSize(13);m_countLabel->setWeight(500);
-    m_countLabel->setVisible(m_items.empty());
-    if(m_items.empty())m_countLabel->setGeometry({content.x,content.y+8,content.width,24});
+    // Medium / Large: a quiet remaining-count header above the list, so the
+    // card says how much is left without losing the list's space to a big number.
+    widgetstyle::applyCaption(m_countLabel, theme, 14);
+    m_countLabel->setWeight(600);
+    m_countLabel->setColor(ui::ColorRecipe(widgetMonochrome(this) ? theme.text
+                                                                  : widgetstyle::systemBlue()));
+    m_countLabel->setTextAlignment(ui::Label::TextAlignment::Left);
+    const double headerH = std::max(16.0, m_countLabel->sizeHint().height);
+    m_countLabel->setVisible(true);
+    m_countLabel->setGeometry({content.x, content.y, content.width, headerH});
     m_scroll->setVisible(true);
 
-    if (isLarge || isMedium) {
-        // Input row at the bottom
-        m_addField->setVisible(true);
-        m_addButton->setVisible(true);
+    // Input row at the bottom
+    m_addField->setVisible(true);
+    m_addButton->setVisible(true);
 
-        const double inputH   = 32;
-        const double inputGap = 8;
-        const double inputY   = content.y + content.height - inputH;
-        const double fieldW   = content.width * 0.70;
-        const double buttonW  = std::max(0.0, content.width - fieldW - inputGap);
+    const double inputH   = 32;
+    const double inputGap = 8;
+    const double inputY   = content.y + content.height - inputH;
+    const double fieldW   = content.width * 0.70;
+    const double buttonW  = std::max(0.0, content.width - fieldW - inputGap);
 
-        m_addField->setGeometry({content.x, inputY, fieldW, inputH});
-        m_addButton->setGeometry({content.x + fieldW + inputGap, inputY, buttonW, inputH});
+    m_addField->setGeometry({content.x, inputY, fieldW, inputH});
+    m_addButton->setGeometry({content.x + fieldW + inputGap, inputY, buttonW, inputH});
 
-        const double scrollH = std::max(0.0, content.height - inputH - inputGap);
-        m_scroll->setGeometry({content.x, content.y, content.width, scrollH});
-    } else {
-        // Medium: no input row
-        m_addField->setVisible(false);
-        m_addButton->setVisible(false);
-        m_scroll->setGeometry(content);
-    }
+    const double listY = content.y + headerH + 4;
+    m_scroll->setGeometry({content.x, listY, content.width,
+                           std::max(0.0, inputY - inputGap - listY)});
 }
 
 void TodoWidget::paintContent(ui::Painter& /*painter*/)

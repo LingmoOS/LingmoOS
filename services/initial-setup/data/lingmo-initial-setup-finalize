@@ -1,0 +1,275 @@
+#!/usr/bin/python3
+# SPDX-FileCopyrightText: 2026 LingmoOS Contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Create the first Lingmo user from the initial setup request.
+
+The setup session runs as the ``lingmo-initial-setup`` system user and cannot
+change the system itself. This helper is started by a path unit when the
+session writes ``request.conf``, validates it, creates the account, points the
+display manager at it, and restarts the computer. It is the only part that runs
+as root.
+"""
+
+import configparser
+import grp
+import os
+import pwd
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+STATE = Path("/var/lib/lingmo-initial-setup")
+REQUEST = STATE / "request.conf"
+RESULT = STATE / "result.conf"
+DM_CONFIG = Path("/etc/lingmo-dm.conf")
+ACCOUNT_STATE = Path("/etc/lingmo-initial-setup-account.conf")
+SESSION_OVERRIDE = Path("/usr/local/share/wayland-sessions/lingmo-initial-setup.desktop")
+
+USERNAME = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
+HOSTNAME = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
+
+# The groups the installer used to put a new desktop user in, plus the ones
+# installed systems add in their finish-install script.
+DEFAULT_GROUPS = (
+    "users",
+    "sudo",
+    "audio",
+    "video",
+    "cdrom",
+    "dip",
+    "plugdev",
+    "netdev",
+    "bluetooth",
+    "adm",
+    "dialout",
+    "kaboxer",
+    "vboxsf",
+    "wireshark",
+)
+
+
+def valid_username(value):
+    return bool(USERNAME.match(value))
+
+
+def valid_hostname(value):
+    return bool(HOSTNAME.match(value))
+
+
+def valid_password(value):
+    if not 1 <= len(value) <= 64:
+        return False
+    return not any(character in value for character in "\r\n\0")
+
+
+def valid_full_name(value):
+    if len(value) > 64:
+        return False
+    return not any(character in value for character in "\r\n\0:")
+
+
+def write_result(ok, message=""):
+    STATE.mkdir(parents=True, exist_ok=True)
+    clean = " ".join(message.replace("\r", " ").split())
+    descriptor, temporary = tempfile.mkstemp(prefix="result.", suffix=".tmp", dir=STATE)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+        stream.write("[Result]\nStatus={}\nMessage={}\n".format("ok" if ok else "error", clean))
+    os.chmod(temporary, 0o644)
+    os.replace(temporary, RESULT)
+
+
+def read_request():
+    parser = configparser.RawConfigParser()
+    parser.optionxform = str
+    descriptor = os.open(REQUEST, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    with os.fdopen(descriptor, encoding="utf-8") as stream:
+        parser.read_file(stream)
+    try:
+        password = bytes.fromhex(parser.get("Account", "PasswordHex", fallback="")).decode("utf-8")
+    except ValueError as error:
+        raise ValueError("The password is not valid.") from error
+    return {
+        "username": parser.get("Account", "Username", fallback="").strip(),
+        "full_name": parser.get("Account", "FullName", fallback="").strip(),
+        "password": password,
+        "hostname": parser.get("System", "Hostname", fallback="").strip(),
+        "dark_mode": parser.get("System", "DarkMode", fallback="false").strip().lower() == "true",
+        "ntp": parser.get("System", "Ntp", fallback="true").strip().lower() == "true",
+    }
+
+
+def update_hosts(hostname):
+    path = Path("/etc/hosts")
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        lines = []
+
+    result = []
+    replaced = False
+    for line in lines:
+        if line.split()[:1] == ["127.0.1.1"]:
+            if not replaced:
+                result.append("127.0.1.1\t" + hostname)
+                replaced = True
+            continue
+        result.append(line)
+
+    if not replaced:
+        result.append("127.0.1.1\t" + hostname)
+
+    path.write_text("\n".join(result) + "\n", encoding="utf-8")
+
+
+def set_hostname(hostname):
+    hostnamectl = shutil.which("hostnamectl")
+    if hostnamectl:
+        subprocess.run([hostnamectl, "set-hostname", hostname], check=True)
+    else:
+        Path("/etc/hostname").write_text(hostname + "\n", encoding="utf-8")
+    update_hosts(hostname)
+
+
+def write_user_config(username, dark_mode):
+    entry = pwd.getpwnam(username)
+    home = Path(entry.pw_dir)
+    config_dir = home / ".config" / "lingmo"
+    config_dir.mkdir(parents=True, exist_ok=True)
+
+    marker = config_dir / "oobe.conf"
+    marker.write_text("[Setup]\nComplete=true\n", encoding="utf-8")
+
+    if dark_mode:
+        services = configparser.RawConfigParser()
+        services.optionxform = str
+        services_path = config_dir / "services.conf"
+        if services_path.exists():
+            services.read(services_path, encoding="utf-8")
+        if not services.has_section("Appearance"):
+            services.add_section("Appearance")
+        services.set("Appearance", "DarkMode", "true")
+        with services_path.open("w", encoding="utf-8") as stream:
+            services.write(stream)
+
+    for current, directories, files in os.walk(home / ".config"):
+        for name in directories + files:
+            os.chown(Path(current) / name, entry.pw_uid, entry.pw_gid)
+    os.chown(home / ".config", entry.pw_uid, entry.pw_gid)
+    os.chown(config_dir, entry.pw_uid, entry.pw_gid)
+
+
+def update_display_manager(username):
+    config = configparser.RawConfigParser()
+    config.optionxform = str
+    if DM_CONFIG.exists():
+        config.read(DM_CONFIG, encoding="utf-8")
+    if not config.has_section("Autologin"):
+        config.add_section("Autologin")
+    config.set("Autologin", "User", username)
+    config.set("Autologin", "Session", "lingmo-wayland")
+
+    temporary = Path(str(DM_CONFIG) + ".tmp")
+    with temporary.open("w", encoding="utf-8") as stream:
+        config.write(stream)
+    os.chmod(temporary, 0o644)
+    os.replace(temporary, DM_CONFIG)
+
+
+def hide_setup_session():
+    # DM reads /usr/local before /usr/share, so a hidden entry masks the
+    # package's setup session once the account exists.
+    SESSION_OVERRIDE.parent.mkdir(parents=True, exist_ok=True)
+    SESSION_OVERRIDE.write_text("[Desktop Entry]\nHidden=true\n", encoding="utf-8")
+
+
+def main():
+    if not REQUEST.exists():
+        return 0
+
+    try:
+        request = read_request()
+        username = request["username"]
+        full_name = request["full_name"] or username
+        password = request["password"]
+        hostname = request["hostname"]
+
+        if not valid_username(username):
+            raise ValueError("The user name is not valid.")
+        if not valid_full_name(full_name):
+            raise ValueError("The full name is not valid.")
+        if not valid_password(password):
+            raise ValueError("The password must be 1 to 64 characters.")
+        if not valid_hostname(hostname):
+            raise ValueError("The computer name is not valid.")
+
+        try:
+            pwd.getpwnam(username)
+        except KeyError:
+            pass
+        else:
+            raise ValueError("That user name is already taken.")
+
+        try:
+            grp.getgrnam(username)
+        except KeyError:
+            pass
+        else:
+            raise ValueError("That user name is already taken.")
+
+        set_hostname(hostname)
+
+        timedatectl = shutil.which("timedatectl")
+        if timedatectl:
+            subprocess.run(
+                [timedatectl, "set-ntp", "true" if request["ntp"] else "false"], check=False
+            )
+
+        # The installed system's finish-install script makes zsh the default
+        # shell, but it runs before this account exists.
+        shell = "/usr/bin/zsh" if Path("/usr/bin/zsh").exists() else "/bin/bash"
+
+        subprocess.run(
+            ["useradd", "-m", "-U", "-s", shell, "-c", full_name, username],
+            check=True,
+        )
+        try:
+            subprocess.run(
+                ["chpasswd"], input=username + ":" + password + "\n", text=True, check=True
+            )
+        except Exception:
+            subprocess.run(["userdel", "-r", username], check=False)
+            raise
+
+        groups = []
+        for name in DEFAULT_GROUPS:
+            try:
+                grp.getgrnam(name)
+            except KeyError:
+                continue
+            groups.append(name)
+        if groups:
+            subprocess.run(["usermod", "-aG", ",".join(groups), username], check=True)
+
+        write_user_config(username, request["dark_mode"])
+        update_display_manager(username)
+        hide_setup_session()
+        subprocess.run(
+            ["systemctl", "disable", "--now", "lingmo-initial-setup.path"], check=False
+        )
+        ACCOUNT_STATE.unlink(missing_ok=True)
+        REQUEST.unlink(missing_ok=True)
+        write_result(True)
+        subprocess.run(["systemctl", "--no-block", "reboot"], check=False)
+    except Exception as error:
+        REQUEST.unlink(missing_ok=True)
+        write_result(False, str(error))
+        return 1
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
