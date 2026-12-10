@@ -13,6 +13,11 @@ struct EditParams {
     double temperature = 0;
     int rotation = 0;
     bool flipped = false;
+    // The kept region, as fractions of the picture (0..1).
+    double cropX = 0;
+    double cropY = 0;
+    double cropW = 1;
+    double cropH = 1;
 };
 
 // Writes an edited copy without modifying the source file.

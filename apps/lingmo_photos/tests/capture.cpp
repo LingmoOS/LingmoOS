@@ -35,5 +35,9 @@ int main(int argc, char** argv)
     window.window().setScale(1.0);
     window.openFile(samplePath.string());
     window.show();
-    return window.window().grab().savePng((std::filesystem::path(argv[1]) / "photos-preview.png").string()) ? 0 : 4;
+    const bool savedPreview = window.window().grab().savePng((std::filesystem::path(argv[1]) / "photos-preview.png").string());
+    // Exercise the dialog construction and layout too.
+    window.showSettings();
+    window.showShortcuts();
+    return savedPreview ? 0 : 4;
 }

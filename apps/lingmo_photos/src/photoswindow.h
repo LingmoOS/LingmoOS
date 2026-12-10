@@ -16,6 +16,9 @@ public:
     void show();
     void openFile(const std::string& path);
     void showAbout();
+    // Opens the Settings and keyboard shortcut dialogs; also used by tests.
+    void showSettings();
+    void showShortcuts();
     void setMenuAction(std::function<void(int)> action) { m_menuAction = std::move(action); }
     void setViewerActive(bool active);
     Lingmo::ui::Window& window();

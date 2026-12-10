@@ -943,6 +943,9 @@ OobeWindow::~OobeWindow() = default;
 void OobeWindow::show()
 {
     m_window.show();
+    // Some compositors ignore a fullscreen request made before the surface is
+    // mapped; ask again so the setup card is centered on the whole output.
+    m_window.setFullScreen(true);
 }
 
 void OobeWindow::complete()

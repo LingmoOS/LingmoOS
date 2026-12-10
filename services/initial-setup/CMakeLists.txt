@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(lingmo-initial-setup VERSION 1.4.1 LANGUAGES CXX)
+project(lingmo-initial-setup VERSION 1.5.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -28,6 +28,8 @@ install(PROGRAMS data/lingmo-initial-setup-finalize
         DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/lingmo-initial-setup)
 install(FILES data/lingmo-initial-setup.service data/lingmo-initial-setup.path
         DESTINATION /usr/lib/systemd/system)
+install(FILES data/lingmo-initial-setup-tmpfiles.conf
+        DESTINATION /usr/lib/tmpfiles.d)
 install(DIRECTORY data/images/
         DESTINATION ${INITIAL_SETUP_DATA_DIR}/images)
 

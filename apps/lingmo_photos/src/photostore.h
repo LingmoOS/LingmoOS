@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace Photos {
@@ -21,8 +23,12 @@ struct Photo {
     int64_t bytes = 0;
     bool favorite = false;
     bool trashed = false;
+    // File modification time, in seconds since the epoch; guards incremental scans.
+    int64_t modified = 0;
 };
 struct Album { int64_t id = 0; std::string name; bool favorite = false; };
+// What an indexed file looked like when it was scanned last.
+struct FileFingerprint { int64_t bytes = 0; int64_t modified = 0; };
 
 class PhotoStore {
 public:
@@ -32,7 +38,16 @@ public:
     PhotoStore& operator=(const PhotoStore&) = delete;
 
     void upsert(const Photo& photo);
+    // Moves an indexed file to a new path, keeping its id, favorites and
+    // album membership. False when the new path collides with another row.
+    bool renamePhoto(int64_t id, const std::string& path, int64_t bytes, int64_t modified);
     std::optional<Photo> photoByPath(const std::string& path) const;
+    // Indexed files and their last known size and modification time.
+    std::unordered_map<std::string, FileFingerprint> fingerprints() const;
+    // Drops rows under the roots whose file is no longer there.
+    void prune(const std::vector<std::string>& roots, const std::unordered_set<std::string>& keep);
+    // Drops every row under a removed root.
+    void removeUnder(const std::string& root);
     std::vector<Photo> photos(bool favorites = false, bool trash = false) const;
     std::vector<Photo> search(const std::string& query) const;
     void setFavorite(int64_t id, bool favorite);

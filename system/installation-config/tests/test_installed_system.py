@@ -52,23 +52,40 @@ class InstalledSystem(unittest.TestCase):
         self.assertFalse(users["allowWeakPasswords"])
         units=yaml.safe_load((SOURCE/"calamares/modules/services-systemd.conf").read_text())["units"]
         self.assertFalse(any(u["name"]=="firstboot.service" for u in units))
-        seq=yaml.safe_load((SOURCE/"calamares/settings.conf").read_text())["sequence"][1]["exec"]
+        sequence=yaml.safe_load((SOURCE/"calamares/settings.conf").read_text())["sequence"]
+        self.assertNotIn("users",sequence[0]["show"])
+        self.assertNotIn("users",sequence[1]["exec"])
+        seq=sequence[1]["exec"]
         self.assertLess(seq.index("sources-media-unmount"),seq.index("sources-final"));self.assertLess(seq.index("sources-final"),seq.index("umount"))
 
-    def test_installed_desktop_without_oobe(self):
+    def test_packagechooser_keeps_only_normal_install(self):
+        chooser=yaml.safe_load((SOURCE/"calamares/modules/packagechooser.conf").read_text())
+        self.assertEqual(chooser["default"],"normal")
+        self.assertEqual([item["id"] for item in chooser["items"]],["normal"])
+        item=chooser["items"][0]
+        self.assertEqual(item["name[zh_CN]"],"常规安装")
+        self.assertTrue((SOURCE/"calamares/branding/lingmo"/item["screenshot"]).exists())
+        keys={key for key in item if key.startswith("name[")}
+        for catalog in (SOURCE.parent/"lingmo-installer/lang").glob("calamares_*.ts"):
+            lang=catalog.name[len("calamares_"):-len(".ts")]
+            if lang=="ja-Hira":
+                continue
+            base=lang.split("@")[0].split("_")[0]
+            self.assertTrue(f"name[{lang}]" in keys or f"name[{base}]" in keys, lang)
+
+    def test_installed_desktop_uses_initial_setup_session(self):
         installer=SOURCE.parent/"lingmo-installer/src/modules/displaymanager/main.py"
         tree=ast.parse(installer.read_text());klass=next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=="DMlingmodm")
         method=next(n for n in klass.body if isinstance(n,ast.FunctionDef) and n.name=="set_autologin")
-        for auto in (False,True):
-            with self.subTest(autologin=auto),tempfile.TemporaryDirectory() as tmp:
-                root=Path(tmp);(root/"etc").mkdir();(root/"etc/lingmo-dm.conf").write_text("[Theme]\nName=existing\n[Autologin]\nUser=live\nSession=lingmo-oobe\n")
-                ns={"os":__import__("os"),"libcalamares":SimpleNamespace(globalstorage=SimpleNamespace(value=lambda key:"alice"))}
-                exec(compile(ast.Module(body=[method],type_ignores=[]),str(installer),"exec"),ns)
-                ns["set_autologin"](SimpleNamespace(root_mount_point=tmp),"alice" if auto else None,auto,None)
-                config=configparser.ConfigParser();config.read(root/"etc/lingmo-dm.conf")
-                self.assertEqual(config["Autologin"]["Session"],"lingmo-wayland")
-                self.assertEqual(config["Autologin"]["User"],"alice" if auto else "")
-                self.assertEqual(config["Theme"]["Name"],"existing")
-                self.assertFalse((root/"etc/lingmo-oobe-account.conf").exists())
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);(root/"etc").mkdir();(root/"etc/lingmo-dm.conf").write_text("[Theme]\nName=existing\n[Autologin]\nUser=live\nSession=lingmo-wayland\n")
+            ns={"os":__import__("os"),"libcalamares":SimpleNamespace(globalstorage=SimpleNamespace(value=lambda key:None))}
+            exec(compile(ast.Module(body=[method],type_ignores=[]),str(installer),"exec"),ns)
+            ns["set_autologin"](SimpleNamespace(root_mount_point=tmp),None,False,None)
+            config=configparser.ConfigParser();config.read(root/"etc/lingmo-dm.conf")
+            self.assertEqual(config["Autologin"]["Session"],"lingmo-initial-setup")
+            self.assertEqual(config["Autologin"]["User"],"lingmo-initial-setup")
+            self.assertEqual(config["Theme"]["Name"],"existing")
+            self.assertFalse((root/"etc/lingmo-initial-setup-account.conf").exists())
 
 if __name__ == "__main__":unittest.main()

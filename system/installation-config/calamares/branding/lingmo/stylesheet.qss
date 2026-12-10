@@ -1,132 +1,183 @@
 /*
- * Lingmo OS Calamares branding stylesheet
- * Matches LingmoSDK Button visual language: rounded rect, accent blue primary,
- * subtle secondary, consistent spacing and typography.
+ * Lingmo OS Calamares 品牌样式
+ * 视觉令牌对齐 LingmoSDK：主色 #3385FF、背景 #F5F6F8、表面 #FFFFFF、
+ * 主文本 #1A1A1A、次要文本 #5F6368、分隔线 #E3E6EB；
+ * 圆角：窗口 14、卡片 12、按钮/输入框 10。
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-/* ─── Global ─────────────────────────────────────────────────────────────── */
+/* ─── 全局 ─────────────────────────────────────────────────────────────── */
 
 QWidget {
-    font-family: "Noto Sans", "Source Han Sans SC", sans-serif;
+    font-family: "Noto Sans", "Source Han Sans SC", "Noto Sans CJK SC", sans-serif;
     font-size: 10pt;
-    color: #1a1a1a;
+    color: #1A1A1A;
 }
 
-QDialog, #mainApp {
-    background: #f5f5f7;
+QDialog,
+QMessageBox {
+    background: #FFFFFF;
 }
-
-/* Dark mode follows the platform theme plugin's palette; the QSS below is
- * written to use palette roles so both modes look right without duplication. */
-
-/* ─── Main window card ───────────────────────────────────────────────────── */
 
 #mainApp {
-    background: palette(window);
+    background: #F5F6F8;
     border-radius: 14px;
 }
 
-/* ─── Buttons — matching LingmoSDK Button ────────────────────────────────── */
-/*
- * LingmoSDK Button visual spec:
- *   - Rounded rect, mediumRadius = 10px
- *   - Min size: 64×32
- *   - Padding: largeSpacing = 12px horizontal
- *   - Primary: accent fill (#3385FF), white text
- *   - Secondary: subtle background, theme text color
- *   - Hover: lighter; Pressed: darker
- *   - Focus: 1px accent ring
- */
+QLabel {
+    background: transparent;
+    color: #1A1A1A;
+}
+
+QLabel:disabled {
+    color: #9AA0A6;
+}
+
+/* ─── 安装类型页：左侧卡片 + 右侧大图介绍 ─────────────────────────────── */
+
+QLabel#productName {
+    font-size: 20px;
+    font-weight: 600;
+    color: #1A1A1A;
+    padding: 2px 0 2px 0;
+}
+
+QLabel#productDescription {
+    font-size: 12px;
+    color: #5F6368;
+}
+
+FixedAspectRatioLabel#productScreenshot {
+    background: transparent;
+}
+
+QListView#products {
+    background: transparent;
+    border: none;
+    outline: 0;
+    padding: 0;
+}
+
+QListView#products::item {
+    background: #FFFFFF;
+    border: 1px solid #E3E6EB;
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin: 5px 0;
+    color: #1A1A1A;
+}
+
+QListView#products::item:hover {
+    background: #F4F8FF;
+    border-color: #C9DCFF;
+}
+
+QListView#products::item:selected {
+    background: #EAF2FF;
+    border: 2px solid #3385FF;
+    padding: 13px 15px;
+    color: #1A1A1A;
+}
+
+/* ─── 按钮：对齐 LingmoSDK Button ──────────────────────────────────────── */
 
 QPushButton {
     border: none;
     border-radius: 10px;
-    padding: 6px 20px;
+    padding: 8px 20px;
     min-height: 32px;
     min-width: 64px;
     font-weight: 500;
-    background: palette(button);
-    color: palette(button-text);
+    background: #EDEFF3;
+    color: #1A1A1A;
 }
 
 QPushButton:hover {
-    background: palette(midlight);
+    background: #E3E6EC;
 }
 
 QPushButton:pressed {
-    background: palette(dark);
+    background: #D6DBE3;
 }
 
 QPushButton:disabled {
-    color: palette(disabled, window-text);
-    background: palette(window);
+    background: #F1F3F6;
+    color: #A7ADB5;
 }
 
-/* Focus ring — LingmoSDK draws a 1px accent border on focused buttons */
 QPushButton:focus {
     outline: none;
 }
 
-/* ─── Primary action button (Next / Install) ─────────────────────────────── */
-/*
- * The "Next" button is the primary action, matching LingmoSDK's accent Button.
- * Accent blue: #3385FF (LingmoOS default accent::blue)
- */
-
+/* 主操作：安装 / 下一步 */
 #view-button-next {
     background: #3385FF;
-    color: #ffffff;
+    color: #FFFFFF;
     font-weight: 600;
 }
 
 #view-button-next:hover {
-    background: #2972e0;
+    background: #2972E0;
 }
 
 #view-button-next:pressed {
-    background: #2560c4;
+    background: #2560C4;
 }
 
 #view-button-next:disabled {
-    background: #a0c4ff;
-    color: #f0f0f0;
+    background: #A9C9FF;
+    color: #F4F7FF;
 }
 
-/* ─── Secondary buttons (Back, Cancel) ───────────────────────────────────── */
-/*
- * Secondary buttons use a quiet background, matching LingmoSDK's default Button.
- */
-
+/* 次操作：返回 / 取消 */
 #view-button-back,
 #view-button-cancel {
-    background: palette(button);
-    color: palette(button-text);
+    background: #EDEFF3;
+    color: #1A1A1A;
 }
 
 #view-button-back:hover,
 #view-button-cancel:hover {
-    background: palette(midlight);
+    background: #E3E6EC;
 }
 
 #view-button-back:pressed,
 #view-button-cancel:pressed {
-    background: palette(dark);
+    background: #D6DBE3;
 }
 
 #view-button-back:disabled,
 #view-button-cancel:disabled {
-    color: palette(disabled, window-text);
-    background: palette(window);
+    background: #F1F3F6;
+    color: #A7ADB5;
 }
 
-/* ─── Sidebar buttons (About, Debug) ─────────────────────────────────────── */
+/* 欢迎页与侧栏按钮 */
+#donateButton,
+#supportButton,
+#releaseNotesButton,
+#knownIssuesButton,
+#aboutButton {
+    background: #EDEFF3;
+    color: #1A1A1A;
+    border-radius: 10px;
+    padding: 6px 14px;
+    min-height: 30px;
+}
+
+#donateButton:hover,
+#supportButton:hover,
+#releaseNotesButton:hover,
+#knownIssuesButton:hover,
+#aboutButton:hover {
+    background: #E3E6EC;
+}
 
 #aboutButton,
 #debugButton {
     background: transparent;
-    color: palette(window-text);
+    color: #5F6368;
     border-radius: 8px;
     padding: 4px 12px;
     min-height: 28px;
@@ -135,7 +186,7 @@ QPushButton:focus {
 
 #aboutButton:hover,
 #debugButton:hover {
-    background: rgba(255, 255, 255, 26);  /* 10% white */
+    background: rgba(255, 255, 255, 26);
 }
 
 #aboutButton:pressed,
@@ -143,45 +194,312 @@ QPushButton:focus {
     background: rgba(255, 255, 255, 40);
 }
 
-/* ─── Sidebar ────────────────────────────────────────────────────────────── */
+/* ─── 输入控件：对齐 LingmoSDK TextField ──────────────────────────────── */
 
-#sidebarApp {
-    background: #292F34;
-    color: #ffffff;
-    border-top-left-radius: 14px;
-    border-bottom-left-radius: 14px;
+QLineEdit,
+QPlainTextEdit,
+QTextEdit {
+    background: #FFFFFF;
+    color: #1A1A1A;
+    border: 1px solid #DDE1E7;
+    border-radius: 10px;
+    padding: 7px 12px;
+    min-height: 36px;
+    selection-background-color: #3385FF;
+    selection-color: #FFFFFF;
 }
 
-#logoApp {
-    background: transparent;
+QLineEdit:hover,
+QPlainTextEdit:hover,
+QTextEdit:hover {
+    border-color: #C9D0DA;
 }
 
-/* ─── Progress tree (sidebar step list) ───────────────────────────────────── */
+QLineEdit:focus,
+QPlainTextEdit:focus,
+QTextEdit:focus {
+    border: 1.5px solid #3385FF;
+    background: #FFFFFF;
+}
 
-ProgressTreeView {
-    background: transparent;
-    color: rgba(255, 255, 255, 200);
+QLineEdit:disabled,
+QPlainTextEdit:disabled,
+QTextEdit:disabled {
+    background: #F5F6F8;
+    color: #9AA0A6;
+    border-color: #E3E6EB;
+}
+
+QLineEdit[placeholderText] {
+    color: #9AA0A6;
+}
+
+/* ─── 下拉框 ───────────────────────────────────────────────────────────── */
+
+QComboBox {
+    background: #FFFFFF;
+    color: #1A1A1A;
+    border: 1px solid #DDE1E7;
+    border-radius: 10px;
+    padding: 7px 12px;
+    min-height: 36px;
+    selection-background-color: #3385FF;
+    selection-color: #FFFFFF;
+}
+
+QComboBox:hover {
+    border-color: #C9D0DA;
+}
+
+QComboBox:focus {
+    border: 1.5px solid #3385FF;
+}
+
+QComboBox:disabled {
+    background: #F5F6F8;
+    color: #9AA0A6;
+    border-color: #E3E6EB;
+}
+
+QComboBox::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: right center;
+    width: 28px;
     border: none;
+    border-left: 1px solid #E3E6EB;
+    border-top-right-radius: 10px;
+    border-bottom-right-radius: 10px;
+    background: transparent;
+}
+
+QComboBox::down-arrow {
+    image: url(data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHZpZXdCb3g9IjAgMCAxNiAxNiIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJNNCw2IGw0LDQgbDQsLTQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzY2NiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjwvc3ZnPg==);
+    width: 12px;
+    height: 12px;
+}
+
+QComboBox QAbstractItemView {
+    background: #FFFFFF;
+    color: #1A1A1A;
+    border: 1px solid #E3E6EB;
+    border-radius: 10px;
+    padding: 4px;
     outline: none;
+    selection-background-color: #EAF2FF;
+    selection-color: #1A1A1A;
 }
 
-ProgressTreeView::item {
-    padding: 6px 8px;
-    border-radius: 8px;
+QComboBox QAbstractItemView::item {
+    padding: 7px 12px;
+    border-radius: 7px;
+    min-height: 30px;
 }
 
-ProgressTreeView::item:selected {
+QComboBox QAbstractItemView::item:hover {
+    background: #F4F8FF;
+}
+
+QComboBox QAbstractItemView::item:selected {
+    background: #EAF2FF;
+    color: #1A1A1A;
+}
+
+/* ─── 数值框 ───────────────────────────────────────────────────────────── */
+
+QSpinBox,
+QDoubleSpinBox {
+    background: #FFFFFF;
+    color: #1A1A1A;
+    border: 1px solid #DDE1E7;
+    border-radius: 10px;
+    padding: 7px 6px 7px 12px;
+    min-height: 36px;
+    selection-background-color: #3385FF;
+    selection-color: #FFFFFF;
+}
+
+QSpinBox:focus,
+QDoubleSpinBox:focus {
+    border: 1.5px solid #3385FF;
+}
+
+QSpinBox:disabled,
+QDoubleSpinBox:disabled {
+    background: #F5F6F8;
+    color: #9AA0A6;
+    border-color: #E3E6EB;
+}
+
+QSpinBox::up-button,
+QDoubleSpinBox::up-button {
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    border: none;
+    width: 22px;
+    border-bottom: 1px solid #E3E6EB;
+    border-top-right-radius: 10px;
+    background: transparent;
+}
+
+QSpinBox::down-button,
+QDoubleSpinBox::down-button {
+    subcontrol-origin: padding;
+    subcontrol-position: bottom right;
+    border: none;
+    width: 22px;
+    border-bottom-right-radius: 10px;
+    background: transparent;
+}
+
+QSpinBox::up-button:hover,
+QDoubleSpinBox::up-button:hover,
+QSpinBox::down-button:hover,
+QDoubleSpinBox::down-button:hover {
+    background: #F4F8FF;
+}
+
+QSpinBox::up-arrow,
+QDoubleSpinBox::up-arrow {
+    width: 8px;
+    height: 8px;
+    image: url(data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHZpZXdCb3g9IjAgMCAxNiAxNiIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJNNCwxMCBsNCwtNCBsNCw0IiBmaWxsPSJub25lIiBzdHJva2U9IiM2NjYiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4=);
+}
+
+QSpinBox::down-arrow,
+QDoubleSpinBox::down-arrow {
+    width: 8px;
+    height: 8px;
+    image: url(data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHZpZXdCb3g9IjAgMCAxNiAxNiIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJNNCw2IGw0LDQgbDQsLTQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzY2NiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjwvc3ZnPg==);
+}
+
+/* ─── 复选框与单选按钮 ────────────────────────────────────────────────── */
+
+QCheckBox,
+QRadioButton {
+    spacing: 8px;
+    background: transparent;
+}
+
+QCheckBox::indicator,
+QRadioButton::indicator {
+    width: 18px;
+    height: 18px;
+    border: 2px solid #C9D0DA;
+    background: #FFFFFF;
+}
+
+QCheckBox::indicator {
+    border-radius: 5px;
+}
+
+QRadioButton::indicator {
+    border-radius: 9px;
+}
+
+QCheckBox::indicator:hover,
+QRadioButton::indicator:hover {
+    border-color: #3385FF;
+}
+
+QCheckBox::indicator:checked,
+QRadioButton::indicator:checked {
     background: #3385FF;
-    color: #ffffff;
-    border-radius: 8px;
+    border-color: #3385FF;
 }
 
-/* ─── Scroll areas ───────────────────────────────────────────────────────── */
+QCheckBox::indicator:checked {
+    image: url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDE2IDE2Ij48cGF0aCBkPSJNMy41IDguNWwzIDMgNi03IiBmaWxsPSJub25lIiBzdHJva2U9IiNGRkZGRkYiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+);
+}
+
+QRadioButton::indicator:checked {
+    image: url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDE2IDE2Ij48Y2lyY2xlIGN4PSI4IiBjeT0iOCIgcj0iMyIgZmlsbD0iI0ZGRkZGRiIvPjwvc3ZnPg==);
+}
+
+QCheckBox::indicator:disabled,
+QRadioButton::indicator:disabled {
+    background: #F1F3F6;
+    border-color: #E3E6EB;
+}
+
+/* ─── 进度条 ───────────────────────────────────────────────────────────── */
+
+QProgressBar {
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    min-height: 8px;
+    max-height: 8px;
+    text-align: center;
+    color: transparent;
+}
+
+QProgressBar::chunk {
+    background: qlineargradient(x1: 0, y1: 0, x2: 1, y2: 0,
+                                stop: 0 #3385FF, stop: 1 #6FB1FF);
+    border-radius: 4px;
+}
+
+#exec-progress {
+    background: #E7EBF1;
+    border: none;
+    border-radius: 4px;
+    min-height: 8px;
+    max-height: 8px;
+    color: transparent;
+}
+
+#exec-progress::chunk {
+    background: qlineargradient(x1: 0, y1: 0, x2: 1, y2: 0,
+                                stop: 0 #3385FF, stop: 1 #6FB1FF);
+    border-radius: 4px;
+}
+
+/* ─── 分组框 ───────────────────────────────────────────────────────────── */
+
+QGroupBox {
+    border: 1px solid #E3E6EB;
+    border-radius: 12px;
+    margin-top: 14px;
+    padding: 14px 12px 10px 12px;
+    font-weight: 600;
+}
+
+QGroupBox::title {
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    left: 12px;
+    padding: 0 4px;
+    color: #1A1A1A;
+}
+
+/* ─── 列表、表格、分区页 ───────────────────────────────────────────────── */
+
+QTreeView,
+QTableView {
+    background: #FFFFFF;
+    border: 1px solid #E3E6EB;
+    border-radius: 12px;
+    outline: 0;
+    selection-background-color: #EAF2FF;
+    selection-color: #1A1A1A;
+    alternate-background-color: #FBFCFE;
+}
+
+QHeaderView::section {
+    background: #F7F9FC;
+    color: #5F6368;
+    border: none;
+    border-bottom: 1px solid #E3E6EB;
+    padding: 8px 10px;
+    font-weight: 600;
+}
 
 QScrollArea {
     background: transparent;
     border: none;
 }
+
+/* ─── 滚动条 ───────────────────────────────────────────────────────────── */
 
 QScrollBar:vertical {
     background: transparent;
@@ -190,13 +508,13 @@ QScrollBar:vertical {
 }
 
 QScrollBar::handle:vertical {
-    background: palette(mid);
+    background: #C9CED6;
     border-radius: 4px;
     min-height: 24px;
 }
 
 QScrollBar::handle:vertical:hover {
-    background: palette(dark);
+    background: #AEB5BF;
 }
 
 QScrollBar::add-line:vertical,
@@ -212,13 +530,13 @@ QScrollBar:horizontal {
 }
 
 QScrollBar::handle:horizontal {
-    background: palette(mid);
+    background: #C9CED6;
     border-radius: 4px;
     min-width: 24px;
 }
 
 QScrollBar::handle:horizontal:hover {
-    background: palette(dark);
+    background: #AEB5BF;
 }
 
 QScrollBar::add-line:horizontal,
@@ -227,315 +545,66 @@ QScrollBar::sub-line:horizontal {
     background: none;
 }
 
-/* ─── Input widgets ──────────────────────────────────────────────────────── */
-/*
- * LingmoSDK TextField visual spec:
- *   - Border: 1px palette(mid), becomes 1px #3385FF on focus
- *   - Radius: bigRadius = 12px
- *   - Padding: 6px vertical, 12px horizontal
- *   - Min-height: 36px (SDK's editable_text default)
- *   - Placeholder: disabledText opacity
- *   - Selection: accent fill
- */
+/* ─── 侧栏（当前 sidebar: none，保留配色） ────────────────────────────── */
 
-QLineEdit,
-QPlainTextEdit,
-QTextEdit {
-    background: palette(base);
-    color: palette(text);
-    border: 1px solid palette(mid);
-    border-radius: 8px;
-    padding: 6px 12px;
-    min-height: 36px;
-    selection-background-color: #3385FF;
-    selection-color: #ffffff;
+#sidebarApp {
+    background: #292F34;
+    color: #FFFFFF;
+    border-top-left-radius: 14px;
+    border-bottom-left-radius: 14px;
 }
 
-QLineEdit:focus,
-QPlainTextEdit:focus,
-QTextEdit:focus {
-    border: 1.5px solid #3385FF;
-    background: palette(base);
-}
-
-QLineEdit:disabled,
-QPlainTextEdit:disabled,
-QTextEdit:disabled {
-    background: palette(window);
-    color: palette(disabled, text);
-    border-color: palette(window);
-}
-
-/* Placeholder text color — darker on light, lighter on dark */
-QLineEdit[placeholderText] {
-    color: palette(placeholder-text);
-}
-
-/* ─── ComboBox ────────────────────────────────────────────────────────────── */
-
-QComboBox {
-    background: palette(base);
-    color: palette(text);
-    border: 1px solid palette(mid);
-    border-radius: 8px;
-    padding: 6px 12px;
-    min-height: 36px;
-    selection-background-color: #3385FF;
-    selection-color: #ffffff;
-}
-
-QComboBox:focus {
-    border: 1.5px solid #3385FF;
-}
-
-QComboBox:disabled {
-    background: palette(window);
-    color: palette(disabled, text);
-    border-color: palette(window);
-}
-
-QComboBox::drop-down {
-    subcontrol-origin: padding;
-    subcontrol-position: right center;
-    width: 28px;
-    border: none;
-    border-left: 1px solid palette(mid);
-    border-top-right-radius: 8px;
-    border-bottom-right-radius: 8px;
+#logoApp {
     background: transparent;
 }
 
-QComboBox::down-arrow {
-    image: url(data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHZpZXdCb3g9IjAgMCAxNiAxNiIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJNNCw2IGw0LDQgbDQsLTQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzY2NiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjwvc3ZnPg==);
-    width: 12px;
-    height: 12px;
-}
-
-/* Drop-down popup list */
-QComboBox QAbstractItemView {
-    background: palette(base);
-    color: palette(text);
-    border: 1px solid palette(mid);
-    border-radius: 10px;
-    padding: 4px;
+ProgressTreeView {
+    background: transparent;
+    color: rgba(255, 255, 255, 200);
+    border: none;
     outline: none;
-    selection-background-color: #3385FF;
-    selection-color: #ffffff;
 }
 
-QComboBox QAbstractItemView::item {
-    padding: 6px 12px;
-    border-radius: 6px;
-    min-height: 32px;
-}
-
-QComboBox QAbstractItemView::item:hover {
-    background: rgba(51, 133, 255, 0.12);
-}
-
-QComboBox QAbstractItemView::item:selected {
-    background: #3385FF;
-    color: #ffffff;
-}
-
-/* ─── SpinBox ─────────────────────────────────────────────────────────────── */
-
-QSpinBox,
-QDoubleSpinBox {
-    background: palette(base);
-    color: palette(text);
-    border: 1px solid palette(mid);
+ProgressTreeView::item {
+    padding: 6px 8px;
     border-radius: 8px;
-    padding: 6px 6px 6px 12px;
-    min-height: 36px;
-    selection-background-color: #3385FF;
-    selection-color: #ffffff;
 }
 
-QSpinBox:focus,
-QDoubleSpinBox:focus {
-    border: 1.5px solid #3385FF;
-}
-
-QSpinBox:disabled,
-QDoubleSpinBox:disabled {
-    background: palette(window);
-    color: palette(disabled, text);
-    border-color: palette(window);
-}
-
-QSpinBox::up-button,
-QDoubleSpinBox::up-button {
-    subcontrol-origin: padding;
-    subcontrol-position: top right;
-    border: none;
-    width: 22px;
-    border-bottom: 1px solid palette(mid);
-    border-top-right-radius: 8px;
-    background: transparent;
-}
-
-QSpinBox::down-button,
-QDoubleSpinBox::down-button {
-    subcontrol-origin: padding;
-    subcontrol-position: bottom right;
-    border: none;
-    width: 22px;
-    border-bottom-right-radius: 8px;
-    background: transparent;
-}
-
-QSpinBox::up-button:hover,
-QDoubleSpinBox::up-button:hover,
-QSpinBox::down-button:hover,
-QDoubleSpinBox::down-button:hover {
-    background: rgba(51, 133, 255, 0.10);
-}
-
-QSpinBox::up-arrow,
-QDoubleSpinBox::up-arrow {
-    width: 8px; height: 8px;
-    image: url(data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHZpZXdCb3g9IjAgMCAxNiAxNiIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJNNCwxMCBsNCwtNCBsNCw0IiBmaWxsPSJub25lIiBzdHJva2U9IiM2NjYiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4=);
-}
-
-QSpinBox::down-arrow,
-QDoubleSpinBox::down-arrow {
-    width: 8px; height: 8px;
-    image: url(data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHZpZXdCb3g9IjAgMCAxNiAxNiIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJNNCw2IGw0LDQgbDQsLTQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzY2NiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjwvc3ZnPg==);
-}
-
-/* ─── Progress bar — exec-progress (installation step) ───────────────────── */
-/*
- * LingmoSDK ProgressBar visual spec:
- *   - Height: 6px (track) — matches SDK kBarHeight
- *   - Track: disabledText.withAlpha(0.12) rounded pill
- *   - Fill: accent #3385FF, animated (indeterminate uses pulsing chunk)
- *   - Radius: half height → full pill = 3px
- *   - Text: hidden (percentage shown externally)
- */
-
-QProgressBar {
-    background: transparent;
-    border: none;
-    border-radius: 3px;
-    min-height: 6px;
-    max-height: 6px;
-    text-align: center;
-    color: transparent;       /* hide "%" text inside the bar */
-}
-
-QProgressBar::chunk {
+ProgressTreeView::item:selected {
     background: #3385FF;
-    border-radius: 3px;
+    color: #FFFFFF;
+    border-radius: 8px;
 }
 
-/* Installation-step progress bar — slightly taller for visibility */
-#exec-progress {
-    background: rgba(0, 0, 0, 0.08);
+/* ─── 提示与菜单 ───────────────────────────────────────────────────────── */
+
+QToolTip {
+    background: #292F34;
+    color: #FFFFFF;
     border: none;
-    border-radius: 4px;
-    min-height: 8px;
-    max-height: 8px;
-    color: transparent;
+    border-radius: 8px;
+    padding: 6px 10px;
 }
 
-#exec-progress::chunk {
-    background: qlineargradient(
-        x1: 0, y1: 0, x2: 1, y2: 0,
-        stop: 0 #3385FF,
-        stop: 1 #5ba0ff
-    );
-    border-radius: 4px;
-}
-
-/* Progress bar for partition / other pages */
-QProgressBar[orientation="horizontal"] {
-    background: rgba(0, 0, 0, 0.08);
-    border: none;
-    border-radius: 3px;
-    min-height: 6px;
-    max-height: 6px;
-    color: transparent;
-}
-
-QProgressBar[orientation="horizontal"]::chunk {
-    background: #3385FF;
-    border-radius: 3px;
-}
-
-/* ─── Checkboxes and radio buttons ────────────────────────────────────────── */
-
-QCheckBox, QRadioButton {
-    spacing: 8px;
-    background: transparent;
-}
-
-QCheckBox::indicator, QRadioButton::indicator {
-    width: 18px;
-    height: 18px;
-    border: 2px solid palette(mid);
-    background: transparent;
-}
-
-QCheckBox::indicator {
-    border-radius: 5px;
-}
-
-QRadioButton::indicator {
-    border-radius: 9px;
-}
-
-QCheckBox::indicator:checked, QRadioButton::indicator:checked {
-    background: #3385FF;
-    border-color: #3385FF;
-}
-
-QCheckBox::indicator:checked {
-    /* Checkmark via image would need a resource; use border trick */
-    background: #3385FF;
-    border-color: #3385FF;
-}
-
-/* ─── Group boxes ─────────────────────────────────────────────────────────── */
-
-QGroupBox {
-    border: 1px solid palette(mid);
+QMenu {
+    background: #FFFFFF;
+    border: 1px solid #E3E6EB;
     border-radius: 10px;
-    margin-top: 12px;
-    padding-top: 12px;
-    font-weight: 600;
+    padding: 6px;
 }
 
-QGroupBox::title {
-    subcontrol-origin: margin;
-    subcontrol-position: top left;
-    left: 12px;
-    padding: 0 4px;
+QMenu::item {
+    border-radius: 7px;
+    padding: 7px 20px 7px 12px;
 }
 
-/* ─── Labels ─────────────────────────────────────────────────────────────── */
-
-QLabel {
-    background: transparent;
+QMenu::item:selected {
+    background: #EAF2FF;
+    color: #1A1A1A;
 }
 
-/* ─── Welcome page buttons ───────────────────────────────────────────────── */
-
-#donateButton,
-#supportButton,
-#releaseNotesButton,
-#knownIssuesButton,
-#aboutButton {
-    background: palette(button);
-    color: palette(button-text);
-    border-radius: 8px;
-    padding: 6px 14px;
-    min-height: 28px;
-}
-
-#donateButton:hover,
-#supportButton:hover,
-#releaseNotesButton:hover,
-#knownIssuesButton:hover {
-    background: palette(midlight);
+QMenu::separator {
+    background: #E3E6EB;
+    height: 1px;
+    margin: 4px 8px;
 }

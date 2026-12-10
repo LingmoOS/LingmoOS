@@ -3,7 +3,9 @@
 
 #pragma once
 
+#include <cerrno>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -81,7 +83,8 @@ inline bool writeRequest(const Request& request, std::string& error)
     const std::filesystem::path temporary = stateDirectory() / "request.conf.tmp";
     const int descriptor = ::open(temporary.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
     if (descriptor < 0) {
-        error = "cannot create the setup request";
+        error = "cannot create " + temporary.string() + ": " + std::strerror(errno);
+        std::fprintf(stderr, "lingmo-initial-setup: %s\n", error.c_str());
         return false;
     }
 

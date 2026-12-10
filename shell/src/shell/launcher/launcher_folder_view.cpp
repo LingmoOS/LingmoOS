@@ -112,14 +112,14 @@ protected:
 
     void paint(ui::Painter &painter) override
     {
-        // The folder is its own card, not a hole in the launcher: a themed
-        // surface with a hairline rim. In efficient mode it is solid, because
-        // the launcher panel behind it is already frosted; in normal mode the
-        // compositor's blur shows faintly through it.
+        // The folder is its own card, not a hole in the launcher: an opaque
+        // themed surface with a hairline rim.  A translucent surface let the
+        // window behind the launcher (for example the initial-setup page) show
+        // through the card, so nothing behind it must bleed into the folder.
         const ui::RectF bounds = localRect();
         const double radius = std::max(16.0, double(jsRound(m_owner->m_metrics.iconSize * 0.3)));
         ui::Color surface = ui::Theme::current().background;
-        surface.a = m_owner->m_view->m_compact ? 255 : 236;
+        surface.a = 255;
         painter.drawRoundedRect(bounds, {radius, 0, ui::Corners::Continuous}, surface);
         painter.strokeRoundedRect(bounds.adjusted(0.5, 0.5, -0.5, -0.5), radius - 0.5,
                                   launcherInkOn(surface, 0.10), 1);

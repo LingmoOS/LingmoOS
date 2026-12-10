@@ -33,6 +33,71 @@ TEST(PhotoStoreTest, ManagesAlbumsAndMembership) {
     EXPECT_TRUE(store.albumPhotos(replacement).empty());
 }
 
+TEST(PhotoStoreTest, TracksFingerprintsAndPrunes) {
+    const auto path = std::filesystem::temp_directory_path() / "lingmo-photos-fingerprint-test.db";
+    std::filesystem::remove(path);
+    Photos::PhotoStore store(path.string());
+    Photos::Photo photo;
+    photo.path = "/tmp/library/a.jpg";
+    photo.name = "a.jpg";
+    photo.folder = "/tmp/library";
+    photo.captured = "2026-12-01";
+    photo.format = ".jpg";
+    photo.bytes = 42;
+    photo.modified = 1234;
+    store.upsert(photo);
+    const auto prints = store.fingerprints();
+    ASSERT_EQ(prints.size(), 1u);
+    ASSERT_TRUE(prints.contains(photo.path));
+    EXPECT_EQ(prints.at(photo.path).bytes, 42);
+    EXPECT_EQ(prints.at(photo.path).modified, 1234);
+    // A file still on disk survives; the missing one is pruned.
+    store.prune({"/tmp/library"}, {photo.path});
+    EXPECT_EQ(store.count(), 1u);
+    store.prune({"/tmp/library"}, {});
+    EXPECT_EQ(store.count(), 0u);
+    // Removing a root drops everything indexed under it.
+    store.upsert(photo);
+    store.removeUnder("/tmp/library");
+    EXPECT_EQ(store.count(), 0u);
+    EXPECT_TRUE(store.fingerprints().empty());
+}
+
+TEST(PhotoStoreTest, RenamesKeepingIdentityAndAlbums) {
+    const auto path = std::filesystem::temp_directory_path() / "lingmo-photos-rename-test.db";
+    std::filesystem::remove(path);
+    Photos::PhotoStore store(path.string());
+    Photos::Photo photo;
+    photo.path = "/tmp/library/a.jpg";
+    photo.name = "a.jpg";
+    photo.folder = "/tmp/library";
+    photo.captured = "2026-12-01";
+    photo.format = ".jpg";
+    store.upsert(photo);
+    const auto stored = store.photoByPath(photo.path);
+    ASSERT_TRUE(stored);
+    const int64_t id = stored->id;
+    const auto album = store.createAlbum("Trips");
+    store.addToAlbum(album, id);
+    ASSERT_TRUE(store.renamePhoto(id, "/tmp/library/b.jpg", 128, 9999));
+    const auto renamed = store.photoByPath("/tmp/library/b.jpg");
+    ASSERT_TRUE(renamed);
+    EXPECT_EQ(renamed->id, id);
+    EXPECT_EQ(renamed->name, "b.jpg");
+    EXPECT_EQ(renamed->folder, "/tmp/library");
+    EXPECT_EQ(renamed->bytes, 128);
+    EXPECT_FALSE(store.photoByPath("/tmp/library/a.jpg").has_value());
+    ASSERT_EQ(store.albumPhotos(album).size(), 1u);
+    EXPECT_EQ(store.albumPhotos(album).front().path, "/tmp/library/b.jpg");
+    // A path already indexed cannot be taken over.
+    Photos::Photo other = photo;
+    other.path = "/tmp/library/c.jpg";
+    other.name = "c.jpg";
+    store.upsert(other);
+    EXPECT_FALSE(store.renamePhoto(id, other.path, 1, 1));
+    EXPECT_EQ(store.photoByPath("/tmp/library/b.jpg")->id, id);
+}
+
 TEST(PhotoStoreTest, SavesEditedCopy) {
     const auto source = std::filesystem::temp_directory_path() / "lingmo-photos-edit-source.png";
     const auto target = std::filesystem::temp_directory_path() / "lingmo-photos-edit-copy.png";

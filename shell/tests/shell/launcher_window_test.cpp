@@ -872,3 +872,44 @@ TEST_F(LauncherWindowTest, FolderPanelIsOpaqueInEfficientMode)
     const int veilY = int(std::lround(panel.y + panel.height / 2));
     EXPECT_EQ(255, int(opened.pixel(veilX, veilY).a));
 }
+
+TEST_F(LauncherWindowTest, FolderPanelIsOpaqueInNormalMode)
+{
+    // The normal launcher cuts a blur hole for the folder, but the folder card
+    // itself must stay opaque: content behind the launcher (for example the
+    // initial-setup page) must not show through the folder background.
+    createDock();
+    dock->dock().settings().setEfficientMode(false);
+    open();
+    launcher().show();
+    frame();
+
+    ASSERT_TRUE(model().makeFolder("app00", "app01"));
+    const auto folder = std::find_if(model().rows().begin(), model().rows().end(),
+                                     [](const shell::LauncherItem &item) { return item.folder; });
+    ASSERT_NE(model().rows().end(), folder);
+    const std::string folderId = folder->id;
+    ASSERT_TRUE(test::runUntil([this, &folderId] { return view()->cell(folderId) != nullptr; }));
+    test::runFor(std::chrono::milliseconds(500));
+    frame();
+
+    shell::LauncherCell *folderCell = view()->cell(folderId);
+    const ui::RectF folderIcon = folderCell->iconRect();
+    const ui::PointF icon = folderCell->mapToWindow(
+            {folderIcon.x + folderIcon.width / 2, folderIcon.y + folderIcon.height / 2});
+    click(icon.x, icon.y);
+    ASSERT_TRUE(view()->folderView()->isOpen());
+    for (int i = 0; i < 40; ++i) {
+        test::runFor(std::chrono::milliseconds(10));
+        frame();
+    }
+    ASSERT_TRUE(view()->folderView()->panelOpaque());
+
+    const ui::RectF panel = view()->folderView()->panelRect();
+    const ui::RectF firstCell = view()->folderView()->cellRect(0);
+    const double pad = firstCell.x - panel.x;
+    const ui::Image opened = launcherWindow->window()->window()->grab();
+    const int veilX = int(std::lround(panel.x + panel.width - pad / 2));
+    const int veilY = int(std::lround(panel.y + panel.height / 2));
+    EXPECT_EQ(255, int(opened.pixel(veilX, veilY).a));
+}

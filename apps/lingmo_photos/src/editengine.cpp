@@ -27,11 +27,35 @@ bool saveEditedCopy(const std::string& source, const std::string& target, const 
         return false;
     }
 
-    const int width = gdk_pixbuf_get_width(loaded);
-    const int height = gdk_pixbuf_get_height(loaded);
-    const int channels = gdk_pixbuf_get_n_channels(loaded);
-    const int rowStride = gdk_pixbuf_get_rowstride(loaded);
-    guchar* pixels = gdk_pixbuf_get_pixels(loaded);
+    // Crop first so the colour pass only visits the pixels that are kept.
+    GdkPixbuf* working = loaded;
+    const double cropW = std::clamp(params.cropW, 0.0, 1.0);
+    const double cropH = std::clamp(params.cropH, 0.0, 1.0);
+    const double cropX = std::clamp(params.cropX, 0.0, 1.0);
+    const double cropY = std::clamp(params.cropY, 0.0, 1.0);
+    if (cropW > .001 && cropH > .001 &&
+        (cropX > .0005 || cropY > .0005 || cropW < .999 || cropH < .999)) {
+        const int fullWidth = gdk_pixbuf_get_width(loaded);
+        const int fullHeight = gdk_pixbuf_get_height(loaded);
+        const int x = std::clamp(int(std::lround(cropX * fullWidth)), 0, fullWidth - 1);
+        const int y = std::clamp(int(std::lround(cropY * fullHeight)), 0, fullHeight - 1);
+        const int w = std::clamp(int(std::lround(cropW * fullWidth)), 1, fullWidth - x);
+        const int h = std::clamp(int(std::lround(cropH * fullHeight)), 1, fullHeight - y);
+        GdkPixbuf* sub = gdk_pixbuf_new_subpixbuf(loaded, x, y, w, h);
+        if (!sub) {
+            fail(error, "Unable to crop image");
+            g_object_unref(loaded);
+            return false;
+        }
+        g_object_unref(loaded); // the sub pixbuf keeps its pixels alive
+        working = sub;
+    }
+
+    const int width = gdk_pixbuf_get_width(working);
+    const int height = gdk_pixbuf_get_height(working);
+    const int channels = gdk_pixbuf_get_n_channels(working);
+    const int rowStride = gdk_pixbuf_get_rowstride(working);
+    guchar* pixels = gdk_pixbuf_get_pixels(working);
     const double contrast = 1.0 + params.contrast;
     const double saturation = 1.0 + params.saturation;
     for (int y = 0; y < height; ++y) {
@@ -54,11 +78,11 @@ bool saveEditedCopy(const std::string& source, const std::string& target, const 
         }
     }
 
-    GdkPixbuf* transformed = loaded;
+    GdkPixbuf* transformed = working;
     const int normalizedRotation = ((params.rotation % 4) + 4) % 4;
     if (normalizedRotation != 0) {
-        transformed = gdk_pixbuf_rotate_simple(loaded, static_cast<GdkPixbufRotation>(normalizedRotation * 90));
-        g_object_unref(loaded);
+        transformed = gdk_pixbuf_rotate_simple(working, static_cast<GdkPixbufRotation>(normalizedRotation * 90));
+        g_object_unref(working);
         if (!transformed) {
             fail(error, "Unable to rotate image");
             return false;
