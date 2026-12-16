@@ -283,14 +283,21 @@ bool XwaylandServer::launch()
         return false;
     }
     // Before Xwayland binds anything: its outputs are sized in its own units.
-    if (auto* server = wayland::Server::serverForDisplay(m_display))
+    if (auto* server = wayland::Server::serverForDisplay(m_display)) {
         server->setClientScale(m_client, m_scale);
+        server->setClientOutputOffset(m_client, [manager = m_manager] {
+            const base::Point origin = manager->outputBounds().topLeft();
+            return base::Point(-origin.x(), -origin.y());
+        });
+    }
     m_destroy.owner = this;
     m_destroy.listener.notify = [](wl_listener* listener, void*) {
         auto* self = reinterpret_cast<Listener*>(listener)->owner;
         wl_list_remove(&self->m_destroy.listener.link);
-        if (auto* server = wayland::Server::serverForDisplay(self->m_display))
+        if (auto* server = wayland::Server::serverForDisplay(self->m_display)) {
             server->setClientScale(self->m_client, 1);
+            server->setClientOutputOffset(self->m_client, {});
+        }
         self->m_client = nullptr;
         if (self->m_shell)
             self->m_shell->revokeClient();

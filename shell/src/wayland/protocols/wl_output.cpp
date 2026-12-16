@@ -107,6 +107,12 @@ int transform(compositor::Output::Transform value)
     return WL_OUTPUT_TRANSFORM_NORMAL;
 }
 
+base::Point clientOutputPosition(const compositor::Output& output, wl_client* client)
+{
+    return (base::PointF(output.position + clientOutputOffset(client)) * clientScale(client))
+            .toPoint();
+}
+
 bool showsOn(const compositor::Surface *surface, const OutputState &output)
 {
     const auto *node = surface->node();
@@ -163,10 +169,10 @@ void sendXdg(Binding *binding, wl_resource *resource, bool initial)
         return;
     const auto &metrics = binding->output->metrics;
     const int version = wl_resource_get_version(resource);
+    const double scale = clientScale(wl_resource_get_client(resource));
     // A scaled client lays its outputs out in its own units: Xwayland sizes
     // its X11 screen from these.
-    const double scale = clientScale(wl_resource_get_client(resource));
-    const base::Point position = (base::PointF(metrics.position) * scale).toPoint();
+    const base::Point position = clientOutputPosition(metrics, wl_resource_get_client(resource));
     zxdg_output_v1_send_logical_position(resource, position.x(), position.y());
     const base::Size size = (base::SizeF(metrics.logicalSize()) * scale).toSize();
     zxdg_output_v1_send_logical_size(resource, size.width(), size.height());
@@ -191,9 +197,7 @@ void sendMetrics(Binding *binding, bool initial)
         return;
     const auto &metrics = binding->output->metrics;
     auto *resource = binding->resource;
-    const base::Point position =
-            (base::PointF(metrics.position) * clientScale(wl_resource_get_client(resource)))
-                    .toPoint();
+    const base::Point position = clientOutputPosition(metrics, wl_resource_get_client(resource));
     wl_output_send_geometry(resource, position.x(), position.y(),
                             metrics.physicalSizeMm.width(), metrics.physicalSizeMm.height(),
                             subpixel(metrics.subpixel), metrics.make.c_str(),

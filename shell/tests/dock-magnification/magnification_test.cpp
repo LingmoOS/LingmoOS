@@ -176,6 +176,22 @@ void testOverlappingRestPositions()
         check(std::abs(placement.shift) < 1e-5, "overlap creates a permanent layout gap");
 }
 
+void testFixedItem()
+{
+    MagnificationFrames magnification;
+    magnification.setItems({{27, 54, true}, {97, 54, false}, {167, 54, false}}, 70);
+    for (double pointer : {27, 97, 167}) {
+        magnification.setPointer(pointer);
+        const auto result = magnification.targets();
+        near(result[0].scale, 1, "fixed launcher scale");
+        near(result[0].shift, 0, "fixed launcher shift");
+    }
+    magnification.setPointer(97);
+    const auto result = magnification.targets();
+    near(result[1].scale, 1.5, "neighbour still magnifies");
+    check(result[2].scale > 1, "second neighbour still magnifies");
+}
+
 void testAnimationReturnsToRest()
 {
     MagnificationFrames magnification;
@@ -210,7 +226,7 @@ int main(int argc, char **argv)
     try {
         const std::string selected = argc > 1 ? argv[1] : "all";
         check(selected == "all" || selected == "normal-layout" || selected == "storage-order" || selected == "drop-and-reorder"
-                      || selected == "overlaps" || selected == "return-to-rest", "unknown test case");
+                      || selected == "overlaps" || selected == "fixed-item" || selected == "return-to-rest", "unknown test case");
         if (selected == "all" || selected == "normal-layout")
             testNormalLayout();
         if (selected == "all" || selected == "storage-order")
@@ -219,6 +235,8 @@ int main(int argc, char **argv)
             testDropAndReorder();
         if (selected == "all" || selected == "overlaps")
             testOverlappingRestPositions();
+        if (selected == "all" || selected == "fixed-item")
+            testFixedItem();
         if (selected == "all" || selected == "return-to-rest")
             testAnimationReturnsToRest();
         std::puts("Dock magnification tests passed");

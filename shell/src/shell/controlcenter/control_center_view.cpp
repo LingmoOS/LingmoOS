@@ -150,6 +150,8 @@ ControlCenterView::ControlCenterView(ControlCenterServices &services)
     m_powerButton = addChild<ui::RoundImageButton>();
     m_powerButton->setIconName("power");
     m_powerButton->setButtonSize(kPowerButtonHeight);
+    m_powerButton->setIconSize(kPowerIconSize);
+    m_powerButton->setBackgroundColor(::Lingmo::Shell::Panel::textColor(0.08));
     m_powerButton->setVisible(false);
     m_powerButton->onClicked = [this] {
         if (!m_powerMenu)

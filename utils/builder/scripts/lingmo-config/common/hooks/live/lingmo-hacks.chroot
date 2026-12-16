@@ -3,14 +3,32 @@
 DISTRO_NAME="Lingmo OS"
 VERSION="5.0"
 CODENAME="Lithium"
-BUILD_VER="26b08"
+BUILD_VER="26b09"
 DEBIAN_VER="13.8"
 VERSION_TYPE="Beta"
 VARIANT="Desktop"
 VARIANT_ID="desktop"
 
-BUILD_ID="$(date +%Y%m%d)"
-BUILD_TIME="261128032"
+if [[ ! -r /etc/os-release ]]; then
+  echo "Cannot read /etc/os-release from installed base-files" >&2
+  exit 1
+fi
+
+BUILD_ID="$(awk -F= '
+  $1 == "BUILD_ID" {
+    build_id = substr($0, index($0, "=") + 1)
+    gsub(/^"/, "", build_id)
+    gsub(/"$/, "", build_id)
+  }
+  END {
+    if (length(build_id) != 8 || build_id !~ /^[0-9]+$/)
+      exit 1
+    print build_id
+  }
+' /etc/os-release)" || {
+  echo "Missing or invalid BUILD_ID in /etc/os-release" >&2
+  exit 1
+}
 
 # Handle systems where /lib is not merged in /usr/lib
 if [ ! -h /lib ]; then
@@ -57,6 +75,10 @@ apt remove xterm -y | true
 apt remove sddm -y | true
 apt autoremove -y | true
 # apt update | true
+
+if [ -d /var/cache/man ]; then
+  chown -R man:man /var/cache/man || exit $?
+fi
 
 # Enable lingmo-dm as the display manager and boot to the graphical
 # target instead of a TTY. SDDM was removed above, so lingmo-dm (which
@@ -112,7 +134,7 @@ VARIANT="${VARIANT}"
 VARIANT_ID="${VARIANT_ID}"
 HOME_URL="https://lingmo.org/"
 SUPPORT_URL="https://lingmo.org/support"
-BUG_REPORT_URL="https://bugs.lingmo.org/"
+BUG_REPORT_URL="https://github.com/orgs/LingmoOS/discussions"
 EOF
 
 rm /etc/os-release

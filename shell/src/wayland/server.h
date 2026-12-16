@@ -16,10 +16,13 @@
 #define LINGMO_WAYLAND_SERVER_H_
 
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <map>
 #include <set>
 #include <string>
+
+#include "base/geometry.h"
 
 #include "client_tracker.h"
 #include "scoped_wl.h"
@@ -98,6 +101,18 @@ public:
         const auto it = m_clientScales.find(client);
         return it == m_clientScales.end() ? 1 : it->second;
     }
+    void setClientOutputOffset(wl_client* client, std::function<base::Point()> offset)
+    {
+        if (offset)
+            m_clientOutputOffsets[client] = std::move(offset);
+        else
+            m_clientOutputOffsets.erase(client);
+    }
+    base::Point clientOutputOffset(wl_client* client) const
+    {
+        const auto it = m_clientOutputOffsets.find(client);
+        return it == m_clientOutputOffsets.end() ? base::Point() : it->second();
+    }
 
     SerialTracker* serialTracker() { return m_serialTracker.get(); }
     int trackedClientCount() const { return m_clientTracker->trackedClientCount(); }
@@ -117,6 +132,7 @@ private:
 
     std::set<wl_client*> m_hiddenSurfaceClients;
     std::map<wl_client*, double> m_clientScales;
+    std::map<wl_client*, std::function<base::Point()>> m_clientOutputOffsets;
     std::unique_ptr<LoopHook> m_loopHook;
     std::string m_socketName;
 };

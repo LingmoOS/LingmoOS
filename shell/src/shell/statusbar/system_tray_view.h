@@ -52,9 +52,13 @@ public:
     };
 
     SystemTrayView(BarContext *bar, SystemTrayModel *model, Host host);
-    // An item's slot: the icon plus a gap on either side, both following the
-    // bar's scale. 40 at the baseline 16 px icon.
-    double itemWidth() const { return m_bar->iconSize() + 2 * m_bar->itemGap(); }
+    // Normal slots are 40 px at the baseline; the shelf's adjacent icons use
+    // the tighter small spacing inside their shared chip.
+    double itemWidth() const
+    {
+        const double gap = m_efficient ? m_bar->smallSpacing() : m_bar->itemGap();
+        return m_bar->iconSize() + 2 * gap;
+    }
     ~SystemTrayView() override;
 
     int count() const { return int(m_items.size()); }

@@ -10,6 +10,9 @@ library:
 - `files/`: file listing, MIME types, operations, trash, volumes and
   thumbnails, in the `LingmoFiles` package.
 
+Moves on filesystems that reject `renameat2(RENAME_NOREPLACE)` check that the
+destination is absent before falling back to `renameat`.
+
 ## Dependencies
 
 ### Debian/Ubuntu

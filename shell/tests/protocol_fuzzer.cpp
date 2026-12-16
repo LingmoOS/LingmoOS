@@ -229,7 +229,7 @@ struct Object {
 
 const wl_interface *interfaceNamed(const std::string &name)
 {
-    const auto &interfaces = Lingmo::testing::knownInterfaces();
+    const auto &interfaces = Lingmo::Testing::knownInterfaces();
     const auto found = interfaces.find(name);
     return found == interfaces.end() ? nullptr : found->second;
 }

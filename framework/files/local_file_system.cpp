@@ -5,6 +5,7 @@
 #include "lingmo/files/local_file_system.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <deque>
 #include <linux/fs.h>
 #include <sys/ioctl.h>
@@ -392,6 +393,17 @@ static std::string temporaryName(const char* prefix)
     return std::string(prefix) + id;
 }
 
+static int renameNoReplace(int sourceDirectory, const char* sourceName, int targetDirectory,
+                           const char* targetName)
+{
+    return internal::renameNoReplace(
+            sourceDirectory, sourceName, targetDirectory, targetName,
+            [](int oldDirectory, const char* oldName, int newDirectory, const char* newName,
+               unsigned flags) {
+                return ::syscall(SYS_renameat2, oldDirectory, oldName, newDirectory, newName, flags);
+            });
+}
+
 static std::string publish(int parent, const std::string& temporary, const std::string& source,
                            const std::string& destination, ConflictPolicy policy, OperationContext& ctx)
 {
@@ -399,7 +411,7 @@ static std::string publish(int parent, const std::string& temporary, const std::
     int suffix = 1;
 
     for (;;) {
-        if (::syscall(SYS_renameat2, parent, temporary.c_str(), parent, name.c_str(), RENAME_NOREPLACE) == 0)
+        if (renameNoReplace(parent, temporary.c_str(), parent, name.c_str()) == 0)
             return absolutePathOf(destination) + '/' + name;
 
         if (errno != EEXIST)
@@ -527,14 +539,10 @@ std::string LocalFileSystem::move(const std::string& source, const std::string& 
 
         // Renaming an item to itself does nothing, so it goes by way of another name.
         const std::string temporary = temporaryName(".lingmo-rename-");
-        if (::syscall(SYS_renameat2, input.fd.value, input.name.c_str(), input.fd.value, temporary.c_str(),
-                      RENAME_NOREPLACE)
-            != 0)
+        if (renameNoReplace(input.fd.value, input.name.c_str(), input.fd.value, temporary.c_str()) != 0)
             throw Failure(errno, source);
 
-        if (::syscall(SYS_renameat2, input.fd.value, temporary.c_str(), output.fd.value, output.name.c_str(),
-                      RENAME_NOREPLACE)
-            != 0) {
+        if (renameNoReplace(input.fd.value, temporary.c_str(), output.fd.value, output.name.c_str()) != 0) {
             const int code = errno;
             ::renameat(input.fd.value, temporary.c_str(), input.fd.value, input.name.c_str());
             throw Failure(code, destination);
@@ -547,9 +555,7 @@ std::string LocalFileSystem::move(const std::string& source, const std::string& 
     ctx.checkpoint(source);
     Parent input(source), output(destination);
 
-    if (::syscall(SYS_renameat2, input.fd.value, input.name.c_str(), output.fd.value, output.name.c_str(),
-                  RENAME_NOREPLACE)
-        == 0)
+    if (renameNoReplace(input.fd.value, input.name.c_str(), output.fd.value, output.name.c_str()) == 0)
         return destination;
 
     const int code = errno;
@@ -567,9 +573,7 @@ std::string LocalFileSystem::move(const std::string& source, const std::string& 
     if (code == EEXIST && policy == ConflictPolicy::KeepBoth) {
         for (int suffix = 1;; ++suffix) {
             const std::string name = keptName(destination, suffix);
-            if (::syscall(SYS_renameat2, input.fd.value, input.name.c_str(), output.fd.value, name.c_str(),
-                          RENAME_NOREPLACE)
-                == 0)
+            if (renameNoReplace(input.fd.value, input.name.c_str(), output.fd.value, name.c_str()) == 0)
                 return absolutePathOf(destination) + '/' + name;
             if (errno != EEXIST)
                 break;

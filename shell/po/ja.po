@@ -1,8 +1,8 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: lingmo-aurora\n"
-"Report-Msgid-Bugs-To: https://github.com/LingmoOS/aurora\n"
-"POT-Creation-Date: 2026-11-18 12:59+0800\n"
+"Report-Msgid-Bugs-To: https://github.com/LingmoOS\n"
+"POT-Creation-Date: 2026-12-16 02:08+0800\n"
 "PO-Revision-Date: 2026-11-13 15:22+0800\n"
 "Last-Translator: \n"
 "Language-Team: \n"
@@ -17,20 +17,8 @@ msgid "User name"
 msgstr "ユーザ名"
 
 #: src/auth/auth_view.cpp
-msgid "Press Enter to unlock"
-msgstr "Enter キーを押してロックを解除"
-
-#: src/auth/auth_view.cpp
 msgid "Enter Password"
 msgstr "パスワードを入力"
-
-#: src/auth/auth_view.cpp
-msgid "Fingerprint or Password"
-msgstr "指紋またはパスワード"
-
-#: src/auth/auth_view.cpp
-msgid "Password Required"
-msgstr "パスワードが必要です"
 
 #: src/auth/greetd_backend.cpp
 msgid "Sign-in failed"
@@ -39,6 +27,10 @@ msgstr "サインインに失敗しました"
 #: src/auth/pam_backend.cpp
 msgid "Authentication timed out"
 msgstr "認証がタイムアウトしました"
+
+#: src/auth/pam_backend.cpp
+msgid "Authentication failed"
+msgstr "認証に失敗しました"
 
 #: src/auth/pam_backend.cpp
 msgid "Authentication service unavailable"
@@ -111,6 +103,16 @@ msgstr "カメラ"
 msgid "Microphone"
 msgstr "マイク"
 
+#: src/shell/controlcenter/control_center_view.cpp
+#: src/shell/controlcenter/status_panel.cpp
+msgid "Hotspot"
+msgstr "ホットスポット"
+
+#: src/shell/controlcenter/control_center_view.cpp
+#: src/shell/controlcenter/status_panel.cpp
+msgid "Power Mode"
+msgstr "電源モード"
+
 #. TRANSLATORS: the title of the screen brightness slider.
 #: src/shell/controlcenter/control_center_view.cpp
 msgid "Display"
@@ -120,6 +122,39 @@ msgstr "ディスプレイ"
 #: src/shell/controlcenter/status_panel.cpp
 msgid "Sound"
 msgstr "サウンド"
+
+#: src/shell/controlcenter/control_center_view.cpp
+#: src/shell/menubar/menu_bar_model.cpp
+msgid "Suspend"
+msgstr "スリープ"
+
+#: src/shell/controlcenter/control_center_view.cpp
+#: src/shell/controlcenter/power_dialog.cpp
+#: src/shell/menubar/menu_bar_model.cpp
+msgid "Restart"
+msgstr "再起動"
+
+#: src/shell/controlcenter/control_center_view.cpp
+#: src/shell/controlcenter/power_dialog.cpp
+msgid "Shut Down"
+msgstr "システム終了"
+
+#: src/shell/controlcenter/control_center_view.cpp
+msgid "Lock Screen"
+msgstr "画面をロック"
+
+#: src/shell/controlcenter/control_center_view.cpp
+#: src/shell/controlcenter/power_dialog.cpp
+msgid "Log Out"
+msgstr "ログアウト"
+
+#: src/shell/controlcenter/control_center_view.cpp
+msgid "More"
+msgstr "表示を増やす"
+
+#: src/shell/controlcenter/control_center_view.cpp
+msgid "Less"
+msgstr "表示を減らす"
 
 #: src/shell/controlcenter/control_center_view.cpp
 msgid "Off"
@@ -145,26 +180,25 @@ msgstr "今すぐシステム終了しますか?"
 msgid "Log out now?"
 msgstr "今すぐログアウトしますか?"
 
-#: src/shell/controlcenter/power_dialog.cpp
-#: src/shell/menubar/app_menus_model.cpp
-msgid "Restart"
-msgstr "再起動"
-
-#: src/shell/controlcenter/power_dialog.cpp
-msgid "Shut Down"
-msgstr "システム終了"
-
-#: src/shell/controlcenter/power_dialog.cpp
-msgid "Log Out"
-msgstr "ログアウト"
-
 #: src/shell/controlcenter/status_panel.cpp
 msgid "Wi-Fi Settings"
 msgstr "Wi-Fi 設定"
 
 #: src/shell/controlcenter/status_panel.cpp
-msgid "Hotspot"
-msgstr "ホットスポット"
+msgid "Bluetooth Settings"
+msgstr "Bluetooth 設定"
+
+#: src/shell/controlcenter/status_panel.cpp
+msgid "Connected"
+msgstr "接続済み"
+
+#: src/shell/controlcenter/status_panel.cpp
+msgid "Paired"
+msgstr "ペアリング済み"
+
+#: src/shell/controlcenter/status_panel.cpp
+msgid "Not paired"
+msgstr "ペアリングされていません"
 
 #: src/shell/controlcenter/status_panel.cpp
 msgid "Sound Settings"
@@ -178,10 +212,6 @@ msgstr "出力装置がありません"
 #: src/shell/controlcenter/status_panel.cpp
 msgid "Output"
 msgstr "出力"
-
-#: src/shell/controlcenter/status_panel.cpp
-msgid "Bluetooth Settings"
-msgstr "Bluetooth 設定"
 
 #: src/shell/controlcenter/status_panel.cpp
 msgid "Power save"
@@ -204,10 +234,6 @@ msgid "Battery Settings"
 msgstr "バッテリー設定"
 
 #: src/shell/controlcenter/status_panel.cpp
-msgid "Power Mode"
-msgstr "電源モード"
-
-#: src/shell/controlcenter/status_panel.cpp
 msgid "Power Source: Battery"
 msgstr "電源: バッテリー"
 
@@ -219,63 +245,60 @@ msgstr "電源: 電源アダプタ"
 msgid "Not Playing"
 msgstr "再生していません"
 
-#. TRANSLATORS: {name} is an application's name, as in the other "is using" sentences.
+#. TRANSLATORS: follows an application's name shown before it, as do the other "is using" phrases.
 #: src/shell/controlcenter/tiles.cpp
-#, python-brace-format
-msgid "{name} is using the camera and microphone and recording system audio"
-msgstr "{name} がカメラとマイクを使用中で、システムオーディオを録音中です"
+msgid "is using the camera and microphone and recording system audio"
+msgstr "がカメラとマイクを使用中で、システムオーディオを録音中です"
 
 #: src/shell/controlcenter/tiles.cpp
-#, python-brace-format
-msgid "{name} is using the camera and microphone"
-msgstr "{name} がカメラとマイクを使用中です"
+msgid "is using the camera and microphone"
+msgstr "がカメラとマイクを使用中です"
 
 #: src/shell/controlcenter/tiles.cpp
-#, python-brace-format
-msgid "{name} is using the camera and recording system audio"
-msgstr "{name} がカメラを使用中で、システムオーディオを録音中です"
+msgid "is using the camera and recording system audio"
+msgstr "がカメラを使用中で、システムオーディオを録音中です"
 
 #: src/shell/controlcenter/tiles.cpp
-#, python-brace-format
-msgid "{name} is using the microphone and recording system audio"
-msgstr "{name} がマイクを使用中で、システムオーディオを録音中です"
+msgid "is using the microphone and recording system audio"
+msgstr "がマイクを使用中で、システムオーディオを録音中です"
 
 #: src/shell/controlcenter/tiles.cpp
-#, python-brace-format
-msgid "{name} is using the camera"
-msgstr "{name} がカメラを使用中です"
+msgid "is using the camera"
+msgstr "がカメラを使用中です"
 
 #: src/shell/controlcenter/tiles.cpp
-#, python-brace-format
-msgid "{name} is using the microphone"
-msgstr "{name} がマイクを使用中です"
+msgid "is using the microphone"
+msgstr "がマイクを使用中です"
 
 #: src/shell/controlcenter/tiles.cpp
-#, python-brace-format
-msgid "{name} is recording system audio"
-msgstr "{name} がシステムオーディオを録音中です"
+msgid "is recording system audio"
+msgstr "がシステムオーディオを録音中です"
 
 #: src/shell/dock/dock_model.cpp
-msgid "Apps"
-msgstr "アプリ"
+msgid "Launcher"
+msgstr "ランチャー"
 
 #: src/shell/dock/dock_window.cpp
 msgid "Trash"
 msgstr "ゴミ箱"
 
-#: src/shell/dock/dock_window.cpp src/shell/launchpad/launchpad_view.cpp
-msgid "Remove from Dock"
-msgstr "Dock から削除"
-
 #: src/shell/dock/dock_window.cpp
-msgid "Keep in Dock"
-msgstr "Dock に残す"
+msgid "New Window"
+msgstr "新しいウインドウ"
 
-#: src/shell/dock/dock_window.cpp src/shell/launchpad/launchpad_view.cpp
+#: src/shell/dock/dock_window.cpp src/shell/launcher/launcher_view.cpp
 msgid "Open"
 msgstr "開く"
 
-#: src/shell/dock/dock_window.cpp src/shell/menubar/app_menus_model.cpp
+#: src/shell/dock/dock_window.cpp
+msgid "Unpin"
+msgstr "ピン留めを解除"
+
+#: src/shell/dock/dock_window.cpp
+msgid "Pin"
+msgstr "ピン留め"
+
+#: src/shell/dock/dock_window.cpp src/shell/menubar/menu_bar_model.cpp
 msgid "Quit"
 msgstr "終了"
 
@@ -291,97 +314,151 @@ msgstr "閉じる"
 msgid "Empty Trash"
 msgstr "ゴミ箱を空にする"
 
-#: src/shell/dock/dock_window.cpp src/shell/menubar/menu_bar_window.cpp
-msgid "Remove"
-msgstr "削除"
+#: src/shell/keyboard/keyboard_view.cpp
+msgid "Space"
+msgstr "スペース"
 
-#: src/shell/launchpad/launchpad_search_field.cpp
+#: src/shell/keyboard/keyboard_view.cpp
+msgid "Enter"
+msgstr "Enter"
+
+#: src/shell/keyboard/keyboard_view.cpp data/lingmo-screen-keyboard.desktop
+msgid "Screen Keyboard"
+msgstr "スクリーンキーボード"
+
+#: src/shell/keyboard/keyboard_view.cpp
+msgid "Hide keyboard"
+msgstr "キーボードを隠す"
+
+#: src/shell/keyboard/keyboard_view.cpp
+msgid "Uses the current input method."
+msgstr "現在の入力メソッドを使用します。"
+
+#: src/shell/keyboard/keyboard_view.cpp
+msgid "Select an input field, or check the keyboard layout."
+msgstr "入力フィールドを選択するか、キーボードレイアウトを確認してください。"
+
+#: src/shell/keyboard/keyboard_view.cpp
+msgid "Applies to the next key only"
+msgstr "次のキーにのみ適用されます"
+
+#: src/shell/keyboard/keyboard_view.cpp
+msgid "Keep letters uppercase"
+msgstr "英字を大文字のままにする"
+
+#: src/shell/keyboard/keyboard_view.cpp
+msgid "Switch letters and symbols"
+msgstr "文字と記号を切り替える"
+
+#: src/shell/keyboard/keyboard_view.cpp
+msgid "Delete previous character"
+msgstr "前の文字を削除"
+
+#: src/shell/keyboard/keyboard_view.cpp
+msgid "Delete next character"
+msgstr "次の文字を削除"
+
+#: src/shell/launcher/launcher_model.cpp
+msgid "Development"
+msgstr "開発"
+
+#: src/shell/launcher/launcher_model.cpp
+msgid "Education"
+msgstr "教育"
+
+#: src/shell/launcher/launcher_model.cpp
+msgid "Games"
+msgstr "ゲーム"
+
+#: src/shell/launcher/launcher_model.cpp
+msgid "Graphics"
+msgstr "グラフィックス"
+
+#: src/shell/launcher/launcher_model.cpp
+msgid "Internet"
+msgstr "インターネット"
+
+#: src/shell/launcher/launcher_model.cpp
+msgid "Media"
+msgstr "メディア"
+
+#: src/shell/launcher/launcher_model.cpp
+msgid "Office"
+msgstr "オフィス"
+
+#: src/shell/launcher/launcher_model.cpp
+msgid "Science"
+msgstr "科学"
+
+#: src/shell/launcher/launcher_model.cpp
+msgid "System"
+msgstr "システム"
+
+#: src/shell/launcher/launcher_model.cpp
+msgid "Utilities"
+msgstr "ユーティリティ"
+
+#: src/shell/launcher/launcher_model.cpp
+msgid "Applications"
+msgstr "アプリケーション"
+
+#: src/shell/launcher/launcher_search_field.cpp
+#: src/shell/statusbar/status_bar_window.cpp
 msgid "Search"
 msgstr "検索"
 
-#: src/shell/launchpad/launchpad_view.cpp
-msgid "New Folder"
-msgstr "新規フォルダ"
-
-#: src/shell/launchpad/launchpad_view.cpp
+#: src/shell/launcher/launcher_view.cpp
 msgid "Not found"
 msgstr "見つかりません"
 
-#: src/shell/launchpad/launchpad_view.cpp
-msgid "Rename"
-msgstr "名前を変更"
+#: src/shell/launcher/launcher_view.cpp
+msgid "Rename Folder"
+msgstr "フォルダの名前を変更"
 
-#: src/shell/launchpad/launchpad_view.cpp
-msgid "Ungroup"
-msgstr "グループを解除"
+#: src/shell/launcher/launcher_view.cpp
+msgid "Dissolve Folder"
+msgstr "フォルダを解除"
 
-#: src/shell/launchpad/launchpad_view.cpp
-msgid "Move to Folder"
-msgstr "フォルダへ移動"
-
-#: src/shell/launchpad/launchpad_view.cpp
-msgid "Remove from Folder"
-msgstr "フォルダから削除"
-
-#: src/shell/launchpad/launchpad_view.cpp
-msgid "Send to Desktop"
-msgstr "デスクトップに送る"
-
-#: src/shell/launchpad/launchpad_view.cpp
-msgid "Send to Dock"
+#: src/shell/launcher/launcher_view.cpp
+msgid "Send to dock"
 msgstr "Dock に送る"
 
-#: src/shell/menubar/app_menus_model.cpp
+#: src/shell/launcher/launcher_view.cpp
+msgid "Send to desktop"
+msgstr "デスクトップに送る"
+
+#: src/shell/launcher/launcher_view.cpp
+msgid "Remove from dock"
+msgstr "Dock から削除"
+
+#: src/shell/menubar/menu_bar_model.cpp
 msgid "About"
 msgstr "このコンピュータについて"
 
-#: src/shell/menubar/app_menus_model.cpp
+#: src/shell/menubar/menu_bar_model.cpp
 msgid "Settings"
 msgstr "設定"
 
-#: src/shell/menubar/app_menus_model.cpp
-msgid "Suspend"
-msgstr "スリープ"
-
-#: src/shell/menubar/app_menus_model.cpp
+#: src/shell/menubar/menu_bar_model.cpp
 msgid "Shutdown"
 msgstr "システム終了"
 
-#: src/shell/menubar/app_menus_model.cpp
+#: src/shell/menubar/menu_bar_model.cpp
 msgid "Lock screen"
 msgstr "画面をロック"
 
-#: src/shell/menubar/app_menus_model.cpp
+#: src/shell/menubar/menu_bar_model.cpp
 msgid "Log out"
 msgstr "ログアウト"
 
-#: src/shell/menubar/app_menus_model.cpp
+#: src/shell/menubar/menu_bar_model.cpp
 #, python-brace-format
 msgid "Hide {name}"
 msgstr "{name} を非表示"
 
-#: src/shell/menubar/app_menus_model.cpp
+#: src/shell/menubar/menu_bar_model.cpp
 msgid "Hide Others"
 msgstr "ほかを非表示"
-
-#: src/shell/menubar/application_menu.cpp
-#: src/shell/screenshot/capture_toolbar.cpp
-msgid "Desktop"
-msgstr "デスクトップ"
-
-#: src/shell/menubar/menu_bar_window.cpp
-msgid "Show Percentage"
-msgstr "パーセントを表示"
-
-#. TRANSLATORS: {reason} is a sentence of its own, such as "The VPN service stopped."
-#: src/shell/menubar/vpn_notifier.cpp
-#, python-brace-format
-msgid "“{name}” could not connect. {reason}"
-msgstr "「{name}」に接続できませんでした。{reason}"
-
-#: src/shell/menubar/vpn_notifier.cpp
-msgid "VPN connection failed"
-msgstr "VPN 接続に失敗しました"
 
 #: src/shell/notification/notification_centre.cpp
 #, python-brace-format
@@ -507,6 +584,11 @@ msgstr "ビデオ"
 #: src/shell/screenshot/capture_toolbar.cpp
 msgid "Screenshots"
 msgstr "スクリーンショット"
+
+#: src/shell/screenshot/capture_toolbar.cpp
+#: src/shell/statusbar/application_menu.cpp
+msgid "Desktop"
+msgstr "デスクトップ"
 
 #: src/shell/screenshot/capture_toolbar.cpp
 msgid "Documents"
@@ -741,6 +823,20 @@ msgstr "グループのパスワード"
 msgid "One-time password"
 msgstr "ワンタイムパスワード"
 
+#: src/shell/statusbar/status_bar_window.cpp
+msgid "Stop Screen Recording"
+msgstr "画面収録を停止"
+
+#. TRANSLATORS: {reason} is a sentence of its own, such as "The VPN service stopped."
+#: src/shell/statusbar/vpn_notifier.cpp
+#, python-brace-format
+msgid "“{name}” could not connect. {reason}"
+msgstr "「{name}」に接続できませんでした。{reason}"
+
+#: src/shell/statusbar/vpn_notifier.cpp
+msgid "VPN connection failed"
+msgstr "VPN 接続に失敗しました"
+
 #. TRANSLATORS: the name of a desk that has none of its own, such as "Desk 2".
 #: src/wm/overview/overview_controller.cpp
 #, python-brace-format
@@ -754,3 +850,37 @@ msgstr "画面全体、ウインドウ、または選択部分を取り込んだ
 #: data/lingmo-screenshot.desktop
 msgid "screenshot;screen recording;capture;record;"
 msgstr "screenshot;screen recording;capture;record;スクリーンショット;画面収録;キャプチャ;録画;"
+
+#: data/lingmo-screen-keyboard.desktop
+msgid "Type using the mouse or touch screen"
+msgstr "マウスまたはタッチスクリーンを使って入力します"
+
+#~ msgid "Press Enter to unlock"
+#~ msgstr "Enter キーを押してロックを解除"
+
+#~ msgid "Fingerprint or Password"
+#~ msgstr "指紋またはパスワード"
+
+#~ msgid "Password Required"
+#~ msgstr "パスワードが必要です"
+
+#~ msgid "Apps"
+#~ msgstr "アプリ"
+
+#~ msgid "Keep in Dock"
+#~ msgstr "Dock に残す"
+
+#~ msgid "Remove"
+#~ msgstr "削除"
+
+#~ msgid "New Folder"
+#~ msgstr "新規フォルダ"
+
+#~ msgid "Rename"
+#~ msgstr "名前を変更"
+
+#~ msgid "Ungroup"
+#~ msgstr "グループを解除"
+
+#~ msgid "Show Percentage"
+#~ msgstr "パーセントを表示"

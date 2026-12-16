@@ -20,6 +20,7 @@
 #include "wayland/protocols/lingmo_computer_control.h"
 #include "wayland/protocols/lingmo_shell.h"
 #include "wayland/protocols/data_control.h"
+#include "wayland/protocols/ext_background_effect.h"
 #include "wayland/protocols/idle_notify.h"
 #include "wayland/protocols/foreign_toplevel_list.h"
 #include "wayland/protocols/image_capture.h"
@@ -106,6 +107,7 @@ bool ProtocolGlobals::registerCoreGlobals()
         || (m_deps.windowManager
             && !createXdgToplevelDragGlobal(display, m_deps.windowManager))
         || !createXdgImporterV2Global(display) || !createSurfaceBlurGlobal(display)
+        || !createBackgroundEffectGlobal(display)
         || !createWindowHintsGlobal(display, m_deps.windowManager) || !createAppMenuGlobal(display)
         || !createGtkShellGlobal(display) || !createFractionalScaleGlobal(display)
         || !createXdgOutputManagerGlobal(display) || !createViewporterGlobal(display)

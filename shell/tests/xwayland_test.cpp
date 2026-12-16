@@ -14,6 +14,7 @@
 #include <future>
 #include <gbm.h>
 #include <gtest/gtest.h>
+#include <map>
 #include <linux/input-event-codes.h>
 #include <optional>
 #include <string_view>
@@ -22,6 +23,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <wayland-client.h>
+#include <xcb/randr.h>
 #include <xcb/shape.h>
 #include <xcb/sync.h>
 #include <xcb/xcb.h>
@@ -376,6 +378,88 @@ TEST_F(XwaylandTest, RepeatedCrashesGiveUpAndWithdrawTheDisplay)
     EXPECT_FALSE(xwayland->isReady());
     EXPECT_TRUE(xwayland->display().empty());
     EXPECT_FALSE(std::filesystem::exists(runtime.path() + "/ready.json"));
+}
+
+TEST_F(XwaylandTest, NegativeOutputOriginIsTranslatedForXwayland)
+{
+    if (!std::filesystem::exists("/usr/bin/Xwayland"))
+        GTEST_SKIP() << "system Xwayland unavailable";
+
+    output.name = "HDMI-A-1";
+    output.position = base::Point(0, 0);
+    output.pixelSize = base::Size(3440, 1440);
+    output.logicalExtent = base::Size(3440, 1440);
+    wayland::updateOutputGlobal(outputGlobal, &output);
+
+    compositor::Output left;
+    left.name = "eDP-1";
+    left.position = base::Point(-1920, 0);
+    left.pixelSize = base::Size(1920, 1080);
+    left.logicalExtent = base::Size(1920, 1080);
+    ASSERT_TRUE(wayland::createOutputGlobal(server->display(), &left));
+    manager->setOutputBounds(base::Rect(-1920, 0, 5360, 1440));
+
+    ASSERT_TRUE(start()) << xwayland->error();
+    setenv("XAUTHORITY", xwayland->authority().c_str(), 1);
+    auto* connection = xcbReply([&] {
+        return xcb_connect(xwayland->display().c_str(), nullptr);
+    });
+    ASSERT_NE(connection, nullptr);
+    ASSERT_EQ(xcb_connection_has_error(connection), 0);
+    auto* screen = xcb_setup_roots_iterator(xcb_get_setup(connection)).data;
+    ASSERT_NE(screen, nullptr);
+
+    uint16_t screenWidth = 0;
+    uint16_t screenHeight = 0;
+    ASSERT_TRUE(until([&] {
+        auto* geometry = xcbReply([&] {
+            return xcb_get_geometry_reply(connection, xcb_get_geometry(connection, screen->root),
+                                          nullptr);
+        });
+        if (!geometry)
+            return false;
+        screenWidth = geometry->width;
+        screenHeight = geometry->height;
+        free(geometry);
+        return screenWidth == 5360 && screenHeight == 1440;
+    })) << "Xwayland root screen did not cover the translated desktop";
+
+    auto* resources = xcbReply([&] {
+        return xcb_randr_get_screen_resources_current_reply(
+                connection, xcb_randr_get_screen_resources_current(connection, screen->root),
+                nullptr);
+    });
+    ASSERT_NE(resources, nullptr);
+    std::map<std::string, base::Point> outputPositions;
+    const auto* outputs = xcb_randr_get_screen_resources_current_outputs(resources);
+    const int outputCount = xcb_randr_get_screen_resources_current_outputs_length(resources);
+    for (int i = 0; i < outputCount; ++i) {
+        auto* info = xcbReply([&] {
+            return xcb_randr_get_output_info_reply(
+                    connection, xcb_randr_get_output_info(connection, outputs[i], XCB_CURRENT_TIME),
+                    nullptr);
+        });
+        ASSERT_NE(info, nullptr);
+        const std::string name(reinterpret_cast<const char*>(xcb_randr_get_output_info_name(info)),
+                              xcb_randr_get_output_info_name_length(info));
+        if (info->crtc != XCB_NONE) {
+            auto* crtc = xcbReply([&] {
+                return xcb_randr_get_crtc_info_reply(
+                        connection, xcb_randr_get_crtc_info(connection, info->crtc, XCB_CURRENT_TIME),
+                        nullptr);
+            });
+            ASSERT_NE(crtc, nullptr);
+            outputPositions[name] = base::Point(crtc->x, crtc->y);
+            free(crtc);
+        }
+        free(info);
+    }
+    ASSERT_TRUE(outputPositions.contains("eDP-1"));
+    ASSERT_TRUE(outputPositions.contains("HDMI-A-1"));
+    EXPECT_EQ(base::Point(0, 0), outputPositions.at("eDP-1"));
+    EXPECT_EQ(base::Point(1920, 0), outputPositions.at("HDMI-A-1"));
+    free(resources);
+    xcb_disconnect(connection);
 }
 
 // A client holding the most windows is disconnected at the limit; the other

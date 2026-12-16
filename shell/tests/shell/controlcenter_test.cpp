@@ -8,6 +8,8 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
+#include <filesystem>
 
 #include <linux/input-event-codes.h>
 
@@ -40,6 +42,7 @@
 #include "temporary_directory.h"
 #include "ui/application.h"
 #include "ui/dialog_window.h"
+#include "ui/embedded_window.h"
 #include "ui/switch.h"
 #include "ui/window.h"
 #include "wm/window.h"
@@ -677,4 +680,15 @@ TEST_F(ControlCenterTest, EfficientTaskbarOpensControlCenterAboveItsBottomEdge)
     test::runFor(std::chrono::milliseconds(50)); frame();
     const auto resized = center->popupWindow(Panel::ControlCenter)->geometry();
     EXPECT_LE(resized.bottom(), bar->geometry().y());
+    auto *power = center->controlCenterView()->powerButton();
+    ASSERT_TRUE(power->isVisible());
+    EXPECT_DOUBLE_EQ(shell::ControlCenterView::kPowerButtonHeight, power->buttonSize());
+    EXPECT_DOUBLE_EQ(shell::ControlCenterView::kPowerIconSize, power->iconSize());
+    EXPECT_DOUBLE_EQ(power->buttonSize(), power->geometry().width);
+    EXPECT_DOUBLE_EQ(power->buttonSize(), power->geometry().height);
+    if (const char *captures = std::getenv("LINGMO_TASKBAR_CAPTURES")) {
+        std::filesystem::create_directories(captures);
+        EXPECT_TRUE(center->popupWindow(Panel::ControlCenter)->window()->grab().savePng(
+                std::string(captures) + "/taskbar-control-center.png"));
+    }
 }

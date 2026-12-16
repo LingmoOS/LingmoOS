@@ -16,6 +16,6 @@ add_executable(dock-magnification-test
 target_include_directories(dock-magnification-test PRIVATE ${DOCK_SOURCE_DIR})
 target_compile_options(dock-magnification-test PRIVATE -include${DOCK_SOURCE_DIR}/namespace_compat.h)
 target_link_libraries(dock-magnification-test PRIVATE Lingmo::SDK)
-foreach(case normal-layout storage-order drop-and-reorder overlaps return-to-rest)
+foreach(case normal-layout storage-order drop-and-reorder overlaps fixed-item return-to-rest)
     add_test(NAME dock-magnification-${case} COMMAND dock-magnification-test ${case})
 endforeach()

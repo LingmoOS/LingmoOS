@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(lingmo-aurora
-    VERSION 1.2.5
+    VERSION 1.3.3
     DESCRIPTION "Lingmo Aurora Wayland compositor and window manager"
     LANGUAGES C CXX
 )
@@ -126,6 +126,8 @@ lingmo_wayland_protocol(lingmo-window-hints-v1
     ${CMAKE_CURRENT_SOURCE_DIR}/protocols/lingmo-window-hints-v1.xml)
 lingmo_wayland_protocol(lingmo-surface-blur-v1
     ${CMAKE_CURRENT_SOURCE_DIR}/protocols/lingmo-surface-blur-v1.xml)
+lingmo_wayland_protocol(ext-background-effect-v1
+    ${CMAKE_CURRENT_SOURCE_DIR}/protocols/ext-background-effect-v1.xml)
 lingmo_wayland_protocol(lingmo-status-item-v1
     ${LINGMO_PRIVATE_PROTOCOL_DIR}/lingmo-status-item-v1.xml)
 lingmo_wayland_protocol(lingmo-window-placement-v1
@@ -174,7 +176,8 @@ add_library(lingmo-protocols STATIC
     ${fractional-scale-v1_SOURCES}
     ${xdg-output-unstable-v1_SOURCES}
     ${ext-data-control-v1_SOURCES} ${wlr-data-control-unstable-v1_SOURCES}
-    ${lingmo-window-hints-v1_SOURCES} ${lingmo-surface-blur-v1_SOURCES} ${xdg-shell_SOURCES} ${xdg-decoration_SOURCES}
+    ${lingmo-window-hints-v1_SOURCES} ${lingmo-surface-blur-v1_SOURCES}
+    ${ext-background-effect-v1_SOURCES} ${xdg-shell_SOURCES} ${xdg-decoration_SOURCES}
     ${lingmo-status-item-v1_SOURCES}
     ${lingmo-window-placement-v1_SOURCES}
     ${xdg-dialog-v1_SOURCES}
@@ -192,6 +195,8 @@ set_target_properties(lingmo-protocols PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_library(lingmo-core STATIC
     src/core/logging.cpp
     src/core/logging.h
+    src/core/look.cpp
+    src/core/look.h
     src/core/main_loop.cpp
     src/core/main_loop.h
     src/core/preferences.cpp
@@ -710,6 +715,8 @@ add_library(lingmo-wayland-shell STATIC
     src/wayland/protocols/window_placement.h
     src/wayland/protocols/surface_blur.cpp
     src/wayland/protocols/surface_blur.h
+    src/wayland/protocols/ext_background_effect.cpp
+    src/wayland/protocols/ext_background_effect.h
     src/wayland/protocols/xdg_decoration.cpp
     src/wayland/protocols/xdg_decoration.h
     src/wayland/protocols/xdg_dialog.cpp
@@ -907,11 +914,13 @@ target_link_libraries(lingmo-switcher PUBLIC lingmo-wm lingmo-decoration lingmo-
 # The desktop shell inside the compositor: its internal windows, their input
 # and rendering, and the components built on them.
 add_library(lingmo-shell STATIC
+    src/shell/glass_presence.cpp src/shell/glass_presence.h
     src/shell/shell.cpp src/shell/shell.h
     src/shell/shell_data.cpp src/shell/shell_data.h
     src/shell/shell_drag.cpp src/shell/shell_drag.h
     src/shell/shell_host.cpp src/shell/shell_host.h
     src/shell/shell_input.cpp src/shell/shell_input.h
+    src/shell/shell_style.cpp src/shell/shell_style.h
     src/shell/shell_text_input.cpp src/shell/shell_text_input.h
     src/shell/shell_window.cpp src/shell/shell_window.h
     src/shell/window_renderer.cpp src/shell/window_renderer.h)
@@ -983,7 +992,7 @@ target_link_libraries(lingmo-displayctl PRIVATE lingmo-display-ipc Lingmo::SDKBa
 option(LINGMO_ENABLE_XWAYLAND "Build the native Xwayland frontend" ON)
 if(LINGMO_ENABLE_XWAYLAND)
     find_package(Threads REQUIRED)
-    pkg_check_modules(Xcb REQUIRED IMPORTED_TARGET xcb xcb-composite xcb-xfixes xcb-shape xcb-sync)
+    pkg_check_modules(Xcb REQUIRED IMPORTED_TARGET xcb xcb-composite xcb-xfixes xcb-shape xcb-sync xcb-randr)
     lingmo_wayland_protocol(xwayland-shell-v1
         ${WAYLAND_PROTOCOLS_DATADIR}/staging/xwayland-shell/xwayland-shell-v1.xml)
     lingmo_wayland_protocol(xwayland-keyboard-grab-unstable-v1

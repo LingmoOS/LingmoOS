@@ -29,6 +29,8 @@ public:
     void setContinuousCorners(bool continuous);
     void setAccentColor(int index);
     void setCaptionPointSize(double points);
+    // The appearance's active LookPack id; empty is the built-in look.
+    void setLook(const std::string &id);
     // The font size signal carries no value, so it is read back from the service.
     void reloadCaptionPointSize();
 

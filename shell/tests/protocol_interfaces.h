@@ -18,6 +18,7 @@
 #include <lingmo-window-hints-v1-client-protocol.h>
 #include <ext-image-capture-source-v1-client-protocol.h>
 #include <ext-data-control-v1-client-protocol.h>
+#include <ext-background-effect-v1-client-protocol.h>
 #include <ext-foreign-toplevel-list-v1-client-protocol.h>
 #include <ext-idle-notify-v1-client-protocol.h>
 #include <ext-image-copy-capture-v1-client-protocol.h>
@@ -74,6 +75,7 @@ inline const std::map<std::string, const wl_interface *> &knownInterfaces()
                      &zxdg_importer_v2_interface,
                      &xdg_toplevel_drag_manager_v1_interface,
                      &lingmo_surface_blur_v1_interface,
+                     &ext_background_effect_manager_v1_interface,
                      &lingmo_window_hints_v1_interface,
                      &lingmo_status_item_manager_v1_interface,
                      &org_kde_kwin_appmenu_manager_interface,

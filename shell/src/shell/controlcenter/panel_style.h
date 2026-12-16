@@ -35,6 +35,9 @@ ui::Color tileInkColor();
 ui::Color secondaryTextColor();
 // PanelStyle.panelTint over PanelGlass.
 render::GlassParams panelGlass();
+// The panel window's corner radius: the look's Control Center radius over
+// PanelStyle.tileRadius.
+double panelRadius();
 // StatusPanel's surfaceColor: the ink reference of the status panels.
 ui::Color statusSurfaceColor();
 // FishUI's Theme.textColor at `opacity`, as a Rectangle's opacity draws it.

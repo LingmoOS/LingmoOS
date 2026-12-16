@@ -1056,7 +1056,8 @@ void DockWindow::layoutItems()
     items.reserve(placed.size());
     for (size_t i = 0; i < placed.size(); ++i) {
         const double centre = placed[i].position + itemSize / 2;
-        items.push_back({centre, itemSize});
+        const bool fixed = efficient && placed[i].icon->key() == DockModel::kLauncherId;
+        items.push_back({centre, itemSize, fixed});
     }
     m_magnification->setItems(std::move(items), m_metrics.pitch());
     const double contentOrigin = m_start + m_drawn.lengthPadding;

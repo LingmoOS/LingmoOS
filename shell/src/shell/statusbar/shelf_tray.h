@@ -51,8 +51,11 @@ public:
     std::function<void()> onPreferredWidthChanged;
     std::function<void(Chip)> onChipClicked;
 
-    // The chip's rect in this item's coordinates; empty while it is not shown.
+    // Geometry in this item's coordinates; empty while the part is not shown.
     ui::RectF chipRect(Chip chip) const;
+    ui::RectF countDotRect() const { return m_badgeRect; }
+    ui::RectF countTextRect() const;
+    ui::RectF batteryRect() const { return m_batteryRect; }
 
 protected:
     void layout() override;
@@ -70,10 +73,9 @@ private:
     double chipGap() const;
     double chipPadding() const;
     double fontSize() const;
-    double badgeSize() const;
+    double dotSize() const;
+    double countGap() const;
     double innerGap() const;
-    double triangleWidth() const;
-    double triangleHeight() const;
     double batteryWidth() const;
     double batteryHeight() const;
     double countWidth() const;
@@ -106,7 +108,6 @@ private:
     ui::RectF m_dateRect;
     ui::RectF m_timeRect;
     ui::RectF m_badgeRect;
-    ui::RectF m_triangleRect;
     ui::RectF m_batteryRect;
 
     std::optional<Chip> m_hoverChip;

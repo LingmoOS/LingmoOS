@@ -363,7 +363,7 @@ void ControlCenter::updateWindow(Panel panel)
         height = std::max(1, int(std::lround(open.panel->shownBottom())));
         open.window->resize({double(open.geometry.width()), double(height)});
     }
-    window->setBackgroundBlur(base::Rect(0, 0, open.geometry.width(), height), int(::Lingmo::Shell::Panel::kTileRadius),
+    window->setBackgroundBlur(base::Rect(0, 0, open.geometry.width(), height), int(::Lingmo::Shell::Panel::panelRadius()),
                               ::Lingmo::Shell::Panel::panelGlass());
 }
 

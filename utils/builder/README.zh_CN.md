@@ -431,18 +431,18 @@ build-simple-cdd --verbose --debug --force-root --conf simple-cdd.conf \
 
 ## 版本信息
 
-`hooks/live/lingmo-hacks.chroot` 顶部定义版本字段，用于生成 `/usr/lib/os-release` 与 `/etc/os-version`：
+hook 会设置生成 `/usr/lib/os-release` 和 `/etc/os-version` 所需的镜像版本字段。覆盖文件前，会从 base-files 生成的 `/etc/os-release` 读取 `BUILD_ID`；`BUILD_TIME` 保持固定：
 
 | 字段 | 值 |
 | --- | --- |
 | `DISTRO_NAME` | `Lingmo OS` |
 | `VERSION` | `5.0` |
 | `CODENAME` | `Lithium` |
-| `BUILD_VER` | `26a13` |
-| `DEBIAN_VER` | `13.7` |
-| `VERSION_TYPE` | `Alpha` |
-| `BUILD_ID` | `$(date +%Y%m%d)` |
-| `BUILD_TIME` | `26102813` |
+| `BUILD_VER` | `26b08` |
+| `DEBIAN_VER` | `13.8` |
+| `VERSION_TYPE` | `Beta` |
+| `BUILD_ID` | 从 base-files 的 `/etc/os-release` 读取 |
+| `BUILD_TIME` | `261128032` |
 
 修改版本时需同步以下位置：
 

@@ -30,6 +30,8 @@ public:
         double centre = 0;
         // The icon's width at rest.
         double width = 0;
+        // A fixed item neither scales nor moves; its neighbours still may.
+        bool fixed = false;
 
         bool operator==(const Item &) const = default;
     };

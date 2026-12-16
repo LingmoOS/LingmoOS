@@ -27,6 +27,7 @@
 #include "decoration/shadow.h"
 #include "decoration/text.h"
 #include "decoration/window_visual_style.h"
+#include "core/look.h"
 #include "render/renderer.h"
 #include "wm/shadow_types.h"
 #include "wm/types.h"
@@ -169,6 +170,10 @@ public:
     void setAccentColor(int index);
     int accentColor() const { return m_accentColor; }
 
+    // The active LookPack, read from the Appearance service's look id.
+    void setLook(const Look &look);
+    const Look &look() const { return m_look; }
+
     const Palette &palette() const;
 
     // The colour the caption and the icons are drawn in.
@@ -193,6 +198,7 @@ private:
     TextRenderer m_textRenderer;
     bool m_darkMode = false;
     int m_accentColor = 0;
+    Look m_look;
     std::vector<ThemeObserver *> m_observers;
 
     render::Renderer *m_renderer = nullptr;

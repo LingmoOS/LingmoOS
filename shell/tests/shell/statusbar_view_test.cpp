@@ -27,6 +27,7 @@
 #include "scene/scene.h"
 #include "shell/shell.h"
 #include "shell/dock/dock.h"
+#include "shell/dock/dock_magnification.h"
 #include "shell/dock/dock_window.h"
 #include "shell/shell_data.h"
 #include "shell/shell_window.h"
@@ -803,6 +804,8 @@ TEST_F(StatusBarViewTest, EfficientModeMovesSystemItemsBesideTheDockAndRestoresT
     const base::Rect normalDockGeometry = dock->window()->geometry();
     for (int repeat = 0; repeat < 3; ++repeat) {
         dock->dock().settings().setEfficientMode(true);
+        // Exercise the battery slot even on a host without a battery service.
+        bar->shelfTray()->setBattery(shell::shellDataFile("statusbar/light/battery-level-80-symbolic.svg"), true);
         frame();
         const auto left = dock->window()->geometry();
         const auto right = bar->window()->geometry();
@@ -827,10 +830,24 @@ TEST_F(StatusBarViewTest, EfficientModeMovesSystemItemsBesideTheDockAndRestoresT
         const ui::RectF launcher = onScreen(launcherIcon);
         EXPECT_EQ(2, darkRuns(dock->window()->window()->grab(), int(launcher.y + launcher.height / 2),
                               int(launcher.x) + 5, int(launcher.x + launcher.width) - 5));
+        // The launcher is excluded from both magnification scale and shift.
+        move(launcher.x + launcher.width / 2, launcher.y + launcher.height / 2);
+        const auto magnification = dock->magnification()->targets();
+        ASSERT_FALSE(magnification.empty());
+        EXPECT_DOUBLE_EQ(1, magnification.front().scale);
+        EXPECT_DOUBLE_EQ(0, magnification.front().shift);
+        move(700, 500);
         // The shelf replaces the clock and the tray with its chips.
         EXPECT_FALSE(bar->clock()->isVisible());
         EXPECT_TRUE(bar->shelfTray()->isVisible());
         EXPECT_GT(bar->shelfTray()->chipRect(shell::ShelfTray::Chip::Count).width, 0);
+        const ui::RectF dot = bar->shelfTray()->countDotRect();
+        const ui::RectF count = bar->shelfTray()->countTextRect();
+        EXPECT_GT(dot.width, 0);
+        EXPECT_GT(count.width, 0);
+        EXPECT_LE(dot.right(), count.x);
+        EXPECT_DOUBLE_EQ(22, bar->shelfTray()->batteryRect().width);
+        EXPECT_DOUBLE_EQ(16, bar->shelfTray()->batteryRect().height);
         EXPECT_FALSE(bar->notificationIcon()->isVisible());
         EXPECT_FALSE(bar->networkIcon()->isVisible());
         EXPECT_FALSE(bar->batteryIcon()->isVisible());
@@ -1017,11 +1034,13 @@ TEST_F(StatusBarViewTest, EfficientModePutsTheTrayInOneChipUpToThreeItems)
     addItem("one");
     addItem("two");
     ASSERT_TRUE(test::runUntil([&] { return bar->tray()->count() == 2; }));
+    const double normalItemWidth = bar->tray()->itemWidth();
     dock->dock().settings().setEfficientMode(true);
     frame();
 
-    // One chip as wide as its items: no overflow while they fit.
+    // One chip as wide as its items: tighter slots, no overflow while they fit.
     const double itemWidth = bar->tray()->itemWidth();
+    EXPECT_LT(itemWidth, normalItemWidth);
     EXPECT_DOUBLE_EQ(itemWidth * 2, bar->tray()->preferredWidth());
     EXPECT_TRUE(bar->tray()->isVisible());
     if (const char *captures = std::getenv("LINGMO_TASKBAR_CAPTURES")) {

@@ -12,6 +12,8 @@ namespace fm {
 // this process alone writes.
 std::string settingsFile();
 // Another file for every setting, for tests and tools; before first use.
-void setSettingsFile(std::string path);
+// Default visibility lets the shared notification-widget provider's own tests
+// redirect its settings before creating any component.
+__attribute__((visibility("default"))) void setSettingsFile(std::string path);
 
 } // namespace fm

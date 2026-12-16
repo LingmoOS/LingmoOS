@@ -519,15 +519,15 @@ void DockIcon::paint(ui::Painter &painter)
                                      icon.y + icon.height / 2 - plate / 2, plate, plate},
                                     plate / 2, ink.withAlpha(ui::Theme::current().darkMode ? 0.14 : 0.10));
     }
-    // The launcher in efficient mode: the shelf's circular chip with a single
-    // ring on it, as ChromeOS draws its launcher mark. The chip does not
-    // magnify, so the ring never leaves the circle.
+    // The launcher has its own metric: the shelf's chip height, independent
+    // of the application icon size and magnification.
     if (m_drawOwnFace) {
         const ui::RectF slot = localRect();
         const bool dark = ui::Theme::current().darkMode;
-        const double chip = std::min({m_iconRect.width * 1.25, slot.width, slot.height});
-        const double centreX = m_iconRect.x + m_iconRect.width / 2;
-        const double centreY = m_iconRect.y + m_iconRect.height / 2;
+        const double chip = std::min(taskbarChipHeight(m_dock->dock().settings().taskbarHeight()),
+                                     std::min(slot.width, slot.height));
+        const double centreX = slot.x + slot.width / 2;
+        const double centreY = slot.y + slot.height / 2;
         const ui::RectF plate {centreX - chip / 2, centreY - chip / 2, chip, chip};
         painter.drawRoundedRect(plate, {chip / 2, 0, ui::Corners::Circular}, taskbarChipFill(dark));
         if (m_hovered)

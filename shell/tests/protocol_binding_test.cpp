@@ -43,7 +43,7 @@
 #include "wm/window_manager.h"
 
 using namespace Lingmo;
-using Lingmo::testing::knownInterfaces;
+using Lingmo::Testing::knownInterfaces;
 
 namespace {
 

@@ -14,6 +14,14 @@ lingmo-sdk, the lingmo-framework clients and libwayland 1.23 or newer.
 At runtime it needs `adwaita-icon-theme` and `xwayland`. Tests also need
 `libgtest-dev`.
 
+On a first run in a Chinese locale, Aurora selects and persists
+`org.fcitx.Fcitx5.desktop` when its Wayland provider is installed. A saved
+selection, including an explicit empty selection, is preserved.
+
+Xwayland receives output positions relative to the complete desktop bounds, so
+layouts with outputs at negative coordinates retain a matching root screen and
+working input across the full desktop.
+
 ## Build
 
 ```bash

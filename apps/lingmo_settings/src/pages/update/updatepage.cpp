@@ -281,6 +281,7 @@ private:
 
         m_recheckLink = actions->addChild<LinkLabel>(tr("Check again"));
         m_recheckLink->setName("update:recheck");
+        m_recheckLink->setLayoutHints({.horizontalAlignment = Alignment::Center});
         m_recheckLink->setVisible(false);
         m_recheckLink->onClicked = [this] {
             if (m_status && m_status->isAvailable() && !m_status->isRequestPending())

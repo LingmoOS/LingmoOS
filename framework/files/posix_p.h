@@ -7,6 +7,7 @@
 #include <cerrno>
 #include <dirent.h>
 #include <fcntl.h>
+#include <linux/fs.h>
 #include <memory>
 #include <string>
 #include <sys/stat.h>
@@ -55,6 +56,26 @@ inline const std::string& native(const std::string& path)
         throw Failure(EINVAL, path);
 
     return path;
+}
+
+template<class RenameAt2>
+int renameNoReplace(int sourceDirectory, const char* sourceName, int targetDirectory,
+                    const char* targetName, RenameAt2 renameAt2)
+{
+    if (renameAt2(sourceDirectory, sourceName, targetDirectory, targetName, RENAME_NOREPLACE) == 0)
+        return 0;
+
+    if (errno != EINVAL && errno != ENOSYS)
+        return -1;
+
+    struct stat target;
+    if (::fstatat(targetDirectory, targetName, &target, AT_SYMLINK_NOFOLLOW) == 0) {
+        errno = EEXIST;
+        return -1;
+    }
+    if (errno != ENOENT)
+        return -1;
+    return ::renameat(sourceDirectory, sourceName, targetDirectory, targetName);
 }
 
 struct Parent

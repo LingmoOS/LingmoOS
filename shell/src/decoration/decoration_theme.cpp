@@ -99,6 +99,14 @@ void Theme::setAccentColor(int index)
     notifyObservers();
 }
 
+void Theme::setLook(const Look &look)
+{
+    if (look == m_look)
+        return;
+    m_look = look;
+    notifyObservers();
+}
+
 void Theme::notifyObservers()
 {
     // An observer may unregister while being notified.

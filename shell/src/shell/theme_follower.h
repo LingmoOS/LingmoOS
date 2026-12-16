@@ -5,6 +5,7 @@
 #include "core/preferences.h"
 #include "decoration/decoration_theme.h"
 #include "lingmo/appearance/appearance.h"
+#include "shell/shell_style.h"
 #include "ui/theme.h"
 namespace Lingmo::Shell {
 class ShellThemeFollower : public decoration::ThemeObserver
@@ -62,6 +63,11 @@ private:
         theme.fontPointSize = m_fontPointSize > 0 ? m_fontPointSize : 9;
         theme.continuousCorners = ui::Theme::current().continuousCorners;
         ui::Theme::setCurrent(theme);
+        // After the toolkit theme, so the components restyle in its colours.
+        setReduceTransparency(settings.boolValue("Appearance/ReduceTransparency", false));
+        const ShellStyle style = m_theme ? m_theme->look().style : ShellStyle {};
+        if (style != shellStyle())
+            setShellStyle(style);
     }
 
     decoration::Theme *m_theme;

@@ -87,6 +87,20 @@ public:
     {
         m_status = update::UpdateStatus::shared();
 
+        Section* source = content()->addChild<Section>(tr("Update source"));
+        source->setName("update-advanced:source");
+        Card* sourceCard = source->addChild<Card>(Card::Style::List);
+        m_channelRow = sourceCard->addChild<ListRow>(tr("Release channel"));
+        m_channelRow->setName("update-advanced:channel-row");
+        m_channelRow->setInteractive(false);
+        m_channel = m_channelRow->addContent<RowComboBox>(
+                std::vector<std::string>{tr("Stable"), tr("Beta"), tr("Nightly")});
+        m_channel->setName("update-advanced:channel");
+        m_channel->onActivated = [this](int index) { m_status->setChannel(index); };
+        source->addChild<Footnote>(
+                tr("Stable receives tested releases. Beta gets upcoming features early. "
+                   "Nightly follows the development branch and may be unstable."));
+
         Section* section = content()->addChild<Section>(tr("Automatic checks"));
         section->setName("update-advanced:section");
         Card* card = section->addChild<Card>(Card::Style::List);
@@ -114,7 +128,7 @@ public:
             m_status->setCheckTime(index / 2, (index % 2) * 30);
         };
 
-        content()->addChild<Footnote>(
+        section->addChild<Footnote>(
                 tr("Checks run in the background. When updates are available, a notification tells you."));
 
         m_subscriptions.push_back(m_status->changed.connect([this] { refresh(); }));
@@ -127,6 +141,15 @@ private:
         const bool available = m_status->isAvailable();
         const bool pending = m_status->isRequestPending();
         const bool enabled = available && !pending && m_status->autoCheck();
+        const update::State state = m_status->state();
+        const bool channelEnabled = available && !pending
+                && state != update::State::Checking
+                && state != update::State::Upgrading
+                && state != update::State::RestartRequired;
+
+        m_channelRow->setEnabled(channelEnabled);
+        m_channel->setEnabled(channelEnabled);
+        m_channel->setCurrentIndex(int(m_status->channel()));
 
         m_autoCheck->setEnabled(available && !pending);
         m_autoCheck->setChecked(m_status->autoCheck());
@@ -143,6 +166,8 @@ private:
     }
 
     std::shared_ptr<update::UpdateStatus> m_status;
+    ListRow* m_channelRow;
+    RowComboBox* m_channel;
     SwitchRow* m_autoCheck;
     ListRow* m_frequencyRow;
     RowComboBox* m_frequency;

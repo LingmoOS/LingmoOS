@@ -7,6 +7,7 @@
 #include <cmath>
 
 #include "shell/shell_data.h"
+#include "shell/shell_style.h"
 #include "core/preferences.h"
 #include "base/settings.h"
 #include "ui/painter.h"
@@ -57,7 +58,12 @@ render::GlassParams panelGlass()
         glass.saturation = glassFixed(1.0);
         glass.tintAlpha = glassFixed(0.90);
     }
-    return glass;
+    return componentGlass(ShellComponent::ControlCenter, glass, dark());
+}
+
+double panelRadius()
+{
+    return componentRadius(ShellComponent::ControlCenter, kTileRadius);
 }
 
 ui::Color statusSurfaceColor()

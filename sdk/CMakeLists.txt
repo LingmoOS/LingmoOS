@@ -69,7 +69,7 @@ if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
 
-lingmo_add_translations(lingmo-sdk SOURCES src/base src/ui)
+lingmo_add_translations(lingmo-toolkit SOURCES src/base src/ui)
 
 configure_package_config_file(cmake/LingmoSDKConfig.cmake.in
     ${CMAKE_CURRENT_BINARY_DIR}/LingmoSDKConfig.cmake

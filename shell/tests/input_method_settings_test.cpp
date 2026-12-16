@@ -4,8 +4,11 @@
 
 #include "input/input_method_settings.h"
 
+#include <array>
+#include <cstdlib>
 #include <filesystem>
 #include <gtest/gtest.h>
+#include <optional>
 
 #include "base/event_loop.h"
 #include "base/paths.h"
@@ -21,6 +24,51 @@ using input_test::writeFile;
 using Strings = std::vector<std::string>;
 
 namespace {
+class ScopedEnvironment
+{
+public:
+    ScopedEnvironment(const char* name, const char* value)
+        : m_name(name)
+    {
+        if (const char* previous = std::getenv(name))
+            m_previous = previous;
+        if (value)
+            setenv(name, value, 1);
+        else
+            unsetenv(name);
+    }
+
+    ~ScopedEnvironment()
+    {
+        if (m_previous)
+            setenv(m_name.c_str(), m_previous->c_str(), 1);
+        else
+            unsetenv(m_name.c_str());
+    }
+
+private:
+    std::string m_name;
+    std::optional<std::string> m_previous;
+};
+
+class ScopedLocale
+{
+public:
+    explicit ScopedLocale(const char* locale)
+        : m_lcAll("LC_ALL", nullptr)
+        , m_lcMessages("LC_MESSAGES", nullptr)
+        , m_language("LANGUAGE", nullptr)
+        , m_lang("LANG", locale)
+    {
+    }
+
+private:
+    ScopedEnvironment m_lcAll;
+    ScopedEnvironment m_lcMessages;
+    ScopedEnvironment m_language;
+    ScopedEnvironment m_lang;
+};
+
 std::string provider(const std::string &exec, const std::string &extra = {})
 {
     return "[Desktop Entry]\nType=Application\nName=IME\nName[de]=Eingabe\nExec=" + exec
@@ -88,6 +136,49 @@ TEST(InputMethodSettings, PersistsValidSelectionsOnly)
     std::filesystem::remove(applications.filePath("ime.desktop"));
     EXPECT_TRUE(restored.inputMethod().empty());
     EXPECT_TRUE(restored.setInputMethod({}));
+}
+
+TEST(InputMethodSettings, SelectsFcitxOnChineseFirstRun)
+{
+    ScopedLocale locale("zh_CN.UTF-8");
+    TemporaryDirectory directory, applications;
+    ASSERT_TRUE(directory.isValid() && applications.isValid());
+    writeFile(applications.filePath("org.fcitx.Fcitx5.desktop"), provider("/bin/sh"));
+
+    const std::string file = directory.filePath("compositor.conf");
+    InputMethodSettings settings(file, {applications.path()});
+    EXPECT_EQ("org.fcitx.Fcitx5.desktop", settings.inputMethod());
+    EXPECT_EQ(Strings({"/bin/sh"}), settings.command());
+
+    InputMethodSettings restored(file, {applications.path()});
+    EXPECT_EQ("org.fcitx.Fcitx5.desktop", restored.inputMethod());
+}
+
+TEST(InputMethodSettings, DoesNotOverrideExplicitEmptySelection)
+{
+    ScopedLocale locale("zh_CN.UTF-8");
+    TemporaryDirectory directory, applications;
+    ASSERT_TRUE(directory.isValid() && applications.isValid());
+    writeFile(applications.filePath("org.fcitx.Fcitx5.desktop"), provider("/bin/sh"));
+
+    const std::string file = directory.filePath("compositor.conf");
+    {
+        InputMethodSettings settings(file, {applications.path()});
+        ASSERT_TRUE(settings.setInputMethod({}));
+    }
+    InputMethodSettings restored(file, {applications.path()});
+    EXPECT_TRUE(restored.inputMethod().empty());
+}
+
+TEST(InputMethodSettings, DoesNotSelectFcitxForNonChineseLocale)
+{
+    ScopedLocale locale("en_US.UTF-8");
+    TemporaryDirectory directory, applications;
+    ASSERT_TRUE(directory.isValid() && applications.isValid());
+    writeFile(applications.filePath("org.fcitx.Fcitx5.desktop"), provider("/bin/sh"));
+
+    InputMethodSettings settings(directory.filePath("compositor.conf"), {applications.path()});
+    EXPECT_TRUE(settings.inputMethod().empty());
 }
 
 TEST(InputMethodSettings, ExportsTheSessionService)

@@ -33,6 +33,7 @@ lingmo_add_test(main_loop_test lingmo-sdk-host)
 lingmo_add_test(four_finger_pinch_test lingmo-wm)
 lingmo_add_test(core_test)
 target_sources(core_test PRIVATE ${PROJECT_SOURCE_DIR}/src/core/compositor_options.cpp)
+lingmo_add_test(look_test lingmo-core)
 target_compile_definitions(core_test PRIVATE
     LINGMO_PORTAL_BACKEND="${CMAKE_INSTALL_FULL_LIBEXECDIR}/xdg-desktop-portal-lingmo"
     LINGMO_SCREEN_RECORDER="${CMAKE_INSTALL_FULL_LIBEXECDIR}/lingmo-screenrecorder"
@@ -203,6 +204,7 @@ lingmo_add_test(hardware_cursor_test lingmo-fake-drm lingmo-cursor lingmo-sessio
 
 lingmo_add_test(window_hints_protocol_test lingmo-wayland-shell PkgConfig::WaylandClient)
 lingmo_add_test(surface_blur_protocol_test lingmo-wayland-shell PkgConfig::WaylandClient)
+lingmo_add_test(ext_background_effect_protocol_test lingmo-wayland-shell PkgConfig::WaylandClient)
 
 lingmo_add_test(dnd_protocol_test lingmo-cursor lingmo-wayland-input
     lingmo-wayland-private-shell PkgConfig::WaylandClient)

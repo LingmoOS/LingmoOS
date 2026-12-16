@@ -60,16 +60,15 @@ def get_live_user():
 
 def replace_username(nm_config_filename, live_user, target_user):
     """
-    If @p live_user isn't None, then go through the given
-    file and replace @p live_user by the @p target_user.
+    Replace the Live-session user's permission with @p target_user. With no
+    target user, remove user restrictions instead: first-boot setup creates
+    the real account later, so retaining Live-session permissions would hide
+    the connection from it. This also works when the Live user cannot be
+    detected.
 
-    Reads the file, then (re-)writes it with new permissions lives.
+    Reads the file, then (re-)writes it with new permissions lines.
     """
-    # FIXME: Perhaps if live_user is None, we should just replace **all**
-    #        permissions lines? After all, this is supposed to be a live
-    #        system so **whatever** NM networks are configured, should be
-    #        available to the new user.
-    if live_user is None:
+    if live_user is None and target_user:
         return
     if not os.path.exists(nm_config_filename):
         return
@@ -77,11 +76,16 @@ def replace_username(nm_config_filename, live_user, target_user):
     with open(nm_config_filename, "r", encoding="UTF-8") as network_conf:
         text = network_conf.readlines()
 
-    live_permissions = 'permissions=user:{}:;'.format(live_user)
-    target_permissions = 'permissions=user:{}:;\n'.format(target_user)
+    live_permissions = ('permissions=user:{}:;'.format(live_user)
+                        if live_user else None)
+    target_permissions = ('permissions=user:{}:;\n'.format(target_user)
+                          if target_user else None)
     with open(nm_config_filename, "w", encoding="UTF-8") as network_conf:
         for line in text:
-            if live_permissions in line:
+            if target_permissions is None:
+                if line.lstrip().startswith("permissions="):
+                    continue
+            elif live_permissions in line:
                 line = target_permissions
             network_conf.write(line)
 
@@ -124,8 +128,7 @@ def run():
 
             try:
                 shutil.copy(source_network, target_network, follow_symlinks=False)
-                if user:
-                    replace_username(target_network, live_user, user)
+                replace_username(target_network, live_user, user)
             except FileNotFoundError:
                 libcalamares.utils.debug(
                     "Can't copy network configuration files in {}".format(source_network)

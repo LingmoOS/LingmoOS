@@ -39,6 +39,7 @@
 #include "lingmo/files/task.h"
 #include "lingmo/files/trash_directory_p.h"
 #include "lingmo/files/trash_monitor.h"
+#include "../posix_p.h"
 #include "testing.h"
 
 using namespace Lingmo;
@@ -351,6 +352,33 @@ TEST_F(FilesTest, Conflicts)
 
     for (const std::string& name : entries(dir.path()))
         EXPECT_FALSE(name.starts_with(".lingmo-")) << name;
+}
+
+TEST_F(FilesTest, RenameNoReplaceFallsBackWhenFlagIsUnsupported)
+{
+    TemporaryDirectory dir;
+    const auto source = dir.filePath("source");
+    const auto destination = dir.filePath("destination");
+    writeFile(source, "source");
+    const auto unsupported = [](int, const char*, int, const char*, unsigned) {
+        errno = EINVAL;
+        return -1;
+    };
+
+    EXPECT_EQ(internal::renameNoReplace(AT_FDCWD, source.c_str(), AT_FDCWD,
+                                        destination.c_str(), unsupported),
+              0);
+    EXPECT_FALSE(exists(source));
+    EXPECT_EQ(readFile(destination), "source");
+
+    writeFile(source, "new source");
+    writeFile(destination, "existing destination");
+    EXPECT_EQ(internal::renameNoReplace(AT_FDCWD, source.c_str(), AT_FDCWD,
+                                        destination.c_str(), unsupported),
+              -1);
+    EXPECT_EQ(errno, EEXIST);
+    EXPECT_TRUE(exists(source));
+    EXPECT_EQ(readFile(destination), "existing destination");
 }
 
 TEST_F(FilesTest, DirectoryConflictPreservesDestination)

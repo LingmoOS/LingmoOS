@@ -102,6 +102,8 @@ std::vector<DockMagnification::Placement> DockMagnification::computeTargets() co
     // away, smooth at both ends.
     std::vector<double> scales(m_items.size());
     for (size_t i = 0; i < m_items.size(); ++i) {
+        if (m_items[i].fixed)
+            continue;
         const double distance = (pointer - m_items[i].centre) / pitch / kReachSlots;
         const double weight = std::abs(distance) >= 1.0 ? 0.0 : 1.0 - distance * distance;
         scales[i] = 1.0 + (m_factor - 1.0) * weight * weight;
@@ -124,9 +126,15 @@ std::vector<DockMagnification::Placement> DockMagnification::computeTargets() co
     for (size_t position = 1; position < order.size(); ++position) {
         const size_t previous = order[position - 1];
         const size_t current = order[position];
+        // A fixed item is an anchor: its centre stays exactly where it rests.
+        if (m_items[current].fixed) {
+            centres[current] = m_items[current].centre;
+            continue;
+        }
+        const double previousGrowth = m_items[previous].fixed
+                ? 0 : m_items[previous].width * (scales[previous] - 1) / 2;
         centres[current] = centres[previous] + m_items[current].centre - m_items[previous].centre
-                + m_items[previous].width * (scales[previous] - 1) / 2
-                + m_items[current].width * (scales[current] - 1) / 2;
+                + previousGrowth + m_items[current].width * (scales[current] - 1) / 2;
     }
 
     // Keep the place under the pointer fixed between its spatial neighbours.
@@ -137,6 +145,8 @@ std::vector<DockMagnification::Placement> DockMagnification::computeTargets() co
         for (size_t position = 0; position + 1 < order.size(); ++position) {
             const size_t before = order[position];
             const size_t after = order[position + 1];
+            if (m_items[before].fixed || m_items[after].fixed)
+                continue;
             const double from = m_items[before].centre;
             const double to = m_items[after].centre;
             if (pointer < from || pointer > to)
@@ -150,6 +160,8 @@ std::vector<DockMagnification::Placement> DockMagnification::computeTargets() co
     }
 
     for (size_t i = 0; i < m_items.size(); ++i) {
+        if (m_items[i].fixed)
+            continue;
         result[i].scale = scales[i];
         result[i].shift = centres[i] + offset - m_items[i].centre;
     }

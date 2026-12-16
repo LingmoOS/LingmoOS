@@ -306,6 +306,30 @@ void Surface::setBackgroundBlur(const base::Rect &rect, int radius)
 {
     m_pending.basicState.blurRect = rect;
     m_pending.basicState.blurRadius = radius;
+    m_pending.basicState.blurRegion.reset();
+}
+
+void Surface::setBackgroundBlurRegion(const base::Region &region)
+{
+    setBackgroundBlur(region.boundingRect(), 0);
+    m_pending.basicState.blurShape = {};
+    m_pending.basicState.blurRegion = region;
+}
+
+void Surface::applyBackgroundBlurRegion()
+{
+    // A region of more rectangles than this blurs behind its bounds.
+    constexpr size_t kMaxShapeRects = 256;
+    State &state = m_state.basicState;
+    const base::Region region = state.blurRegion->intersected(base::Region(base::Rect(contentSize())));
+    state.blurRect = region.boundingRect();
+    ui::Path shape;
+    if (region.rectCount() > 1 && region.rectCount() <= kMaxShapeRects) {
+        shape.setFillRule(ui::Path::FillRule::Winding);
+        for (const base::Rect &rect : region)
+            shape.addRect(ui::RectF(rect.x(), rect.y(), rect.width(), rect.height()));
+    }
+    state.blurShape = shape;
 }
 
 ui::Path Surface::backgroundBlurShape() const
@@ -654,6 +678,8 @@ void Surface::applyCachedState()
         m_node->setTextureMapping(textureMapping());
     m_subSurfaces = m_cachedSubSurfaces;
     updateSubSurfaceStacking();
+    if (m_state.basicState.blurRegion)
+        applyBackgroundBlurRegion();
     if (m_node) {
         m_node->setGeometry(base::Rect(m_position, contentSize()));
         // The opaque region is committed state and can change without the

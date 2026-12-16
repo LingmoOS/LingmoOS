@@ -12,7 +12,6 @@
 #include "ui/icon.h"
 #include "ui/label.h"
 #include "ui/painter.h"
-#include "ui/path.h"
 #include "ui/theme.h"
 
 namespace Lingmo::Shell {
@@ -24,12 +23,12 @@ namespace {
 constexpr double kChipGapRatio = 0.10;
 constexpr double kChipPaddingRatio = 0.30;
 constexpr double kFontRatio = 0.30;
-constexpr double kBadgeRatio = 0.46;
+constexpr double kCountDotRatio = 0.14;
+constexpr double kCountGapRatio = 0.08;
 constexpr double kInnerGapRatio = 0.18;
-constexpr double kTriangleWidthRatio = 0.30;
-constexpr double kTriangleHeightRatio = 0.26;
-constexpr double kBatteryWidthRatio = 0.17;
-constexpr double kBatteryHeightRatio = 0.29;
+// The battery artwork's native 22:16 proportions at the 52 px baseline.
+constexpr double kBatteryWidthRatio = 22.0 / 52.0;
+constexpr double kBatteryHeightRatio = 16.0 / 52.0;
 constexpr double kEdgeMarginRatio = 0.15;
 
 } // namespace
@@ -143,7 +142,7 @@ void ShelfTray::updateLook()
         label->setColor(ink);
     // fcitx5's icons are symbolic outlines: tinted, they read on either bar.
     m_layoutGlyph->setColor(ink);
-    m_countLabel->setColor(dark ? ui::Theme::current().text : ui::Color::rgb(0xFFFFFF));
+    m_countLabel->setColor(ink);
     m_battery->setColor(ink);
     applyFonts();
     requestPaint();
@@ -174,24 +173,19 @@ double ShelfTray::fontSize() const
     return std::round(unit() * kFontRatio);
 }
 
-double ShelfTray::badgeSize() const
+double ShelfTray::dotSize() const
 {
-    return std::round(chipHeight() * kBadgeRatio);
+    return std::round(chipHeight() * kCountDotRatio);
+}
+
+double ShelfTray::countGap() const
+{
+    return std::round(unit() * kCountGapRatio);
 }
 
 double ShelfTray::innerGap() const
 {
     return std::round(unit() * kInnerGapRatio);
-}
-
-double ShelfTray::triangleWidth() const
-{
-    return std::round(unit() * kTriangleWidthRatio);
-}
-
-double ShelfTray::triangleHeight() const
-{
-    return std::round(unit() * kTriangleHeightRatio);
 }
 
 double ShelfTray::batteryWidth() const
@@ -206,7 +200,9 @@ double ShelfTray::batteryHeight() const
 
 double ShelfTray::countWidth() const
 {
-    return m_count > 0 ? std::round(chipHeight() * 1.12) : 0;
+    if (m_count <= 0)
+        return 0;
+    return innerGap() * 2 + dotSize() + countGap() + m_countLabel->sizeHint().width;
 }
 
 double ShelfTray::dateWidth() const
@@ -216,7 +212,7 @@ double ShelfTray::dateWidth() const
 
 double ShelfTray::timeWidth() const
 {
-    double width = chipPadding() + m_timeLabel->sizeHint().width + innerGap() + triangleWidth();
+    double width = chipPadding() + m_timeLabel->sizeHint().width;
     if (m_batteryPresent && !m_batteryFile.empty())
         width += innerGap() + batteryWidth();
     return width + chipPadding();
@@ -282,20 +278,22 @@ void ShelfTray::layout()
                             rect.y + (rect.height - size.height) / 2, size.width, size.height});
     };
     centre(m_layout, m_layoutRect);
-    const double badge = badgeSize();
-    m_badgeRect = {m_countRect.x + (m_countRect.width - badge) / 2,
-                   m_countRect.y + (height - badge) / 2, badge, badge};
-    centre(m_countLabel, m_badgeRect);
+    // A small dot and the number sit side by side, never on top of each other.
+    const double dot = dotSize();
+    const ui::SizeF count = m_countLabel->sizeHint();
+    const double countContent = dot + countGap() + count.width;
+    const double countX = m_countRect.x + (m_countRect.width - countContent) / 2;
+    m_badgeRect = {countX, m_countRect.y + (height - dot) / 2, dot, dot};
+    m_countLabel->setGeometry({countX + dot + countGap(),
+                               m_countRect.y + (height - count.height) / 2, count.width, count.height});
     centre(m_dateLabel, m_dateRect);
 
-    // The time chip reads left to right: the time, the drop-down arrow, the
-    // battery, with the chip's padding at either end.
+    // The time chip reads left to right: the time, then the battery, with the
+    // chip's padding at either end.
     const ui::SizeF time = m_timeLabel->sizeHint();
     double timeX = m_timeRect.x + chipPadding();
     m_timeLabel->setGeometry({timeX, m_timeRect.y + (height - time.height) / 2, time.width, time.height});
-    timeX += time.width + innerGap();
-    m_triangleRect = {timeX, m_timeRect.y + (height - triangleHeight()) / 2, triangleWidth(), triangleHeight()};
-    timeX += triangleWidth();
+    timeX += time.width;
     const bool battery = m_batteryPresent && !m_batteryFile.empty();
     if (battery) {
         timeX += innerGap();
@@ -338,17 +336,13 @@ void ShelfTray::paint(ui::Painter &painter)
     plate(m_timeRect, softRadius);
 
     if (m_count > 0 && m_badgeRect.width > 0) {
-        painter.drawRoundedRect(m_badgeRect, {m_badgeRect.width / 2, 0, ui::Corners::Circular},
-                                dark ? ui::Color::rgb(0xFFFFFF) : ui::Theme::current().text);
+        painter.drawRoundedRect(m_badgeRect, {m_badgeRect.width / 2, 0, ui::Corners::Circular}, ink);
     }
-    if (m_triangleRect.width > 0) {
-        ui::Path arrow;
-        arrow.addPolygon({{m_triangleRect.x, m_triangleRect.y},
-                          {m_triangleRect.x + m_triangleRect.width, m_triangleRect.y},
-                          {m_triangleRect.x + m_triangleRect.width / 2,
-                           m_triangleRect.y + m_triangleRect.height}});
-        painter.fillPath(arrow, ink);
-    }
+}
+
+ui::RectF ShelfTray::countTextRect() const
+{
+    return m_countLabel->geometry();
 }
 
 ui::RectF ShelfTray::chipRect(Chip chip) const

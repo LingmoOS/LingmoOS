@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <filesystem>
 #include <map>
 #include <set>
@@ -24,6 +25,28 @@ namespace Lingmo::Input {
 static constexpr auto service = "org.lingmo.InputMethod1";
 static constexpr auto path = "/org/lingmo/InputMethod1";
 static constexpr auto selectionKey = "InputMethod/inputMethod";
+static constexpr auto fcitx5DesktopId = "org.fcitx.Fcitx5.desktop";
+
+static bool isChineseLocale(std::string_view locale)
+{
+    return locale == "zh" || locale.starts_with("zh_") || locale.starts_with("zh-")
+            || locale.starts_with("zh.");
+}
+
+static bool isChineseSession()
+{
+    if (const char* locale = std::getenv("LC_ALL"); locale && *locale)
+        return isChineseLocale(locale);
+    if (const char* locale = std::getenv("LC_MESSAGES"); locale && *locale)
+        return isChineseLocale(locale);
+    if (const char* language = std::getenv("LANGUAGE"); language && *language) {
+        const std::string_view preferred(language);
+        return isChineseLocale(preferred.substr(0, preferred.find(':')));
+    }
+    if (const char* locale = std::getenv("LANG"))
+        return isChineseLocale(locale);
+    return false;
+}
 
 static bool isSpace(char c)
 {
@@ -250,6 +273,12 @@ InputMethodSettings::InputMethodSettings(const std::string &settingsFile,
     , m_applicationDirs(applicationDirs.empty() ? standardApplicationDirs() : applicationDirs)
 {
     m_selected = m_settings.stringValue(selectionKey);
+    if (!m_settings.contains(selectionKey) && isChineseSession() && provider(fcitx5DesktopId)) {
+        m_selected = fcitx5DesktopId;
+        m_settings.setValue(selectionKey, m_selected);
+        if (!m_settings.sync())
+            LM_WARNING(lingmoInput) << "Cannot persist the default input method to" << m_settings.path();
+    }
 }
 
 InputMethodSettings::~InputMethodSettings() = default;

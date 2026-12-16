@@ -33,8 +33,9 @@ public:
     static constexpr double kWidth = 360;
     // Between the tiles and round them.
     static constexpr double kGap = 10;
-    // Height of the power button row at the bottom of the control centre.
-    static constexpr double kPowerButtonHeight = 44;
+    // Height of the compact power button row at the bottom of the control centre.
+    static constexpr double kPowerButtonHeight = 36;
+    static constexpr double kPowerIconSize = 16;
 
     explicit ControlCenterView(ControlCenterServices &services);
     ~ControlCenterView() override;
@@ -57,6 +58,7 @@ public:
     MediaTile *media() const { return m_media; }
     TileSlider *brightnessSlider() const { return m_brightness; }
     TileSlider *soundSlider() const { return m_sound; }
+    ui::RoundImageButton *powerButton() const { return m_powerButton; }
 
     // Press-and-hold on a card hides the control centre for Settings.
     std::function<void()> onHideRequested;
