@@ -7,7 +7,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / 'tools/ci/download-broadcom.sh'
-FILENAME = 'broadcom-sta-dkms_6.30.223.271-32_amd64.deb'
+FILENAME = 'broadcom-sta-dkms_6.30.223.271-33_amd64.deb'
 
 class BroadcomDownload(unittest.TestCase):
     def fixture(self, directory):
@@ -18,18 +18,18 @@ class BroadcomDownload(unittest.TestCase):
 import os, pathlib, sys
 if os.environ.get('FAIL_DOWNLOAD'): sys.exit(22)
 args=sys.argv[1:]
-assert 'https://deb.debian.org/debian/pool/non-free/b/broadcom-sta/broadcom-sta-dkms_6.30.223.271-32_amd64.deb' in args
+assert 'https://deb.debian.org/debian/pool/non-free/b/broadcom-sta/broadcom-sta-dkms_6.30.223.271-33_amd64.deb' in args
 pathlib.Path(args[args.index('--output')+1]).write_bytes(b'fixture')
 ''',
             'sha256sum': '''#!/usr/bin/python3
 import os,sys
 line=sys.stdin.read()
-assert line.startswith('0b4e801fda736715cfd56d98a4ddd6a0564c6ebc77c041a58f74642f7630d870  ')
+assert line.startswith('54566e3902dcaab235fb096cf61c3736d46572994a6027762e14d37a9d0ebc99  ')
 sys.exit(1 if os.environ.get('BAD_HASH') else 0)
 ''',
             'dpkg-deb': '''#!/usr/bin/python3
 import os,sys
-values={'Package':'broadcom-sta-dkms','Version':'6.30.223.271-32','Architecture':'amd64'}
+values={'Package':'broadcom-sta-dkms','Version':'6.30.223.271-33','Architecture':'amd64'}
 field=sys.argv[-1]
 print('wrong' if os.environ.get('BAD_FIELD') == field else values[field])
 '''

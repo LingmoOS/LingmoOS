@@ -9,8 +9,20 @@ VERSION_TYPE="Beta"
 VARIANT="Desktop"
 VARIANT_ID="desktop"
 
-if [[ ! -r /etc/os-release ]]; then
-  echo "Cannot read /etc/os-release from installed base-files" >&2
+# The package install pass can leave a Debian-provided /etc/os-release behind,
+# which carries no BUILD_ID and would fail the check below. Reinstall our own
+# base-files here so the Lingmo identity and BUILD_ID are in place before they
+# are merged into the generated os-release.
+if apt-cache show lingmo-base-files >/dev/null 2>&1; then
+  apt-get update -q
+  apt-get install -y --reinstall --no-install-recommends lingmo-base-files
+fi
+
+# Read the packaged os-release directly. /etc/os-release is a symlink that can
+# be replaced in the chroot during the package install pass, while the file
+# lingmo-base-files installs is always /usr/lib/os-release.
+if [[ ! -r /usr/lib/os-release ]]; then
+  echo "Cannot read /usr/lib/os-release from installed base-files" >&2
   exit 1
 fi
 
@@ -25,8 +37,8 @@ BUILD_ID="$(awk -F= '
       exit 1
     print build_id
   }
-' /etc/os-release)" || {
-  echo "Missing or invalid BUILD_ID in /etc/os-release" >&2
+' /usr/lib/os-release)" || {
+  echo "Missing or invalid BUILD_ID in /usr/lib/os-release" >&2
   exit 1
 }
 

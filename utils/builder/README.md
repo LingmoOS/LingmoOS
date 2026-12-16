@@ -7,13 +7,15 @@ License: GNU General Public License v3.0, see [LICENSE](LICENSE).
 
 ## amd64 Live kernel
 
-The amd64 Live image selects `linux-image-6.18.62-lingmo` and
-`linux-headers-6.18.62-lingmo` from the Lingmo stable APT repository
-(package version verified: `6.18.62-1+lingmo5u1`). `auto/config` passes
-`--linux-flavours 6.18.62-lingmo`; the package list no longer pulls in the
-Debian `linux-image-amd64`/`linux-headers-amd64` metapackages. Both build-time
-and installed-system repository lists include stable for amd64, alongside
-unstable. Other architectures retain their previous kernel selection.
+The amd64 Live image selects `linux-image-7.3.4-lingmo-amd64` and
+`linux-headers-7.3.4-lingmo-amd64` from the Lingmo stable APT repository
+(package version verified: `7.3.4-1+lingmo5u1`). That flavour is reached
+through the `linux-image-amd64`/`linux-headers-amd64` metapackages, which
+resolve to it in that repository; `auto/config` does not pass
+`--linux-flavours` for amd64. Both build-time and installed-system repository
+lists use the Lingmo `unstable` suite for every architecture, and the
+metapackages resolve to 7.3.4-lingmo there. Other architectures retain their
+previous kernel selection.
 
 Use a fresh live-build build directory/cache when switching kernels: changing
 configuration does not remove a kernel from an existing chroot. The Calamares

@@ -7,12 +7,12 @@ Lingmo OS 的 ISO 构建仓库。
 
 ## amd64 Live 内核
 
-amd64 Live 镜像指定使用 Lingmo stable APT 源中的
-`linux-image-6.18.62-lingmo` 和 `linux-headers-6.18.62-lingmo`
-（已核对包版本 `6.18.62-1+lingmo5u1`）。`auto/config` 传入
-`--linux-flavours 6.18.62-lingmo`，包清单不再引入 Debian 的
-`linux-image-amd64` / `linux-headers-amd64` 元包。构建期和目标系统的
-APT 清单在保留 unstable 的同时为 amd64 添加 stable。其他架构保持原内核选择。
+amd64 Live 镜像通过 Lingmo stable APT 源中的 `linux-image-amd64` 和
+`linux-headers-amd64` 元包选用 `linux-image-7.3.4-lingmo-amd64` 与
+`linux-headers-7.3.4-lingmo-amd64`（已核对包版本 `7.3.4-1+lingmo5u1`）；
+`auto/config` 不再为 amd64 传入 `--linux-flavours`。构建期和目标系统的
+APT 清单均使用 Lingmo 的 `unstable` 套件，元包在其中解析为 7.3.4-lingmo。
+其他架构保持原内核选择。
 
 切换内核时使用新的 live-build 构建目录/缓存：仅修改配置不会清除已有 chroot
 中的旧内核。Calamares Live 安装会继承镜像内核。独立的 simple-cdd Debian

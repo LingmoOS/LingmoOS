@@ -5,11 +5,14 @@ set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 destination=${1:-"$root/scripts/lingmo-config/common/packages.chroot"}
 package=broadcom-sta-dkms
-version=6.30.223.271-32
+# Debian's pool only keeps the current upload: when sid moves to a new
+# revision this exact file disappears and the URL starts returning 404.
+# Update version, URL and hash together, then re-run CI.
+version=6.30.223.271-33
 architecture=amd64
 filename="${package}_${version}_${architecture}.deb"
 url="https://deb.debian.org/debian/pool/non-free/b/broadcom-sta/$filename"
-sha256=0b4e801fda736715cfd56d98a4ddd6a0564c6ebc77c041a58f74642f7630d870
+sha256=54566e3902dcaab235fb096cf61c3736d46572994a6027762e14d37a9d0ebc99
 
 mkdir -p -- "$destination"
 temporary=$(mktemp "$destination/.broadcom-download.XXXXXX")

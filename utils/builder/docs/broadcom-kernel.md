@@ -1,7 +1,7 @@
 # Broadcom driver for the amd64 Live kernel
 
 CI runs `bash tools/ci/download-broadcom.sh` before preparing the build tree.
-The script downloads Debian's `broadcom-sta-dkms_6.30.223.271-32_amd64.deb`
+The script downloads Debian's `broadcom-sta-dkms_6.30.223.271-33_amd64.deb`
 into `scripts/lingmo-config/common/packages.chroot/`. The existing copy step
 then stages it in `build/lingmo-config/common/packages.chroot/`.
 
@@ -11,10 +11,18 @@ the destination. Any error aborts CI. Existing polkit packages are untouched.
 No Debian sid/testing sources are added to the target system. The package
 list still requests broadcom-sta-dkms, supplied by this newer local package.
 
-The -26 package from Trixie failed during DKMS compilation with 6.18.62-lingmo.
-The -32 source has been compiled locally against those headers to produce
-wl.ko. This does not certify hardware operation or Secure Boot enrollment.
-Full ISO construction and boot validation remain necessary.
+Debian's pool keeps only the current upload, so a fixed pool URL expires when
+sid moves to a new revision. The earlier -32 pin started returning 404 and
+failed every ISO build until -33 was pinned. Update version, URL and hash
+together when this happens again.
+
+The -26 package from Trixie failed during DKMS compilation with the Lingmo
+kernel. The current amd64 Live kernel is 7.3.4-lingmo, selected through the
+`linux-image-amd64`/`linux-headers-amd64` metapackages. The -33 source has not
+yet been compiled against 7.3.4-lingmo headers; the first build after this
+pin, together with the build-diagnostics artifact, is what confirms it. This
+does not certify hardware operation or Secure Boot enrollment. Full ISO
+construction and boot validation remain necessary.
 
 For local builds, run the same script before copying scripts/ into the build
 workspace. An optional argument changes the staging directory for tests.

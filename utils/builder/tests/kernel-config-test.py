@@ -29,7 +29,7 @@ for arch in ("amd64", "i386", "arm64"):
                         "--variant", "minimal"], cwd=work, env=env, check=True, stdout=subprocess.DEVNULL)
         args = json.loads((work / "lb-args.json").read_text())
         if arch == "amd64":
-            assert args[args.index("--linux-flavours") + 1] == "6.18.62-lingmo"
+            assert "--linux-flavours" not in args
         elif arch == "i386":
             assert args[args.index("--linux-flavours") + 1] == "686-pae"
         else:
@@ -45,14 +45,15 @@ for arch in ("amd64", "i386", "arm64"):
                 elif enabled and line and not line.startswith("#"):
                     selected.append(line)
         if arch == "amd64":
-            for package in ("linux-image-6.18.62-lingmo", "linux-headers-6.18.62-lingmo"):
+            for package in ("linux-image-amd64", "linux-headers-amd64"):
                 assert package in selected, package
-            assert "linux-image-amd64" not in selected
-            assert "linux-headers-amd64" not in selected
+            for package in ("linux-image-7.3.4-lingmo-amd64",
+                            "linux-headers-7.3.4-lingmo-amd64"):
+                assert package not in selected, package
         else:
-            assert "linux-image-6.18.62-lingmo" not in selected
-            assert "linux-headers-6.18.62-lingmo" not in selected
+            for package in ("linux-image-amd64", "linux-headers-amd64"):
+                assert package not in selected, package
         for stage in ("chroot", "binary"):
             source = (work / f"config/archives/lingmo.list.{stage}").read_text()
-            assert "deb [arch=amd64] https://r2packages.lingmo.org stable main" in source
+            assert "deb https://r2packages.lingmo.org unstable main" in source
         print(f"{arch}: kernel config passed")

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(lingmo-initial-setup VERSION 1.5.0 LANGUAGES CXX)
+project(lingmo-initial-setup VERSION 1.5.4 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -25,7 +25,8 @@ target_link_libraries(lingmo-initial-setup PRIVATE Lingmo::SDK Lingmo::Appearanc
 
 install(TARGETS lingmo-initial-setup RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(PROGRAMS data/lingmo-initial-setup-finalize
-        DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/lingmo-initial-setup)
+        DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/lingmo-initial-setup
+        RENAME finalize)
 install(FILES data/lingmo-initial-setup.service data/lingmo-initial-setup.path
         DESTINATION /usr/lib/systemd/system)
 install(FILES data/lingmo-initial-setup-tmpfiles.conf

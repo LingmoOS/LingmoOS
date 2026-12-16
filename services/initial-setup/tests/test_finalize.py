@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import importlib.util
+import re
 import tempfile
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
@@ -54,5 +55,18 @@ with tempfile.TemporaryDirectory() as directory:
     assert request["password"] == "  pa ss "
     assert request["hostname"] == "lingmo-pc"
     assert request["dark_mode"] is True
+
+cmake = (root / "CMakeLists.txt").read_text(encoding="utf-8")
+service = (root / "data" / "lingmo-initial-setup.service").read_text(encoding="utf-8")
+assert "RENAME finalize" in cmake
+assert "ExecStart=/usr/libexec/lingmo-initial-setup/finalize" in service
+
+project_version = re.search(
+    r"project\(lingmo-initial-setup VERSION ([0-9.]+) LANGUAGES CXX\)", cmake
+).group(1)
+assert (root / "VERSION").read_text(encoding="utf-8").strip() == project_version
+changelog = (root / "debian" / "changelog").read_text(encoding="utf-8")
+changelog_version = re.search(r"^lingmo-initial-setup \(([^+)]+)", changelog, re.MULTILINE).group(1)
+assert changelog_version == project_version
 
 print("OOBE finalize test passed")
