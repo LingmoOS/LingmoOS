@@ -47,7 +47,8 @@ public:
     std::function<void()> onClosed;
 
     // A label as the menu shows it: the exporter's "_" mnemonic markers
-    // dropped, "__" a literal underscore.
+    // dropped, "__" a literal underscore, and a trailing parenthesized
+    // mnemonic such as "(_S)" removed along with its brackets.
     static std::string plainLabel(const std::string &label);
     // The first usable D-Bus key combination in the toolkit's menu notation.
     static std::string formatShortcut(const std::vector<std::vector<std::string>> &shortcuts);
@@ -57,10 +58,13 @@ private:
 
     static void fill(const std::shared_ptr<State> &state, ui::Menu &menu, int32_t id);
     static void wire(const std::shared_ptr<State> &state, ui::Menu &menu, int32_t id);
+    // A layout or an entry changed: an open menu refills and resizes itself.
+    static void update(const std::shared_ptr<State> &state, int32_t id);
 
     int32_t m_id;
     std::shared_ptr<State> m_state;
     std::unique_ptr<ui::Menu> m_menu;
+    std::vector<base::Subscription> m_subscriptions;
 };
 
 } // namespace Lingmo::Shell

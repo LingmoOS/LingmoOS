@@ -766,6 +766,13 @@ TEST(DBusMenuPopupTest, LabelsLoseTheirMnemonics)
     EXPECT_EQ("File", shell::DBusMenuPopup::plainLabel("_File"));
     EXPECT_EQ("Save_As", shell::DBusMenuPopup::plainLabel("Save__As"));
     EXPECT_EQ("Tom & Jerry", shell::DBusMenuPopup::plainLabel("Tom & Jerry"));
+    // Translated menu entries carry the mnemonic as a bracketed key; the
+    // shortcut column already shows real key combinations.
+    EXPECT_EQ("软件仓库", shell::DBusMenuPopup::plainLabel("软件仓库(_S)"));
+    EXPECT_EQ("另存为…", shell::DBusMenuPopup::plainLabel("另存为(_S)…"));
+    EXPECT_EQ("Save", shell::DBusMenuPopup::plainLabel("Save (_S)"));
+    EXPECT_EQ("About (Beta)", shell::DBusMenuPopup::plainLabel("About (Beta)"));
+    EXPECT_EQ("(S)", shell::DBusMenuPopup::plainLabel("(S)"));
 }
 
 TEST(DBusMenuPopupTest, FormatsShortcutNames)
@@ -775,6 +782,14 @@ TEST(DBusMenuPopupTest, FormatsShortcutNames)
     EXPECT_EQ(shell::DBusMenuPopup::formatShortcut({{"Control", "BackSpace"}}), "Ctrl+Backspace");
     EXPECT_EQ(shell::DBusMenuPopup::formatShortcut({{"Control"}}), "");
     EXPECT_EQ(shell::DBusMenuPopup::formatShortcut({}), "");
+    // GTK's accelerator names for punctuation and named keys.
+    EXPECT_EQ(shell::DBusMenuPopup::formatShortcut({{"Control", "comma"}}), "Ctrl+,");
+    EXPECT_EQ(shell::DBusMenuPopup::formatShortcut({{"Control", "period"}}), "Ctrl+.");
+    EXPECT_EQ(shell::DBusMenuPopup::formatShortcut({{"Control", "slash"}}), "Ctrl+/");
+    EXPECT_EQ(shell::DBusMenuPopup::formatShortcut({{"Control", "Delete"}}), "Ctrl+Delete");
+    EXPECT_EQ(shell::DBusMenuPopup::formatShortcut({{"Control", "Page_Up"}}), "Ctrl+Page Up");
+    EXPECT_EQ(shell::DBusMenuPopup::formatShortcut({{"Shift", "Control", "O"}}), "Ctrl+Shift+O");
+    EXPECT_EQ(shell::DBusMenuPopup::formatShortcut({{"Meta", "Left"}}), "Super+Left");
 }
 
 TEST_F(StatusBarViewTest, EfficientModeMovesSystemItemsBesideTheDockAndRestoresTopBar)

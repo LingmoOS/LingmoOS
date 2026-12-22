@@ -32,7 +32,10 @@ void addSettingsColors(ColorMixer& mixer, const Theme& theme)
     mixer[SettingsColor::RowHighlight] = withAlpha(ColorId::Text, dark ? 0.05 : 0.15);
     mixer[SettingsColor::RowComboBoxHovered] = withAlpha(ColorId::Text, dark ? 0.08 : 0.06);
     mixer[SettingsColor::RowComboBoxOpen] = withAlpha(ColorId::Text, dark ? 0.12 : 0.1);
-    mixer[SettingsColor::StandardButtonBackground] = dark ? Color::rgb(0x363636) : kWhite;
+    // Standalone buttons sit on the same surface as the cards, so they read as
+    // a full-width control on the white canvas in light mode too.
+    mixer[SettingsColor::StandardButtonBackground] =
+        dark ? lighter(ColorId::SecondBackground, 1.2) : ColorId::Background;
     mixer[SettingsColor::KeyCap] = dark ? lighter(ColorId::SecondBackground, 1.6)
                                         : darker(ColorId::SecondBackground, 1.08);
     mixer[SettingsColor::PreferredLanguageTag] = withAlpha(ColorId::Highlight, dark ? 0.2 : 0.12);

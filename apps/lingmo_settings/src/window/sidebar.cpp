@@ -6,11 +6,17 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <fstream>
+#include <pwd.h>
+#include <sys/utsname.h>
+#include <unistd.h>
 
 #include "base/i18n.h"
 #include "ui/color_provider.h"
 #include "ui/keys.h"
 #include "ui/label.h"
+#include "ui/layout.h"
 #include "ui/painter.h"
 #include "ui/scroll_view.h"
 #include "ui/theme.h"
@@ -18,8 +24,10 @@
 #include "widgets/card.h"
 #include "widgets/colors.h"
 #include "widgets/metrics.h"
+#include "widgets/picture.h"
 #include "widgets/rowicon.h"
 #include "widgets/searchfield.h"
+#include "widgets/useravatar.h"
 #include "window/pagelist.h"
 
 using namespace Lingmo::ui;
@@ -28,9 +36,16 @@ using Lingmo::i18n::tr;
 namespace settings {
 
 static constexpr double kSearchHeight = 34;
-static constexpr double kTitlePointSize = 12;
+static constexpr double kTitlePointSize = 21;
 static constexpr double kItemPointSize = 10;
 static constexpr double kIconTile = 24;
+static constexpr double kTitleTop = 16;
+static constexpr double kTitleHeight = 36;
+static constexpr double kSearchTop = kTitleTop + kTitleHeight + metrics::s;
+static constexpr double kIdentityHeight = 56;
+static constexpr double kIdentityTop = kSearchTop + kSearchHeight + metrics::m;
+static constexpr double kListTop = kIdentityTop;
+static constexpr const char* kUserPage = "accounts";
 
 static bool windowActive(const View* view)
 {
@@ -38,23 +53,170 @@ static bool windowActive(const View* view)
     return !window || window->isActive();
 }
 
-// Sidebar tiles use the live system accent in both normal and selected states.
-// Keep the shared RowIcon's semantic colours for status icons inside pages.
-class SidebarIcon : public RowIcon
+static std::string unquotedReleaseValue(std::string value)
+{
+    if (value.size() >= 2 && (value.front() == '"' || value.front() == '\'') && value.back() == value.front())
+        value = value.substr(1, value.size() - 2);
+    std::string result;
+    for (size_t i = 0; i < value.size(); ++i) {
+        if (value[i] == '\\' && i + 1 < value.size())
+            ++i;
+        result += value[i];
+    }
+    return result;
+}
+
+static std::string sidebarProductName()
+{
+    for (const char* path : {"/etc/os-release", "/usr/lib/os-release"}) {
+        std::ifstream file(path);
+        if (!file)
+            continue;
+        std::string line;
+        while (std::getline(file, line)) {
+            if (line.starts_with("PRETTY_NAME="))
+                return unquotedReleaseValue(line.substr(12));
+        }
+        return {};
+    }
+    utsname system;
+    if (uname(&system) == 0)
+        return std::string(system.sysname) + " " + system.release;
+    return {};
+}
+
+static std::string sidebarUserName()
+{
+    if (const passwd* account = getpwuid(getuid())) {
+        if (account->pw_name && *account->pw_name)
+            return account->pw_name;
+    }
+    if (const char* user = std::getenv("USER")) {
+        if (*user)
+            return user;
+    }
+    return {};
+}
+
+// The signed-in user at a glance: the real avatar and user name from the
+// same accounts service as the Users page, and the system they are running.
+// Clicking opens the Users page.
+class SidebarIdentity : public View
 {
 public:
-    explicit SidebarIcon(const std::string& glyph)
-        : RowIcon(glyph, Theme::current().highlight)
+    SidebarIdentity()
     {
+        setName("sidebar:identity");
+        setTracksHover(true);
+        setCursorShape(CursorShape::Pointer);
+
+        const std::string user = sidebarUserName();
+        const std::string system = sidebarProductName();
+        m_avatar = addChild<UserAvatar>(40, false);
+        m_avatar->setName("sidebar:identity-avatar");
+        m_avatar->setUserName(user);
+        m_name = addChild<Label>(user.empty() ? (system.empty() ? tr("Users") : system) : user);
+        m_name->setName("sidebar:identity-name");
+        setAccessibleName(m_name->text());
+        setAccessibleDescription(tr("Users"));
+        m_name->setFontSize(metrics::points(11));
+        m_name->setWeight(600);
+        m_name->setElide(Label::Elide::Right);
+        m_system = addChild<Label>(system == m_name->text() ? std::string() : system);
+        m_system->setName("sidebar:identity-system");
+        m_system->setFontSize(metrics::points(9));
+        m_system->setWrap(true);
+        m_system->setMaximumLineCount(2);
+        m_system->setElide(Label::Elide::Right);
+        m_system->setVisible(!m_system->text().empty());
     }
 
+    void setCurrent(bool current)
+    {
+        if (current == m_current)
+            return;
+        m_current = current;
+        if (m_avatar)
+            m_avatar->setOnAccent(current);
+        requestLayout();
+        requestPaint();
+    }
+
+    void setUser(const std::string& name, const std::string& picture)
+    {
+        if (!name.empty() && name != m_name->text()) {
+            m_name->setText(name);
+            setAccessibleName(name);
+        }
+        if (!name.empty())
+            m_avatar->setUserName(name);
+        m_avatar->setPicture(picture);
+        requestLayout();
+    }
+
+    bool acceptsPointer() const override { return true; }
+    std::function<void()> onClicked;
+
 protected:
+    void layout() override
+    {
+        const Theme& theme = Theme::current();
+        const bool active = windowActive(this);
+        const double avatar = m_avatar->size();
+        const double left = metrics::sidebarItemPadding;
+        m_avatar->setGeometry({left, std::max(0.0, (geometry().height - avatar) / 2), avatar, avatar});
+
+        const double x = left + avatar + metrics::s;
+        const double width = std::max(0.0, geometry().width - x - metrics::sidebarItemPadding);
+        const double nameHeight = m_name->sizeHint().height;
+        const double systemHeight = m_system->isVisible() ? m_system->heightForWidth(width) : 0;
+        const double total = nameHeight + (systemHeight > 0 ? metrics::xxs + systemHeight : 0);
+        const double top = std::max(0.0, (geometry().height - total) / 2);
+        m_name->setGeometry({x, top, width, nameHeight});
+        if (m_system->isVisible())
+            m_system->setGeometry({x, top + nameHeight + metrics::xxs, width, systemHeight});
+        m_name->setColor(m_current ? theme.highlightedText
+                                   : active ? theme.text : theme.disabledText);
+        m_system->setColor(m_current ? theme.highlightedText.withAlpha(0.85) : theme.disabledText);
+    }
+
     void paint(Painter& painter) override
     {
-        const Color fill = Theme::current().highlight;
-        painter.fillRoundedRect(localRect(), 6,
-                                LinearGradient::vertical(localRect(), fill.lighter(1.15), fill));
+        const Theme& theme = Theme::current();
+        if (m_pressed || m_current || isHovered()) {
+            const Color fill = m_pressed ? color(ColorId::ItemPressed)
+                                : m_current ? color(SettingsColor::SidebarItemCurrent)
+                                            : color(SettingsColor::SidebarItemHovered);
+            painter.drawSmoothRectangle(localRect(), theme.mediumRadius, fill);
+        }
     }
+
+    void hoverChanged() override { requestPaint(); }
+
+    void pointerPress(const PointerEvent& event) override
+    {
+        if (event.button != MouseButton::Left)
+            return;
+        m_pressed = true;
+        requestPaint();
+    }
+
+    void pointerRelease(const PointerEvent& event) override
+    {
+        if (!m_pressed)
+            return;
+        m_pressed = false;
+        requestPaint();
+        if (localRect().contains(event.position) && onClicked)
+            onClicked();
+    }
+
+private:
+    UserAvatar* m_avatar = nullptr;
+    Label* m_name = nullptr;
+    Label* m_system = nullptr;
+    bool m_current = false;
+    bool m_pressed = false;
 };
 
 // One entry: its tile and title, with the press and current backgrounds.
@@ -64,7 +226,7 @@ public:
     explicit SidebarItem(const PageInfo& page)
         : m_page(page)
     {
-        m_icon = addChild<SidebarIcon>(page.icon);
+        m_icon = addChild<RowIcon>(page.icon, page.iconColor);
         m_title = addChild<Label>(tr(page.title.c_str()));
         m_title->setFontSize(metrics::points(kItemPointSize));
         m_title->setVerticallyCentered(true);
@@ -220,10 +382,22 @@ public:
         const PageInfo* rootPage;
     };
 
+    SidebarIdentity* enableIdentity()
+    {
+        if (!m_identity)
+            m_identity = addChild<SidebarIdentity>();
+        return m_identity;
+    }
+
     void setEntries(std::vector<Entry> entries)
     {
-        while (!children().empty())
-            takeChild(children().front().get());
+        std::vector<View*> old;
+        for (const auto& child : children()) {
+            if (child.get() != m_identity)
+                old.push_back(child.get());
+        }
+        for (View* child : old)
+            takeChild(child);
         m_entries = std::move(entries);
         m_items.clear();
         for (size_t i = 0; i < m_entries.size();) {
@@ -297,86 +471,40 @@ protected:
         m_revealIn = nullptr;
     }
 
-    // One panel per category, behind its entries and under them in the stack:
-    // the list paints first, its children over it. The fill is flat; only the
-    // shadow lifts it from the sidebar.
-    void paint(Painter& painter) override
-    {
-        const Theme& theme = Theme::current();
-        const double width = geometry().width - 2 * metrics::sidebarMargin;
-        const Color fill = color(SettingsColor::SidebarPanelFill);
-        const Color shadow = color(SettingsColor::SidebarPanelShadow);
-        for (const Panel& panel : m_panels) {
-            const RectF rect{metrics::sidebarMargin, panel.top, width, panel.bottom - panel.top};
-            painter.drawShadow(rect, theme.mediumRadius, theme.darkMode ? 22 : 12, shadow, {0, 2});
-            painter.fillRoundedRect(rect, theme.mediumRadius, fill);
-        }
-    }
-
 private:
-    // A category's panel, as measure() found it: where its entries begin and
-    // end, its own padding included.
-    struct Panel
-    {
-        double top = 0;
-        double bottom = 0;
-    };
-
-    // The content height; places the children when given the list.
+    // The rows sit directly on the frosted sidebar; the current row's accent
+    // fill is the only surface they need.
     double measure(SidebarList* place) const
     {
         const double width = geometry().width - 2 * metrics::sidebarMargin;
-        // The entries sit inside their category's panel, inset from its edge,
-        // so the panel has something to hold them by.
-        const double inset = metrics::xs;
         double y = 0;
         bool first = true;
-        // The panel of the category being laid out: its first entry's top.
-        double panelTop = 0;
-        bool inPanel = false;
-        if (place)
-            m_panels.clear();
-
         for (const auto& child : children()) {
+            if (child.get() == m_identity) {
+                if (place)
+                    child->setGeometry({metrics::sidebarMargin, y, width, kIdentityHeight});
+                y += kIdentityHeight + metrics::s;
+                continue;
+            }
             const bool section = dynamic_cast<SidebarSection*>(child.get()) != nullptr;
-            if (section) {
-                // A category's name closes the panel above it.
-                if (place && inPanel) {
-                    m_panels.push_back({panelTop - inset, y + inset});
-                    inPanel = false;
-                }
-            } else if (!first) {
+            if (!section && !first)
                 y += metrics::sidebarItemSpacing;
-            }
             const double height = section ? child->sizeHint().height : metrics::sidebarItemHeight;
-            if (place) {
-                if (section)
-                    child->setGeometry({metrics::sidebarMargin, y, width, height});
-                else
-                    child->setGeometry({metrics::sidebarMargin + inset, y, width - 2 * inset, height});
-            }
+            if (place)
+                child->setGeometry({metrics::sidebarMargin, y, width, height});
             y += height;
-            if (!section) {
-                if (!inPanel) {
-                    panelTop = y - height;
-                    inPanel = true;
-                }
+            if (!section)
                 first = false;
-            }
         }
-        if (place && inPanel)
-            m_panels.push_back({panelTop - inset, y + inset});
         return y + metrics::sidebarMargin;
     }
 
     std::string m_namePrefix;
     ScrollView* m_revealIn = nullptr;
+    SidebarIdentity* m_identity = nullptr;
     std::vector<Entry> m_entries;
     std::vector<SidebarItem*> m_items;
     bool m_resultMode = false;
-    // Filled by measure(), which is const: the panels are what it found, not
-    // state the list keeps.
-    mutable std::vector<Panel> m_panels;
     int m_current = -1;
 };
 
@@ -428,7 +556,9 @@ private:
 Sidebar::Sidebar()
 {
     m_title = addChild<Label>(tr("Settings"));
+    m_title->setName("sidebar:title");
     m_title->setFontSize(metrics::points(kTitlePointSize));
+    m_title->setWeight(700);
     m_title->setVerticallyCentered(true);
     m_search = addChild<SearchField>();
     m_search->setName("search");
@@ -437,10 +567,17 @@ Sidebar::Sidebar()
         if (isSearching() && m_currentResult >= 0)
             openResult(m_currentResult);
     };
-
     m_listScroll = addChild<ScrollView>();
     m_list = m_listScroll->setContent<SidebarList>();
     m_list->setNamePrefix("sidebar:");
+    m_identity = m_list->enableIdentity();
+    m_identity->onClicked = [this] {
+        setFocus(FocusReason::Mouse);
+        if (onActivated)
+            onActivated(kUserPage, kUserPage);
+    };
+    m_accountsChanged = m_accounts.accountsChanged.connect([this] { updateAccount(); });
+    updateAccount();
     m_list->onFocusRequested = [this] { setFocus(FocusReason::Mouse); };
     m_list->onClicked = [this](int index) {
         const auto& entry = m_list->entries()[size_t(index)];
@@ -467,14 +604,47 @@ Sidebar::Sidebar()
 
 Sidebar::~Sidebar() = default;
 
+void Sidebar::updateAccount()
+{
+    std::shared_ptr<accounts::UserAccount> current;
+    const int64_t uid = int64_t(getuid());
+    for (const auto& account : m_accounts.accounts()) {
+        if (account->userId() == uid) {
+            current = account;
+            break;
+        }
+    }
+    if (current != m_userAccount) {
+        m_userChanged.reset();
+        m_userAccount = current;
+        if (m_userAccount)
+            m_userChanged = m_userAccount->changed.connect([this] { refreshIdentityUser(); });
+    }
+    refreshIdentityUser();
+}
+
+void Sidebar::refreshIdentityUser()
+{
+    if (!m_identity)
+        return;
+    if (m_userAccount) {
+        const std::string name = m_userAccount->userName();
+        m_identity->setUser(name.empty() ? sidebarUserName() : name, m_userAccount->iconFileName());
+    } else {
+        m_identity->setUser(sidebarUserName(), {});
+    }
+}
+
 SizeF Sidebar::sizeHint() const
 {
     return {metrics::sidebarWidth, 0};
 }
 
-void Sidebar::setEntries(std::vector<const PageInfo*> entries)
+void Sidebar::setEntries(std::vector<const PageInfo*> entries,
+                         std::vector<const PageInfo*> searchEntries)
 {
     m_entries = std::move(entries);
+    m_searchEntries = searchEntries.empty() ? m_entries : std::move(searchEntries);
     std::vector<SidebarList::Entry> list;
     for (const PageInfo* page : m_entries)
         list.push_back({page, page});
@@ -489,7 +659,7 @@ void Sidebar::retranslate()
     m_title->setText(tr("Settings"));
     m_search->setPlaceholder(tr("Search"));
     m_noResults->setText(tr("No results"));
-    setEntries(m_entries);
+    setEntries(m_entries, m_searchEntries);
 }
 
 void Sidebar::setSubPageAvailable(const std::string& id, bool available)
@@ -515,6 +685,7 @@ void Sidebar::setCurrent(const std::string& page, const std::string& rootPage)
     if (index != m_list->currentIndex())
         m_list->revealCurrent(m_listScroll);
     m_list->setCurrentIndex(index);
+    m_identity->setCurrent(rootPage == kUserPage);
     if (isSearching()) {
         // Back, Forward and hardware changes move the page without a click in the results.
         for (size_t i = 0; i < m_results.size(); ++i) {
@@ -644,7 +815,7 @@ void Sidebar::updateResults()
     m_results.clear();
     if (searching) {
         const std::vector<std::string> words = queryWords(m_search->text());
-        for (const PageInfo* entry : m_entries) {
+        for (const PageInfo* entry : m_searchEntries) {
             if (matches(words, {tr(entry->title.c_str()), tr(entry->category.c_str()), tr(entry->keywords.c_str())}))
                 m_results.push_back({entry, entry});
             for (const PageInfo& sub : pages()) {
@@ -750,16 +921,13 @@ void Sidebar::layout()
     const double width = geometry().width;
     const double height = geometry().height;
     const bool active = windowActive(this);
-    // The title's line is the file manager's sidebar title's: centred in the
-    // header height, pushed down by smallSpacing.
-    const double titleHeight = 40 + metrics::m;
+    // The enlarged title and the search sit above the scrolling list, whose
+    // first row is the real machine identity followed by the categories.
     const double titleLeft = metrics::sidebarMargin + metrics::sidebarItemPadding;
     m_title->setColor(active ? theme.text : theme.disabledText);
-    m_title->setGeometry({titleLeft, theme.smallSpacing, std::max(0.0, width - 2 * titleLeft),
-                          titleHeight - theme.smallSpacing - metrics::m});
-    const double searchTop = titleHeight + metrics::xs;
-    m_search->setGeometry({metrics::sidebarMargin, searchTop, width - 2 * metrics::sidebarMargin, kSearchHeight});
-    const double listTop = searchTop + kSearchHeight;
+    m_title->setGeometry({titleLeft, kTitleTop, std::max(0.0, width - 2 * titleLeft), kTitleHeight});
+    m_search->setGeometry({metrics::sidebarMargin, kSearchTop, width - 2 * metrics::sidebarMargin, kSearchHeight});
+    const double listTop = kListTop;
     m_listScroll->setGeometry({0, listTop, width, height - listTop});
     m_resultsScroll->setGeometry({0, listTop, width, height - listTop});
     const double fadeHeight = metrics::m;

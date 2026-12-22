@@ -71,6 +71,7 @@ static std::vector<PageInfo> makePages()
          .keywords = trNoop("touch, touch screen, touch panel")});
     add({.id = "accounts", .name = "accounts", .title = trNoop("Users"), .icon = "accounts.svg",
          .iconColor = Color::rgb(0xDA7C43), .category = trNoop("System"),
+         .listedInSidebar = false,
          .keywords = trNoop("accounts, password, login, administrator, avatar")});
     add({.id = "language", .name = "language", .title = trNoop("Language"), .icon = "language.svg",
          .iconColor = Color::rgb(0x20A7FF), .category = trNoop("System"),

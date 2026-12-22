@@ -54,6 +54,7 @@ add_library(settings-ui OBJECT
     src/widgets/sliderrow.cpp
     src/widgets/standardbutton.cpp
     src/widgets/tilegrid.cpp
+    src/widgets/useravatar.cpp
     src/window/options.cpp
     src/window/page.cpp
     src/window/pagelist.cpp

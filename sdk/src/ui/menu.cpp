@@ -48,8 +48,9 @@ static constexpr double kGlyphSize = 16;
 // A row's chevron slot, and how far a submenu overlaps its menu's frame.
 static constexpr double kArrowSize = 20;
 static constexpr double kSubmenuOverlap = 2;
-// The backstop for the pointer leaving towards nowhere.
-static constexpr std::chrono::milliseconds kSubmenuDismissDelay{50};
+// The backstop for the pointer leaving towards nowhere: long enough for a
+// deliberate move from the row into its submenu across the frame margin.
+static constexpr std::chrono::milliseconds kSubmenuDismissDelay{150};
 // A menu keeps this far from the screen's edges.
 static constexpr double kScreenMargin = 6;
 static constexpr double kDropDownHeight = 240;
@@ -158,10 +159,29 @@ public:
         if (m_keyboard && row < 0 && m_menu->m_dropDown)
             return;
         m_keyboard = false;
+        if (m_menu->m_openSubmenu) {
+            const int openRow = submenuRow();
+            if (row >= 0 && row != openRow) {
+                // Another row takes the submenu down; a row with one opens its own.
+                m_menu->closeSubmenu();
+                setCurrent(row);
+                if (m_menu->m_items[m_rows[size_t(row)].index].submenu)
+                    openSubmenu(row, false);
+                return;
+            }
+            if (row < 0) {
+                // Still inside this menu's frame, e.g. the margin between the
+                // row and its submenu: keep the submenu lit while the pointer
+                // crosses; the delayed check closes it if the pointer stops
+                // outside both.
+                setCurrent(openRow);
+                m_menu->scheduleSubmenuCheck();
+                return;
+            }
+            setCurrent(row);
+            return;
+        }
         setCurrent(row);
-        // Another row, or none, takes the submenu down; a row with one opens it.
-        if (m_menu->m_openSubmenu && row != submenuRow())
-            m_menu->closeSubmenu();
         if (row >= 0 && m_menu->m_items[m_rows[size_t(row)].index].submenu)
             openSubmenu(row, false);
     }
@@ -181,6 +201,11 @@ public:
     }
 
     bool pointerInside() const { return m_pointerInside; }
+    // The pointer is over this row, not merely inside the menu's frame.
+    bool pointerOnRow(int row) const
+    {
+        return m_pointerInside && row >= 0 && rowAt(mapFromWindow(m_pointer)) == row;
+    }
     int current() const { return m_current; }
     bool isKeyboardDriven() const { return m_keyboard; }
     // The lit row's item, or -1.
@@ -1178,7 +1203,7 @@ void Menu::checkSubmenuHover()
     if (submenuRows && submenuRows->pointerInside())
         return;
     const Rows* own = rows();
-    if (own && own->pointerInside() && own->current() == own->submenuRow())
+    if (own && own->pointerOnRow(own->submenuRow()))
         return;
     closeSubmenu();
 }

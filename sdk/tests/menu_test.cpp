@@ -226,6 +226,39 @@ TEST(MenuTest, HoverLightsTheRowUnderThePointer)
     EXPECT_EQ(f.chosen, (std::vector<std::string>{"Quit"}));
 }
 
+TEST(MenuTest, SubmenuStaysOpenAcrossTheFrameMargin)
+{
+    Window window;
+    window.setContentView(std::make_unique<Column>());
+    window.resize({400, 300});
+    window.show();
+    window.grab();
+    Menu menu;
+    Menu* submenu = menu.addSubmenu("More");
+    submenu->addItem("Inside", [] {});
+    menu.addItem("Other", [] {});
+    menu.popup(&window, {20, 20});
+    Window* popup = menu.window();
+    popup->grab();
+
+    // Hovering the row opens its submenu beside the frame.
+    TestInput::movePointer(*popup, {60, 5 + 15});
+    ASSERT_TRUE(submenu->isOpen());
+    Window* sub = submenu->window();
+    sub->grab();
+
+    // The pointer crosses the frame margin between the row's right edge and
+    // the submenu: the submenu must survive on the way.
+    const double gapX = popup->size().width - 2.5;
+    TestInput::movePointer(*popup, {gapX, 5 + 15});
+    EXPECT_TRUE(submenu->isOpen());
+
+    // And reaching the submenu keeps it open after leaving the parent row.
+    TestInput::movePointer(*sub, {40, 5 + 15});
+    TestInput::leavePointer(*popup);
+    EXPECT_TRUE(submenu->isOpen());
+}
+
 TEST(MenuTest, EscapeAndDismissalClose)
 {
     Fixture f;

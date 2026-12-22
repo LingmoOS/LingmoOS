@@ -14,6 +14,10 @@ namespace about {
 
 // The os-release PRETTY_NAME.
 std::string prettyProductName();
+// The os-release NAME, falling back to PRETTY_NAME and the kernel's sysname.
+std::string systemName();
+// The os-release VERSION_ID, falling back to VERSION.
+std::string systemVersion();
 // Vendor and model family from the firmware tables, or the device tree
 // model; empty when the firmware names neither.
 std::string computerModel();

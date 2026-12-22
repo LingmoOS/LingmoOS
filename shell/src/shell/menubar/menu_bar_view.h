@@ -4,11 +4,13 @@
 #pragma once
 
 
+#include <chrono>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "base/signal.h"
+#include "base/timer.h"
 #include "shell/menubar/menu_bar_model.h"
 #include "shell/statusbar/status_bar_menu_bar.h"
 
@@ -67,8 +69,16 @@ protected:
 private:
     class Entry;
 
+    // How long an entry whose menu is still on its way may hold opening.
+    static constexpr std::chrono::milliseconds kMenuWait{250};
+
     void rebuildEntries();
     void onMenuClosed();
+    // Maps the menu of the entry at `index`.
+    void show(int index, bool keyboard);
+    // The menu waited for arrived: open it.
+    void finishPending();
+    void clearPending();
 
     StatusBarMenuBarHost m_host;
     std::unique_ptr<MenuBarModel> m_model;
@@ -77,6 +87,13 @@ private:
     std::string m_userIcon;
     int m_currentIndex = -1;
     ui::Menu *m_openMenu = nullptr;
+    // An entry whose menu had no entries yet when clicked: it opens when
+    // they arrive or after kMenuWait.
+    int m_pendingIndex = -1;
+    int32_t m_pendingId = -1;
+    bool m_pendingKeyboard = false;
+    base::Timer m_menuWait;
+    std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
     // A switch closes one menu to open the next: that close is not the
     // user's.
     bool m_switching = false;

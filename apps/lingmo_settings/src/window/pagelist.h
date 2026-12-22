@@ -41,6 +41,9 @@ struct PageInfo
     Lingmo::ui::Color iconColor;
     // Sidebar pages only.
     std::string category;
+    // Root pages only: false for pages reached from a fixed sidebar element
+    // rather than a row under their category, such as the Users page.
+    bool listedInSidebar = true;
     // Comma-separated search terms.
     std::string keywords;
     // Sub pages: the id of the sidebar page they are opened from.

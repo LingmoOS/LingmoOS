@@ -24,7 +24,7 @@ public:
     explicit StandardButton(std::string text = {});
 
     void setText(std::string text);
-    // Unset: #363636 in dark mode, white otherwise.
+    // Unset: the card surface in either theme.
     void setBackgroundColor(std::optional<Lingmo::ui::Color> color);
 
     Lingmo::ui::SizeF sizeHint() const override;

@@ -4,15 +4,21 @@
 
 #include <gtest/gtest.h>
 
+#include <cctype>
+#include <pwd.h>
 #include <string>
+#include <unistd.h>
 
 #include "ui/application.h"
 #include "ui/keys.h"
+#include "ui/label.h"
 #include "ui/layout.h"
+#include "ui/scroll_view.h"
 #include "ui/test_input.h"
 #include "ui/window.h"
 #include "ui/theme.h"
 #include "widgets/rowicon.h"
+#include "widgets/useravatar.h"
 #include "widgets/card.h"
 #include "widgets/listrow.h"
 #include "window/page.h"
@@ -74,17 +80,111 @@ TEST_F(Fixture, SidebarLinesUpWithTheMetrics)
 {
     const RectF search = windowRect(window(), "search");
     EXPECT_EQ(search.x, 12);
-    EXPECT_EQ(search.y, 56);
+    EXPECT_EQ(search.y, 60);
     EXPECT_EQ(search.width, 222);
     EXPECT_EQ(search.height, 34);
-    // Wi-Fi opens first; its entry is 40 high, inside the category panel inset.
+    const RectF identity = windowRect(window(), "sidebar:identity");
+    EXPECT_EQ(identity.x, 12);
+    EXPECT_EQ(identity.y, 106);
+    EXPECT_EQ(identity.width, 222);
+    EXPECT_EQ(identity.height, 56);
+    // Wi-Fi opens first; its entry is 40 high, aligned with the search pill.
     const RectF wifi = windowRect(window(), "sidebar:wlan");
-    EXPECT_EQ(wifi.x, 16);
-    EXPECT_EQ(wifi.width, 214);
+    EXPECT_EQ(wifi.x, 12);
+    EXPECT_EQ(wifi.width, 222);
     EXPECT_EQ(wifi.height, 40);
     const RectF page = windowRect(window(), "page:wlan");
     EXPECT_EQ(page.x, 246);
     EXPECT_EQ(page.width, 654);
+}
+
+TEST_F(Fixture, SidebarIdentityScrollsWithEntries)
+{
+    std::function<View*(View*, const std::string&)> find = [&](View* root, const std::string& name) -> View* {
+        if (root->name() == name)
+            return root;
+        for (const auto& child : root->children())
+            if (View* result = find(child.get(), name))
+                return result;
+        return nullptr;
+    };
+    View* identity = find(window().contentView(), "sidebar:identity");
+    ASSERT_NE(identity, nullptr);
+    ScrollView* scroll = nullptr;
+    for (View* parent = identity->parent(); parent; parent = parent->parent()) {
+        if ((scroll = dynamic_cast<ScrollView*>(parent)))
+            break;
+    }
+    ASSERT_NE(scroll, nullptr);
+    scroll->setScrollPosition({0, 0});
+    window().grab();
+    const RectF atTop = windowRect(window(), "sidebar:identity");
+    EXPECT_EQ(atTop.y, 106);
+    scroll->setScrollPosition({0, 80});
+    window().grab();
+    const RectF scrolled = windowRect(window(), "sidebar:identity");
+    EXPECT_NEAR(scrolled.y, atTop.y - 80, 0.5);
+
+    settingsWindow->switchToPage("about");
+    window().grab();
+    const RectF onAbout = windowRect(window(), "sidebar:identity");
+    EXPECT_LT(onAbout.y, atTop.y);
+}
+
+TEST_F(Fixture, SidebarIdentityShowsTheUserAndOpensUsers)
+{
+    std::function<View*(View*, const std::string&)> find = [&](View* root, const std::string& name) -> View* {
+        if (root->name() == name)
+            return root;
+        for (const auto& child : root->children())
+            if (View* result = find(child.get(), name))
+                return result;
+        return nullptr;
+    };
+    auto* name = dynamic_cast<Label*>(find(window().contentView(), "sidebar:identity-name"));
+    ASSERT_NE(name, nullptr);
+    const passwd* self = getpwuid(getuid());
+    ASSERT_NE(self, nullptr);
+    EXPECT_EQ(name->text(), self->pw_name);
+
+    View* avatar = find(window().contentView(), "sidebar:identity-avatar");
+    ASSERT_NE(avatar, nullptr);
+    EXPECT_NE(dynamic_cast<UserAvatar*>(avatar), nullptr);
+    ASSERT_FALSE(avatar->children().empty());
+    auto* initial = dynamic_cast<Label*>(avatar->children().front().get());
+    ASSERT_NE(initial, nullptr);
+    const std::string expectedInitial(1, char(std::toupper(static_cast<unsigned char>(self->pw_name[0]))));
+    EXPECT_EQ(initial->text(), expectedInitial);
+    EXPECT_TRUE(initial->isVisible());
+
+    const RectF identity = windowRect(window(), "sidebar:identity");
+    // The Users page has no row under System; the identity block is its entry.
+    EXPECT_EQ(dumpLine(window(), "sidebar:accounts"), "");
+    TestInput::click(window(), {identity.x + identity.width / 2, identity.y + identity.height / 2});
+    window().grab();
+    EXPECT_NE(dumpLine(window(), "page:accounts"), "");
+    EXPECT_EQ(dumpLine(window(), "sidebar:accounts"), "");
+    EXPECT_TRUE(settingsWindow->canGoBack());
+    settingsWindow->goBack();
+    window().grab();
+    EXPECT_NE(dumpLine(window(), "page:wlan"), "");
+    EXPECT_TRUE(settingsWindow->canGoForward());
+    settingsWindow->goForward();
+    window().grab();
+    EXPECT_NE(dumpLine(window(), "page:accounts"), "");
+}
+
+TEST_F(Fixture, SearchFindsTheUsersPageWithoutASidebarRow)
+{
+    EXPECT_EQ(dumpLine(window(), "sidebar:accounts"), "");
+    TestInput::setKeyboardFocus(window(), true);
+    TestInput::typeKey(window(), key::letter('f'), ControlModifier);
+    TestInput::typeText(window(), "users");
+    window().grab();
+    EXPECT_NE(dumpLine(window(), "result:accounts"), "");
+    TestInput::typeKey(window(), key::Return);
+    window().grab();
+    EXPECT_NE(dumpLine(window(), "page:accounts"), "");
 }
 
 TEST_F(Fixture, HistoryGoesBackAndForward)
@@ -209,35 +309,48 @@ TEST(ListRow, KeepsTheRowHeights)
     EXPECT_EQ(windowRect(window, "info").y, 48);
 }
 
-TEST(SidebarAccent, SelectedAndNormalTilesFollowThemeChanges)
+TEST(SidebarAccent, TilesKeepTheirPageColorsInBothThemes)
 {
     const Theme original = Theme::current();
     struct Restore { Theme theme; ~Restore() { Theme::setCurrent(theme); } } restore{original};
     SettingsWindow settings;
     settings.reveal();
-    settings.switchToPage("update");
     auto& window = settings.window();
     std::function<View*(View*, const std::string&)> find = [&](View* root, const std::string& name) -> View* {
         if (root->name() == name) return root;
         for (const auto& child : root->children()) if (auto* result = find(child.get(), name)) return result;
         return nullptr;
     };
-    for (bool dark : {false, true}) for (Color accent : {accent::red, accent::green}) {
-        Theme theme = dark ? Theme::dark() : Theme::light(); theme.highlight = accent; Theme::setCurrent(theme);
+    struct Case
+    {
+        const char* page;
+        int dominant;
+    };
+    // r, g or b: the channel the page's icon colour leads with.
+    const Case cases[] = {{"appearance", 2}, {"power", 0}, {"battery", 1}, {"keyboard", 2}};
+    for (bool dark : {false, true}) for (const Case& test : cases) {
+        Theme::setCurrent(dark ? Theme::dark() : Theme::light());
+        settings.switchToPage(test.page);
         window.grab();
-        for (const auto* name : {"sidebar:update", "sidebar:about"}) {
-            auto* row = find(window.contentView(), name); ASSERT_NE(row, nullptr);
-            RowIcon* icon = nullptr;
-            for (const auto& child : row->children()) if (auto* tile = dynamic_cast<RowIcon*>(child.get())) icon = tile;
-            ASSERT_NE(icon, nullptr);
-            PointF point{12, 21};
-            for (View* node = icon; node; node = node->parent()) point += node->geometry().topLeft();
-            const auto image = window.grab();
-            const int x = int(point.x * window.scale()), y = int(point.y * window.scale());
-            ASSERT_GE(x, 0); ASSERT_GE(y, 0); ASSERT_LT(x, image.width()); ASSERT_LT(y, image.height());
-            const auto pixel = image.pixel(x, y);
-            if (accent.r > accent.g) EXPECT_GT(pixel.r, pixel.g);
-            else EXPECT_GT(pixel.g, pixel.r);
-        }
+        const std::string name = std::string("sidebar:") + test.page;
+        auto* row = find(window.contentView(), name);
+        ASSERT_NE(row, nullptr);
+        RowIcon* icon = nullptr;
+        for (const auto& child : row->children()) if (auto* tile = dynamic_cast<RowIcon*>(child.get())) icon = tile;
+        ASSERT_NE(icon, nullptr);
+        PointF point{12, 21};
+        for (View* node = icon; node; node = node->parent()) point += node->geometry().topLeft();
+        const auto image = window.grab();
+        const int x = int(point.x * window.scale()), y = int(point.y * window.scale());
+        ASSERT_GE(x, 0); ASSERT_GE(y, 0); ASSERT_LT(x, image.width()); ASSERT_LT(y, image.height());
+        const auto pixel = image.pixel(x, y);
+        if (test.dominant == 0)
+            EXPECT_GT(pixel.r, std::max(pixel.g, pixel.b));
+        else if (test.dominant == 1)
+            EXPECT_GT(pixel.g, std::max(pixel.r, pixel.b));
+        else
+            EXPECT_GT(pixel.b, std::max(pixel.r, pixel.g));
+        if (test.page == std::string("appearance"))
+            EXPECT_GT(pixel.b, pixel.r);
     }
 }

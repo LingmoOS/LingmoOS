@@ -84,7 +84,7 @@ private:
     void navigate(const std::string& page, const std::string& rootPage);
     void showHistoryEntry(int index);
     int historyStep(int direction) const;
-    bool isInSidebar(const std::string& id) const;
+    bool isAvailableRoot(const std::string& id) const;
     void switchToIndex(int index);
     void setAvailable(const PageInfo& page, bool available);
     void updateSidebar();

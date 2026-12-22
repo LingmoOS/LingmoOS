@@ -6,12 +6,14 @@
 #include "ui/application.h"
 #include "ui/button.h"
 #include "ui/label.h"
+#include "ui/progress_bar.h"
 #include "ui/window.h"
 #include "widgets/listrow.h"
 #include "widgets/rowcombobox.h"
 #include "window/page.h"
 #include "window/settingswindow.h"
 #include <chrono>
+#include <ctime>
 #include <poll.h>
 #include <string>
 using namespace Lingmo;
@@ -32,6 +34,23 @@ std::string buttonText(ui::Button* button) {
         if (auto* label = dynamic_cast<ui::Label*>(child.get()))
             return label->text();
     return {};
+}
+std::string firstLabelText(ui::View* view) {
+    if (auto* label = dynamic_cast<ui::Label*>(view)) return label->text();
+    for (const auto& child : view->children())
+        if (std::string text = firstLabelText(child.get()); !text.empty()) return text;
+    return {};
+}
+std::string textOf(ui::View* root, const std::string& name) {
+    auto* view = find(root, name);
+    return view ? firstLabelText(view) : std::string{};
+}
+bool hasLabelText(ui::View* view, const std::string& text) {
+    if (auto* label = dynamic_cast<ui::Label*>(view))
+        if (label->text() == text) return true;
+    for (const auto& child : view->children())
+        if (hasLabelText(child.get(), text)) return true;
+    return false;
 }
 }
 TEST(UpdatePage, FailedRequestCanRetry) {
@@ -192,10 +211,195 @@ TEST(UpdatePage, InstalledUpdatePromptsForRestart) {
 
     ASSERT_TRUE(wait([&] { return status->text() == "Restart required"; }));
     EXPECT_EQ(buttonText(action), "Restart now");
+    EXPECT_EQ(textOf(window.currentPage(), "update:info-title"), "Restart required");
+    EXPECT_EQ(textOf(window.currentPage(), "update:info-version"), "5.0");
     ASSERT_TRUE(action->isEnabled());
     action->onClicked();
     ASSERT_TRUE(wait([&] { return reboots == 1; }));
 
     bus->releaseName("org.lingmo.Session");
+    bus->releaseName("org.lingmo.Services");
+}
+
+TEST(UpdatePage, RichDetailsShowRealUpdateMetadata) {
+    settings::SettingsWindow window;
+    window.switchToPage("update"); window.reveal(); window.window().grab();
+    auto* page = window.currentPage();
+    auto* action = dynamic_cast<ui::Button*>(find(page, "update:action"));
+    auto* status = dynamic_cast<ui::Label*>(find(page, "update:status"));
+    auto* recheck = find(page, "update:recheck");
+    ASSERT_TRUE(action); ASSERT_TRUE(status); ASSERT_TRUE(recheck);
+
+    auto* bus = base::dbus::Connection::session(); ASSERT_TRUE(bus);
+    base::dbus::Object update(bus, "/org/lingmo/Services/Update", "org.lingmo.Services.Update");
+    update.addProperty("state", [] { return int32_t(2); });
+    update.addProperty("channel", [] { return int32_t(1); });
+    update.addProperty("autoCheck", [] { return true; });
+    update.addProperty("checkMode", [] { return int32_t(1); });
+    update.addProperty("checkInterval", [] { return int32_t(360); });
+    update.addProperty("checkHour", [] { return int32_t(3); });
+    update.addProperty("checkMinute", [] { return int32_t(30); });
+    update.addProperty("newVersion", [] { return std::string("5.1"); });
+    update.addProperty("newBuild", [] { return int64_t(20261223); });
+    update.addProperty("mandatory", [] { return true; });
+    update.addProperty("releaseNotes", [] { return std::string("https://lingmo.org/release-notes/5.1"); });
+    update.addProperty("releaseDate", [] { return std::string("2026-12-20"); });
+    update.addProperty("upgradableCount", [] { return int32_t(3); });
+    update.addProperty("upgradablePackages", [] { return std::string("alpha beta gamma"); });
+    update.addProperty("lastCheckTime", [] { return int64_t(std::time(nullptr) - 120); });
+    update.addProperty("changelogText", [] { return std::string("<b>Important</b> fixes"); });
+    update.addProperty("errorLog", [] { return std::string(); });
+    update.addSignal("stateChanged", "i");
+    ASSERT_TRUE(update.publish()); ASSERT_TRUE(bus->requestName("org.lingmo.Services"));
+
+    ASSERT_TRUE(wait([&] { return status->text() == "Updates available"; }));
+    window.window().grab();
+
+    EXPECT_EQ(buttonText(action), "Update now");
+    EXPECT_TRUE(action->isEnabled());
+    EXPECT_TRUE(recheck->isVisible());
+    EXPECT_EQ(textOf(page, "update:pill-version"), "Version: 5.1");
+    EXPECT_TRUE(find(page, "update:pill-version")->isVisible());
+    EXPECT_EQ(textOf(page, "update:pill-required"), "Required update");
+    EXPECT_TRUE(find(page, "update:pill-required")->isVisible());
+    EXPECT_EQ(textOf(page, "update:pill-packages"), "3 packages");
+    EXPECT_TRUE(find(page, "update:pill-packages")->isVisible());
+
+    EXPECT_TRUE(find(page, "update:infocard")->isVisible());
+    EXPECT_EQ(textOf(page, "update:info-title"), "System update | Version: 5.1");
+    EXPECT_EQ(textOf(page, "update:info-size"), "3 packages");
+    EXPECT_EQ(textOf(page, "update:info-version"), "5.1");
+    EXPECT_EQ(textOf(page, "update:info-build"), "20261223");
+    EXPECT_EQ(textOf(page, "update:info-release-date"), "2026-12-20");
+    EXPECT_NE(textOf(page, "update:info-packages").find("alpha · beta · gamma"), std::string::npos);
+    EXPECT_TRUE(find(page, "update:release-notes")->isVisible());
+    EXPECT_EQ(textOf(page, "update:info-body"), "Important fixes");
+
+    EXPECT_EQ(textOf(page, "update:summary-channel-value"), "Beta");
+    EXPECT_EQ(textOf(page, "update:summary-channel-note"), "Early access builds");
+    EXPECT_EQ(textOf(page, "update:summary-auto-check-value"), "Daily at 03:30");
+    EXPECT_EQ(textOf(page, "update:summary-auto-check-note"), "Runs in the background");
+    EXPECT_EQ(textOf(page, "update:summary-packages-value"), "3");
+    EXPECT_EQ(textOf(page, "update:summary-packages-note"), "Ready to install");
+    EXPECT_TRUE(hasLabelText(find(page, "update:advanced"), "Beta"));
+
+    bus->releaseName("org.lingmo.Services");
+}
+
+TEST(UpdatePage, OverviewFollowsServiceScheduleAndChannel) {
+    settings::SettingsWindow window;
+    window.switchToPage("update"); window.reveal(); window.window().grab();
+    auto* page = window.currentPage();
+    auto* status = dynamic_cast<ui::Label*>(find(page, "update:status"));
+    ASSERT_TRUE(status);
+
+    EXPECT_EQ(textOf(page, "update:summary-channel-value"), "—");
+    EXPECT_EQ(textOf(page, "update:summary-auto-check-value"), "—");
+    EXPECT_EQ(textOf(page, "update:summary-packages-value"), "—");
+
+    auto* bus = base::dbus::Connection::session(); ASSERT_TRUE(bus);
+    int32_t channel = 2;
+    bool autoCheck = true;
+    base::dbus::Object update(bus, "/org/lingmo/Services/Update", "org.lingmo.Services.Update");
+    update.addProperty("state", [] { return int32_t(4); });
+    update.addProperty("channel", [&] { return channel; });
+    update.addProperty("autoCheck", [&] { return autoCheck; });
+    update.addProperty("checkMode", [] { return int32_t(0); });
+    update.addProperty("checkInterval", [] { return int32_t(180); });
+    update.addProperty("checkHour", [] { return int32_t(3); });
+    update.addProperty("checkMinute", [] { return int32_t(0); });
+    update.addProperty("upgradableCount", [] { return int32_t(0); });
+    update.addProperty("lastCheckTime", [] { return int64_t(std::time(nullptr)); });
+    update.addProperty("errorLog", [] { return std::string(); });
+    update.addSignal("stateChanged", "i");
+    ASSERT_TRUE(update.publish()); ASSERT_TRUE(bus->requestName("org.lingmo.Services"));
+
+    ASSERT_TRUE(wait([&] { return status->text() == "You're up to date"; }));
+    EXPECT_EQ(textOf(page, "update:summary-channel-value"), "Nightly");
+    EXPECT_EQ(textOf(page, "update:summary-channel-note"), "Development builds");
+    EXPECT_EQ(textOf(page, "update:summary-auto-check-value"), "Every 3 hours");
+    EXPECT_EQ(textOf(page, "update:summary-auto-check-note"), "Runs in the background");
+    EXPECT_EQ(textOf(page, "update:summary-packages-value"), "None");
+    EXPECT_EQ(textOf(page, "update:summary-packages-note"), "Nothing to install");
+
+    autoCheck = false;
+    update.emitPropertiesChanged({"autoCheck"});
+    ASSERT_TRUE(wait([&] { return textOf(page, "update:summary-auto-check-value") == "Off"; }));
+    EXPECT_EQ(textOf(page, "update:summary-auto-check-note"), "Checks disabled");
+
+    channel = 0;
+    update.emitPropertiesChanged({"channel"});
+    ASSERT_TRUE(wait([&] { return textOf(page, "update:summary-channel-value") == "Stable"; }));
+    EXPECT_EQ(textOf(page, "update:summary-channel-note"), "Tested releases");
+    EXPECT_TRUE(hasLabelText(find(page, "update:advanced"), "Stable"));
+
+    bus->releaseName("org.lingmo.Services");
+}
+
+TEST(UpdatePage, UpgradingReportsDownloadAndInstallProgress) {
+    settings::SettingsWindow window;
+    window.switchToPage("update"); window.reveal(); window.window().grab();
+    auto* page = window.currentPage();
+    auto* action = dynamic_cast<ui::Button*>(find(page, "update:action"));
+    auto* status = dynamic_cast<ui::Label*>(find(page, "update:status"));
+    auto* percent = dynamic_cast<ui::Label*>(find(page, "update:progress-percent"));
+    auto* bar = dynamic_cast<ui::ProgressBar*>(find(page, "update:progress-bar"));
+    ASSERT_TRUE(action); ASSERT_TRUE(status); ASSERT_TRUE(percent); ASSERT_TRUE(bar);
+
+    auto* bus = base::dbus::Connection::session(); ASSERT_TRUE(bus);
+    base::dbus::Object update(bus, "/org/lingmo/Services/Update", "org.lingmo.Services.Update");
+    update.addProperty("state", [] { return int32_t(5); });
+    update.addProperty("channel", [] { return int32_t(0); });
+    update.addProperty("newVersion", [] { return std::string("5.0"); });
+    update.addProperty("upgradableCount", [] { return int32_t(2); });
+    update.addProperty("upgradePhase", [] { return int32_t(1); });
+    update.addProperty("upgradeProgress", [] { return int32_t(42); });
+    update.addProperty("changelogText", [] { return std::string("Changes"); });
+    update.addProperty("errorLog", [] { return std::string(); });
+    update.addSignal("stateChanged", "i");
+    update.addSignal("upgradeProgress", "ii");
+    ASSERT_TRUE(update.publish()); ASSERT_TRUE(bus->requestName("org.lingmo.Services"));
+
+    ASSERT_TRUE(wait([&] { return status->text() == "Downloading"; }));
+    EXPECT_EQ(buttonText(action), "Updating");
+    EXPECT_FALSE(action->isEnabled());
+    EXPECT_TRUE(find(page, "update:progress")->isVisible());
+    EXPECT_EQ(percent->text(), "42%");
+    EXPECT_TRUE(percent->isVisible());
+    EXPECT_NEAR(bar->value(), 0.42, 0.001);
+    EXPECT_TRUE(find(page, "update:infocard")->isVisible());
+
+    update.emitSignal("upgradeProgress", int32_t(2), int32_t(80));
+    ASSERT_TRUE(wait([&] { return status->text() == "Installing"; }));
+    EXPECT_EQ(buttonText(action), "Installing");
+    EXPECT_EQ(percent->text(), "80%");
+    EXPECT_NEAR(bar->value(), 0.80, 0.001);
+
+    bus->releaseName("org.lingmo.Services");
+}
+
+TEST(UpdatePage, ErrorStateShowsFailureLogAndVersion) {
+    settings::SettingsWindow window;
+    window.switchToPage("update"); window.reveal(); window.window().grab();
+    auto* page = window.currentPage();
+    auto* status = dynamic_cast<ui::Label*>(find(page, "update:status"));
+    ASSERT_TRUE(status);
+
+    auto* bus = base::dbus::Connection::session(); ASSERT_TRUE(bus);
+    base::dbus::Object update(bus, "/org/lingmo/Services/Update", "org.lingmo.Services.Update");
+    update.addProperty("state", [] { return int32_t(6); });
+    update.addProperty("channel", [] { return int32_t(0); });
+    update.addProperty("newVersion", [] { return std::string("5.0"); });
+    update.addProperty("errorLog", [] { return std::string("apt-get failed with exit code 100"); });
+    update.addSignal("stateChanged", "i");
+    ASSERT_TRUE(update.publish()); ASSERT_TRUE(bus->requestName("org.lingmo.Services"));
+
+    ASSERT_TRUE(wait([&] { return status->text() == "Update failed!"; }));
+    window.window().grab();
+    EXPECT_EQ(textOf(page, "update:info-title"), "Failure log");
+    EXPECT_EQ(textOf(page, "update:info-size"), "Version: 5.0");
+    EXPECT_EQ(textOf(page, "update:info-body"), "apt-get failed with exit code 100");
+    EXPECT_TRUE(find(page, "update:infocard")->isVisible());
+
     bus->releaseName("org.lingmo.Services");
 }

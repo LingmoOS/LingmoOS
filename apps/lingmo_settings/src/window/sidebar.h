@@ -5,9 +5,12 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
+#include "base/signal.h"
+#include "lingmo/accounts/accounts_manager.h"
 #include "ui/view.h"
 
 namespace Lingmo::ui {
@@ -20,6 +23,7 @@ namespace settings {
 struct PageInfo;
 class SearchField;
 class SidebarFade;
+class SidebarIdentity;
 class SidebarList;
 
 // The window's left column: its title, a search field, and the pages by
@@ -32,8 +36,10 @@ public:
     Sidebar();
     ~Sidebar() override;
 
-    // The sidebar pages shown, in order.
-    void setEntries(std::vector<const PageInfo*> entries);
+    // The sidebar pages shown, in order, and the root pages search also looks
+    // through (including unlisted pages such as Users).
+    void setEntries(std::vector<const PageInfo*> entries,
+                    std::vector<const PageInfo*> searchEntries = {});
     // Takes its text again after the session language changed.
     void retranslate();
     const std::vector<const PageInfo*>& entries() const { return m_entries; }
@@ -75,8 +81,17 @@ private:
 
     void updateResults();
     void openResult(int index);
+    void updateAccount();
+    void refreshIdentityUser();
 
+    // The accounts service keeps the real picture and names the Users page
+    // shows; the sidebar follows the same account so both avatars agree.
+    Lingmo::Accounts::AccountsManager m_accounts;
+    base::Subscription m_accountsChanged;
+    std::shared_ptr<Lingmo::Accounts::UserAccount> m_userAccount;
+    base::Subscription m_userChanged;
     std::vector<const PageInfo*> m_entries;
+    std::vector<const PageInfo*> m_searchEntries;
     std::vector<std::string> m_unavailableSubPages;
     std::vector<Result> m_results;
     int m_currentResult = -1;
@@ -84,6 +99,7 @@ private:
     std::string m_currentRootPage;
     Lingmo::ui::Label* m_title;
     SearchField* m_search;
+    SidebarIdentity* m_identity;
     Lingmo::ui::ScrollView* m_listScroll;
     SidebarList* m_list;
     Lingmo::ui::ScrollView* m_resultsScroll;

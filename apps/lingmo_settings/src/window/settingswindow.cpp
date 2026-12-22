@@ -52,14 +52,12 @@ static double sidebarWidth(double scale)
 }
 
 // The header's own part before the window buttons: a RowLayout of back,
-// forward and the page title, anchored from the sidebar's edge. The title is
-// FishUI's AlignedLabel on the sidebar title's baseline; the buttons stay
-// centred on its capitals.
+// forward and the page title, anchored from the sidebar's edge and centred
+// in the header independently of the larger sidebar title.
 class HeaderBar : public View
 {
 public:
-    explicit HeaderBar(Sidebar* sidebar)
-        : m_sidebar(sidebar)
+    HeaderBar()
     {
         m_row = addChild<RowLayout>();
         m_row->setSpacing(kButtonsSpacing);
@@ -87,16 +85,10 @@ protected:
         const Window* window = this->window();
         const double scale = window ? window->scale() : 1;
         const auto snap = [scale](double value) { return std::round(value * scale) / scale; };
-        // Header and sidebar share the window's top edge. The title reads low
-        // on the sidebar title's baseline, so it sits 1px above it.
-        const double titleRaise = 1;
-        Label* sidebarTitle = m_sidebar->titleLabel();
-        const double textBaseline = sidebarTitle->geometry().y + sidebarTitle->baselineOffset() - titleRaise;
-        const double capCenter = snap(snap(textBaseline) - title->capHeight() / 2);
-        const double buttonTop = capCenter + titleRaise - kButtonSize / 2;
+        const double center = geometry().height / 2;
+        const double textBaseline = snap(center + title->capHeight() / 2);
+        const double buttonTop = snap(center - kButtonSize / 2);
 
-        // The pair is one item in the row now: two squares wide, centred on the
-        // title's capitals as the buttons were.
         LayoutHints buttons{.preferredWidth = kButtonSize * 2, .preferredHeight = kButtonSize,
                             .verticalAlignment = Alignment::Start};
         buttons.margins.top = buttonTop;
@@ -115,7 +107,6 @@ protected:
     }
 
 private:
-    Sidebar* m_sidebar;
     RowLayout* m_row;
 };
 
@@ -150,7 +141,8 @@ public:
         pages = addChild<View>();
         pages->setClipsChildren(true);
         header = addChild<SettingsHeader>(window);
-        bar = header->setContent<HeaderBar>(sidebar);
+        header->setButtonsCentered(true);
+        bar = header->setContent<HeaderBar>();
     }
 
     void setPage(std::unique_ptr<Page> page)
@@ -322,24 +314,29 @@ void SettingsWindow::setAvailable(const PageInfo& page, bool available)
 void SettingsWindow::updateSidebar()
 {
     std::vector<const PageInfo*> entries;
+    std::vector<const PageInfo*> searchEntries;
     for (const PageInfo& page : pages()) {
-        if (!page.category.empty() && std::find(m_available.begin(), m_available.end(), page.id) != m_available.end())
+        if (page.category.empty() || std::find(m_available.begin(), m_available.end(), page.id) == m_available.end())
+            continue;
+        searchEntries.push_back(&page);
+        if (page.listedInSidebar)
             entries.push_back(&page);
     }
-    m_sidebar->setEntries(std::move(entries));
+    m_sidebar->setEntries(std::move(entries), std::move(searchEntries));
 }
 
-bool SettingsWindow::isInSidebar(const std::string& id) const
+bool SettingsWindow::isAvailableRoot(const std::string& id) const
 {
-    const auto& entries = m_sidebar->entries();
-    return std::any_of(entries.begin(), entries.end(), [&id](const PageInfo* page) { return page->id == id; });
+    const PageInfo* page = findPage(id);
+    return page && !page->category.empty()
+            && std::find(m_available.begin(), m_available.end(), id) != m_available.end();
 }
 
 // Skips entries whose sidebar page has since been removed, e.g. Bluetooth.
 int SettingsWindow::historyStep(int direction) const
 {
     for (int i = m_historyIndex + direction; i >= 0 && i < int(m_history.size()); i += direction) {
-        if (isInSidebar(m_history[size_t(i)].rootPage))
+        if (isAvailableRoot(m_history[size_t(i)].rootPage))
             return i;
     }
     return -1;
@@ -447,14 +444,14 @@ void SettingsWindow::switchToPage(const std::string& name, const std::string& ac
     }
     if (page) {
         // Entries that come with hardware may join the sidebar after the request.
-        m_pendingPage = !page->initiallyAvailable && !isInSidebar(page->id) ? page->id : std::string();
+        m_pendingPage = !page->initiallyAvailable && !isAvailableRoot(page->id) ? page->id : std::string();
         if (page->category.empty()) {
             // A sub page opens under its sidebar page, as if reached from there.
-            if (isInSidebar(page->parentId)) {
+            if (isAvailableRoot(page->parentId)) {
                 m_pendingPage.clear();
                 navigate(page->id, page->parentId);
             }
-        } else if (isInSidebar(page->id)) {
+        } else if (isAvailableRoot(page->id)) {
             m_pendingPage.clear();
             navigate(page->id, page->id);
         }

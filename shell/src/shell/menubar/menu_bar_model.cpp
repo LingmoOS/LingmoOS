@@ -275,6 +275,7 @@ void MenuBarModel::watchShown()
     // The bar's entries are the root's children: a new layout of the root or
     // a change to one of them renames, adds or removes an entry.
     m_shownSubscriptions.push_back(m_shown->menuUpdated.connect([this](int32_t id) {
+        menuUpdated(id);
         if (id == 0)
             updateRows();
     }));
@@ -350,6 +351,30 @@ void MenuBarModel::trigger(size_t row)
         return;
     if (const DBusMenuItem *item = m_shown->item(m_rows[row].id); item && item->enabled)
         m_shown->activate(item->id);
+}
+
+bool MenuBarModel::menuLoadingAt(size_t row) const
+{
+    if (row >= m_rows.size() || m_rows[row].kind != Kind::Menu || !m_shown)
+        return false;
+    const DBusMenuItem *item = m_shown->item(m_rows[row].id);
+    return item && !item->childrenLoaded;
+}
+
+void MenuBarModel::prepareMenuAt(size_t row)
+{
+    if (row >= m_rows.size() || m_rows[row].kind != Kind::Menu || !m_shown)
+        return;
+    if (m_popups.count(m_rows[row].id))
+        m_shown->prepare(m_rows[row].id);
+}
+
+void MenuBarModel::markMenuPreparedAt(size_t row)
+{
+    if (row >= m_rows.size() || m_rows[row].kind != Kind::Menu)
+        return;
+    if (const auto it = m_popups.find(m_rows[row].id); it != m_popups.end() && it->second)
+        it->second->setPrepared();
 }
 
 } // namespace Lingmo::Shell

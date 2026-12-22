@@ -73,6 +73,13 @@ public:
     ui::Menu *menuAt(size_t row);
     // A plain action entry was clicked.
     void trigger(size_t row);
+    // Whether the entry's menu still has to receive its entries: opening it
+    // now would map an empty frame.
+    bool menuLoadingAt(size_t row) const;
+    // Asks the exporter for the entries of the entry's menu (AboutToShow).
+    void prepareMenuAt(size_t row);
+    // The opener already asked AboutToShow and waited for its entries.
+    void markMenuPreparedAt(size_t row);
 
     // Whether the desktop has the focus (ShellState::isDesktop).
     bool isDesktop() const { return m_desktop; }
@@ -89,6 +96,8 @@ public:
     // A menu menuAt() handed out closed: by a choice, Escape, a press
     // elsewhere, or close().
     base::Signal<> menuClosed;
+    // The shown menu's layout arrived or changed, for the entry `id`.
+    base::Signal<int32_t> menuUpdated;
 
     // The desktop's exported menu, while it has one; for tests.
     DBusMenu *desktopMenu() const { return m_desktopMenu.get(); }

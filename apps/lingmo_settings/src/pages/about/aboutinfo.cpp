@@ -63,6 +63,26 @@ std::string prettyProductName()
     return {};
 }
 
+std::string systemName()
+{
+    std::string name = osRelease("NAME");
+    if (!name.empty())
+        return name;
+    std::string pretty = osRelease("PRETTY_NAME");
+    if (!pretty.empty())
+        return pretty;
+    utsname system;
+    return uname(&system) == 0 ? std::string(system.sysname) : std::string();
+}
+
+std::string systemVersion()
+{
+    std::string version = osRelease("VERSION_ID");
+    if (!version.empty())
+        return version;
+    return osRelease("VERSION");
+}
+
 static std::string firmwareString(const char* path)
 {
     std::ifstream file(path);

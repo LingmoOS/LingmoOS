@@ -83,6 +83,10 @@ public:
             std::vector<std::string> names;
             call.read(parent, depth, names);
             calls.push_back("GetLayout " + std::to_string(parent));
+            if (holdLayouts && parent != 0) {
+                held.push_back(call);
+                return;
+            }
             const auto it = layouts.find(parent);
             if (it == layouts.end()) {
                 call.replyError("com.canonical.dbusmenu.Error", "No such item");
@@ -110,9 +114,30 @@ public:
     int count(const std::string &what) const { return int(std::count(calls.begin(), calls.end(), what)); }
     bool called(const std::string &what) const { return count(what) > 0; }
 
+    // Answers the GetLayout calls held while holdLayouts was set.
+    void replyHeld()
+    {
+        auto pending = std::move(held);
+        held.clear();
+        for (dbus::MethodCall &call : pending) {
+            int32_t parent = 0;
+            int32_t depth = 0;
+            std::vector<std::string> names;
+            call.read(parent, depth, names);
+            const auto it = layouts.find(parent);
+            if (it == layouts.end()) {
+                call.replyError("com.canonical.dbusmenu.Error", "No such item");
+                continue;
+            }
+            call.replyWith({dbus::Variant(revision), it->second});
+        }
+    }
+
     dbus::Object object;
     std::map<int32_t, dbus::Variant> layouts;
     std::vector<std::string> calls;
+    bool holdLayouts = false;
+    std::vector<dbus::MethodCall> held;
     uint32_t revision = 1;
 };
 
@@ -599,6 +624,85 @@ TEST_F(MenuBarTest, AnApplicationShowsItsNameItsMenusAndTheirChanges)
     EXPECT_TRUE(view->openMenu()->isOpen());
 }
 
+// A menu whose entries have not arrived yet is not mapped as a tiny empty
+// frame: the bar waits for the layout and opens the complete menu.
+TEST_F(MenuBarTest, AMenuStillLoadingOpensWhenItsEntriesArrive)
+{
+    test::DBusTestClient application;
+    FakeMenuExporter exporter(application.connection.get(), "/MenuBar");
+    exporter.layouts[0] = layout(0, {}, {layout(1, {{"label", label("_File")}, {"children-display", submenu()}})});
+    exporter.layouts[1] = layout(1, {}, {layout(10, {{"label", label("_Open")}})});
+    exporter.holdLayouts = true;
+
+    shell::TaskWindow terminal;
+    terminal.appId = "terminal";
+    terminal.title = "Terminal window";
+    terminal.pid = 4242;
+    terminal.menuService = application.connection->uniqueName();
+    terminal.menuPath = "/MenuBar";
+    windows->setActive(windows->add(terminal));
+    ASSERT_TRUE(test::runUntil([&] { return view->model().count() == 3; }));
+    frame();
+    ASSERT_TRUE(test::runUntil([&] { return !exporter.held.empty(); }));
+
+    click(entryCentre(2).x(), 16);
+    ASSERT_EQ(2, view->currentIndex());
+    // Waiting: no empty popup, no grab, no tiny dot.
+    EXPECT_EQ(nullptr, view->openMenu());
+    EXPECT_TRUE(manager.popupGrabs().empty());
+
+    exporter.holdLayouts = false;
+    exporter.replyHeld();
+    ASSERT_TRUE(test::runUntil([&] { return view->openMenu() && view->openMenu()->isOpen(); }));
+    frame();
+    const auto bounds = menuBounds();
+    ASSERT_TRUE(bounds);
+    EXPECT_GT(bounds->height(), 30);
+    EXPECT_EQ(1u, manager.popupGrabs().size());
+}
+
+// A menu that had to open without its entries (the wait ran out) still fills
+// itself in when they arrive, instead of staying a tiny dot.
+TEST_F(MenuBarTest, AMenuOpenedBeforeItsEntriesGrowsWhenTheyArrive)
+{
+    test::DBusTestClient application;
+    FakeMenuExporter exporter(application.connection.get(), "/MenuBar");
+    exporter.layouts[0] = layout(0, {}, {layout(1, {{"label", label("_File")}, {"children-display", submenu()}})});
+    exporter.layouts[1] = layout(1, {}, {layout(10, {{"label", label("_Open")}})});
+    exporter.holdLayouts = true;
+
+    shell::TaskWindow terminal;
+    terminal.appId = "terminal";
+    terminal.title = "Terminal window";
+    terminal.pid = 4242;
+    terminal.menuService = application.connection->uniqueName();
+    terminal.menuPath = "/MenuBar";
+    windows->setActive(windows->add(terminal));
+    ASSERT_TRUE(test::runUntil([&] { return view->model().count() == 3; }));
+    frame();
+    ASSERT_TRUE(test::runUntil([&] { return !exporter.held.empty(); }));
+
+    click(entryCentre(2).x(), 16);
+    ASSERT_EQ(2, view->currentIndex());
+    // The wait runs out: the menu is up as an empty frame.
+    test::runFor(std::chrono::milliseconds(300));
+    frame();
+    ASSERT_TRUE(view->openMenu() && view->openMenu()->isOpen());
+    const auto before = menuBounds();
+    ASSERT_TRUE(before);
+    EXPECT_LE(before->height(), 12);
+
+    // The layout arrives: the open menu refills and grows.
+    exporter.holdLayouts = false;
+    exporter.replyHeld();
+    ASSERT_TRUE(test::runUntil([&] {
+        const auto bounds = menuBounds();
+        return bounds && bounds->height() > 30;
+    }));
+    frame();
+    EXPECT_EQ(1u, manager.popupGrabs().size());
+}
+
 TEST_F(MenuBarTest, AnApplicationThatLeavesTakesItsOpenMenu)
 {
     auto application = std::make_unique<test::DBusTestClient>();
@@ -617,7 +721,9 @@ TEST_F(MenuBarTest, AnApplicationThatLeavesTakesItsOpenMenu)
     frame();
     click(entryCentre(2).x(), 16);
     ASSERT_EQ(2, view->currentIndex());
-    ASSERT_TRUE(view->openMenu() && view->openMenu()->isOpen());
+    // Its entries may still be on their way: the menu opens once they arrive.
+    ASSERT_TRUE(test::runUntil([&] { return view->openMenu() && view->openMenu()->isOpen(); }));
+    frame();
 
     // Its exporter leaves the bus with the menu up: the menu closes, and
     // nothing reaches the menu client that went with the exporter.

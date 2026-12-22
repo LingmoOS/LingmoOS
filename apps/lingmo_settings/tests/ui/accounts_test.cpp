@@ -301,3 +301,23 @@ TEST(Accounts, ThePictureReplacesTheInitialOnceDecoded)
         return !initialShown();
     }));
 }
+
+TEST(Accounts, PageGroupsTheProfileActionsAndAccountList)
+{
+    SettingsWindow window;
+    window.window().setScale(1.5);
+    window.window().resize({900, 820});
+    window.switchToPage("accounts");
+    window.reveal();
+    window.window().grab();
+    const std::string dump = window.window().layoutDump();
+    EXPECT_NE(dump.find("\"accounts:current-user\""), std::string::npos);
+    EXPECT_NE(dump.find("\"accounts:profile-card\""), std::string::npos);
+    EXPECT_NE(dump.find("\"accounts:profile-avatar\""), std::string::npos);
+    EXPECT_NE(dump.find("\"accounts:change-picture\""), std::string::npos);
+    EXPECT_NE(dump.find("\"accounts:change-password\""), std::string::npos);
+    EXPECT_NE(dump.find("\"accounts:account-details\""), std::string::npos);
+    EXPECT_NE(dump.find("\"accounts:all-accounts\""), std::string::npos);
+    EXPECT_NE(dump.find("\"accounts:list\""), std::string::npos);
+    EXPECT_NE(dump.find("\"accounts:add-user\""), std::string::npos);
+}

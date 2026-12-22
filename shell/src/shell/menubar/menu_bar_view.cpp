@@ -102,6 +102,20 @@ MenuBarView::MenuBarView(Shell *shell, StatusBarMenuBarHost host)
     m_subscriptions.push_back(
             m_model->activationRequested.connect([this](size_t row) { open(int(row), true); }));
     m_subscriptions.push_back(m_model->menuClosed.connect([this] { onMenuClosed(); }));
+    m_menuWait.setSingleShot(true);
+    m_menuWait.onTimeout = [this] {
+        if (m_pendingIndex >= 0)
+            finishPending();
+    };
+    // The entries of the menu that kept the bar waiting arrived.
+    m_subscriptions.push_back(m_model->menuUpdated.connect([this](int32_t id) {
+        if (m_pendingIndex < 0 || id != m_pendingId)
+            return;
+        core::mainLoop()->post([this, alive = m_alive] {
+            if (*alive && m_pendingIndex >= 0 && !m_model->menuLoadingAt(size_t(m_pendingIndex)))
+                finishPending();
+        });
+    }));
 
     setUserIcon({});
     if (shell->bus()) {
@@ -116,6 +130,8 @@ MenuBarView::MenuBarView(Shell *shell, StatusBarMenuBarHost host)
 
 MenuBarView::~MenuBarView()
 {
+    *m_alive = false;
+    clearPending();
     m_subscriptions.clear();
     m_switching = true;
     if (m_openMenu)
@@ -190,9 +206,15 @@ void MenuBarView::rebuildEntries()
 
     // The open menu stays while its entry does.
     if (m_currentIndex >= 0) {
-        if (size_t(m_currentIndex) >= rows.size() || m_model->menuAt(size_t(m_currentIndex)) != m_openMenu
-            || !m_openMenu || !m_openMenu->isOpen())
+        if (size_t(m_currentIndex) >= rows.size()) {
             close();
+        } else if (m_pendingIndex >= 0) {
+            const MenuBarModel::Row &row = rows[size_t(m_currentIndex)];
+            if (row.kind != MenuBarModel::Kind::Menu || row.id != m_pendingId)
+                close();
+        } else if (m_model->menuAt(size_t(m_currentIndex)) != m_openMenu || !m_openMenu || !m_openMenu->isOpen()) {
+            close();
+        }
     }
     for (size_t i = 0; i < m_entries.size(); ++i)
         m_entries[i]->setChecked(int(i) == m_currentIndex);
@@ -214,9 +236,7 @@ void MenuBarView::open(int index, bool keyboard)
 {
     if (index < 0 || size_t(index) >= m_entries.size())
         return;
-    Entry *entry = m_entries[size_t(index)];
-    ui::Window *window = this->window();
-    if (!window)
+    if (!this->window())
         return;
 
     if (m_host.closePanels)
@@ -237,6 +257,42 @@ void MenuBarView::open(int index, bool keyboard)
     if (m_openMenu && m_openMenu != menu)
         m_openMenu->close();
     m_switching = false;
+    clearPending();
+
+    // Its entries are still on their way: holding the menu open would map an
+    // empty frame with only a dot until they arrive.
+    if (m_model->menuLoadingAt(size_t(index))) {
+        m_currentIndex = index;
+        m_openMenu = nullptr;
+        m_pendingIndex = index;
+        m_pendingId = m_model->rows()[size_t(index)].id;
+        m_pendingKeyboard = keyboard;
+        for (size_t i = 0; i < m_entries.size(); ++i)
+            m_entries[i]->setChecked(int(i) == m_currentIndex);
+        m_model->prepareMenuAt(size_t(index));
+        m_menuWait.start(kMenuWait);
+        return;
+    }
+
+    show(index, keyboard);
+}
+
+void MenuBarView::show(int index, bool keyboard)
+{
+    if (index < 0 || size_t(index) >= m_entries.size())
+        return;
+    Entry *entry = m_entries[size_t(index)];
+    ui::Window *window = this->window();
+    if (!window) {
+        close();
+        return;
+    }
+    ui::Menu *menu = m_model->menuAt(size_t(index));
+    if (!menu) {
+        close();
+        m_model->trigger(size_t(index));
+        return;
+    }
 
     m_currentIndex = index;
     m_openMenu = menu;
@@ -262,8 +318,35 @@ void MenuBarView::open(int index, bool keyboard)
         onMenuClosed();
 }
 
+void MenuBarView::finishPending()
+{
+    const int index = m_pendingIndex;
+    const bool keyboard = m_pendingKeyboard;
+    clearPending();
+    if (index < 0 || size_t(index) >= m_entries.size()) {
+        close();
+        return;
+    }
+    if (size_t(index) >= m_model->rows().size() || m_model->rows()[size_t(index)].kind != MenuBarModel::Kind::Menu) {
+        close();
+        return;
+    }
+    // AboutToShow was already asked; opening only sends "opened".
+    m_model->markMenuPreparedAt(size_t(index));
+    show(index, keyboard);
+}
+
+void MenuBarView::clearPending()
+{
+    m_menuWait.stop();
+    m_pendingIndex = -1;
+    m_pendingId = -1;
+    m_pendingKeyboard = false;
+}
+
 void MenuBarView::close()
 {
+    clearPending();
     ui::Menu *menu = m_openMenu;
     m_currentIndex = -1;
     m_openMenu = nullptr;

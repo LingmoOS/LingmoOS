@@ -104,7 +104,11 @@ GtkMenu::GtkMenu(dbus::Connection *bus, std::string busName, std::string menuPat
         start(exporter, {0});
     }
     for (const auto &[prefix, path] : {std::pair<std::string, std::string>("app", applicationPath),
-                                       std::pair<std::string, std::string>("win", windowPath)}) {
+                                       std::pair<std::string, std::string>("win", windowPath),
+                                       // appmenu-gtk-module exports a converted
+                                       // menubar's "unity" action group at the
+                                       // menubar path itself.
+                                       std::pair<std::string, std::string>("unity", menuPath)}) {
         if (path.empty())
             continue;
         const auto [it, inserted] = m_actionProxies.emplace(
@@ -377,7 +381,12 @@ void GtkMenu::flatten(int exporter, uint32_t group, uint32_t menu, const std::st
         item.id = idFor(itemKey);
         item.parent = parent;
         item.label = stringAttribute(entry.attributes, "label");
-        item.shortcut = shortcutOf(stringAttribute(entry.attributes, "accel"));
+        // GTK's own menu exporter uses "accel"; the appmenu GTK module of
+        // some versions uses "x-canonical-accel".
+        std::string accel = stringAttribute(entry.attributes, "accel");
+        if (accel.empty())
+            accel = stringAttribute(entry.attributes, "x-canonical-accel");
+        item.shortcut = shortcutOf(accel);
         if (const auto icon = entry.attributes.find("icon"); icon != entry.attributes.end())
             item.iconName = iconNameOf(icon->second);
         Target target;

@@ -22,7 +22,8 @@ class Picture;
 class RowIcon : public Lingmo::ui::View
 {
 public:
-    RowIcon(std::string glyph, Lingmo::ui::Color tint, Lingmo::ui::Color accent = {});
+    RowIcon(std::string glyph, Lingmo::ui::Color tint,
+            Lingmo::ui::Color accent = Lingmo::ui::Color {0, 0, 0, 0});
 
     void set(std::string glyph, Lingmo::ui::Color tint);
     // The current sidebar entry draws its tile inverted: white behind the
