@@ -92,6 +92,7 @@ target_link_libraries(${TARGET} PRIVATE
         Lingmo::SDK
         Lingmo::DisplayClient
         lingmo-core-common
+        lingmo-policy-lib
         lingmo-clipboard-backend
         lingmo-idle-backend
         PkgConfig::ServicesSystemd
@@ -106,3 +107,6 @@ install(FILES appearance/gtk/gtk-3.0.css appearance/gtk/gtk-3.0-dark.css
 install(FILES brightness/60-lingmo-ddc.rules DESTINATION lib/udev/rules.d)
 install(FILES brightness/lingmo-ddc.conf DESTINATION lib/modules-load.d)
 install(FILES update/org.lingmo.update.policy DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/polkit-1/actions)
+install(FILES features/crash.conf features/updates.conf
+        DESTINATION /vendor/share/lingmo/policy/features)
+set_target_properties(${TARGET} PROPERTIES INSTALL_RPATH "/vendor/lib")

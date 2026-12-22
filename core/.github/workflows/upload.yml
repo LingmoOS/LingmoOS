@@ -1,6 +1,7 @@
 name: Upload to OBS
 
-permissions: write-all
+permissions:
+  contents: read
 
 on:
   push:
@@ -35,6 +36,7 @@ jobs:
           mv ../*.dsc ../*.tar.* src-tar-output/
 
       - name: Upload
+        if: github.event_name != 'pull_request'
         uses: LingmoOS/action-upload-to-obs@0.0.4
         with:
           remove-old-sources: true

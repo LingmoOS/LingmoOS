@@ -1,3 +1,61 @@
+lingmo-core (5.2.0+lingmo5u1) unstable; urgency=medium
+
+  * Add the initial group policy implementation: GPO store, definition and
+    feature manifest catalog, effective resolution with enforced links and
+    conflict reports, transactions and rollback, PolicyKit-authorized
+    org.lingmo.Policy D-Bus service, lingmo-policy CLI, and the
+    liblingmo-policy FeatureGate client API for component feature switches.
+  * Add snapshot directory watching with automatic reload and change
+    notifications to FeatureGate.
+  * Register and enforce the first component features in lingmo-services:
+    crash dialogs (org.lingmo.feature.crash.dialogs) and automatic update
+    checks (org.lingmo.feature.updates.automatic), with feature manifests
+    installed under /vendor/share/lingmo/policy/features.
+  * Add the initial lingmo-policy-ui graphical manager, showing computer and
+    user policies, GPOs, component feature switches and the policy report;
+    its hidden desktop entry installs under /vendor/share/applications.
+  * Install policy components under /vendor, with systemd, D-Bus and
+    PolicyKit integration files in the standard system directories.
+  * Cover the store, D-Bus service and FeatureGate with unit and private-bus
+    integration tests.
+
+ -- Lingmo OS Team <team@lingmo.org>  Mon, 21 Dec 2026 13:50:00 +0800
+
+lingmo-core (5.1.6+lingmo5u1) unstable; urgency=medium
+
+  * Install the Registry desktop entry under /system/utils instead of the
+    application launcher directory, so it does not appear in the launcher
+    or on the desktop.
+
+ -- Lingmo OS Team <team@lingmo.org>  Mon, 21 Dec 2026 13:15:00 +0800
+
+lingmo-core (5.1.5+lingmo5u1) unstable; urgency=medium
+
+  * Add keyboard shortcuts and global-menu shortcut metadata to Registry,
+    clear its selection after a failed read, and cover global-menu
+    registration, actions, updates and registrar restarts with a
+    private-bus integration test.
+
+ -- Lingmo OS Team <team@lingmo.org>  Mon, 21 Dec 2026 13:15:00 +0800
+
+lingmo-core (5.1.4+lingmo5u1) unstable; urgency=medium
+
+  * Add a standalone Registry desktop application with an application
+    launcher, file browser and editor for /etc configuration files.
+  * Keep registry path resolution inside /etc, prune old transaction
+    snapshots, remove a snapshot after rollback, and invalidate pending
+    save/rollback replies when the service restarts.
+  * Install the translated Registry desktop entry and document that reads
+    require PolicyKit authorization too.
+
+ -- Lingmo OS Team <team@lingmo.org>  Sun, 20 Dec 2026 04:30:00 +0800
+
+lingmo-core (5.1.3+lingmo5u1) unstable; urgency=medium
+
+  * Add a PolicyKit-authorized D-Bus registry backend and CLI for /etc files.
+
+ -- Lingmo OS Team <team@lingmo.org>  Sun, 20 Dec 2026 03:24:46 +0800
+
 lingmo-core (5.1.2+lingmo5u1) unstable; urgency=medium
 
   * Bump version for the coordinated workspace release.

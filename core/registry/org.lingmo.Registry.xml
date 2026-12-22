@@ -1,0 +1,23 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<node>
+  <interface name="org.lingmo.Registry">
+    <method name="ListFiles">
+      <arg name="paths" type="as" direction="out"/>
+    </method>
+    <method name="ReadFile">
+      <arg name="path" type="s" direction="in"/>
+      <arg name="contents" type="ay" direction="out"/>
+      <arg name="resolvedPath" type="s" direction="out"/>
+    </method>
+    <method name="WriteFile">
+      <arg name="path" type="s" direction="in"/>
+      <arg name="resolvedPath" type="s" direction="in"/>
+      <arg name="expectedContents" type="ay" direction="in"/>
+      <arg name="contents" type="ay" direction="in"/>
+      <arg name="transactionId" type="s" direction="out"/>
+    </method>
+    <method name="Rollback">
+      <arg name="transactionId" type="s" direction="in"/>
+    </method>
+  </interface>
+</node>

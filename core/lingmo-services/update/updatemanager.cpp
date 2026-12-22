@@ -16,6 +16,7 @@
 #include "base/i18n.h"
 #include "base/json.h"
 #include "base/locale.h"
+#include "features/features.h"
 #include "log.h"
 #include "notification.h"
 
@@ -146,13 +147,44 @@ UpdateManager::UpdateManager(Settings &settings, dbus::Connection *session)
 
     m_timer.setSingleShot(true);
     m_timer.onTimeout = [this] { startCheck(true); };
+    if (Lingmo::Base::EventLoop *eventLoop = Lingmo::Base::EventLoop::current())
+        m_loop = eventLoop->handle();
+    const Lingmo::Base::LoopHandle loop = m_loop;
+    std::weak_ptr<char> alive = m_alive;
+    m_featureChanged = Lingmo::Policy::FeatureGate::instance().onChanged(
+            [this, loop, alive](const std::string &id) {
+                if (id != services_features::kUpdateAutoCheck || alive.expired())
+                    return;
+                loop.post([this, alive] {
+                    if (alive.expired())
+                        return;
+                    onFeaturePolicyChanged();
+                });
+            });
     scheduleNextCheck();
 }
 
 UpdateManager::~UpdateManager()
 {
+    m_featureChanged.cancel();
+    m_alive.reset();
     if (m_notification)
         m_notification->close();
+}
+
+bool UpdateManager::automaticChecksAllowed() const
+{
+    return Lingmo::Policy::FeatureGate::instance().isEnabled(services_features::kUpdateAutoCheck);
+}
+
+void UpdateManager::onFeaturePolicyChanged()
+{
+    if (!automaticChecksAllowed()) {
+        m_timer.stop();
+        return;
+    }
+    if (m_autoCheck)
+        scheduleNextCheck();
 }
 
 bool UpdateManager::publish()
@@ -219,6 +251,10 @@ void UpdateManager::checkForUpdate()
 
 void UpdateManager::startCheck(bool automatic)
 {
+    // A policy-disabled automatic check never starts; manual checks still
+    // work and a disabled user preference stays respected.
+    if (automatic && (!m_autoCheck || !automaticChecksAllowed()))
+        return;
     // Once an upgrade has completed, only a restart clears the prompt; a
     // scheduled or manual check must not turn it back into "up to date".
     if (m_state == Checking || m_state == Upgrading || m_state == RestartRequired)
@@ -284,6 +320,8 @@ void UpdateManager::setChannel(int channel)
 
 void UpdateManager::setAutoCheck(bool enabled)
 {
+    if (enabled && !automaticChecksAllowed())
+        return;
     if (m_autoCheck == enabled)
         return;
     m_autoCheck = enabled;
@@ -326,7 +364,8 @@ void UpdateManager::setCheckTime(int hour, int minute)
 void UpdateManager::scheduleNextCheck()
 {
     m_timer.stop();
-    if (!m_autoCheck || m_state == RestartRequired || m_state == Upgrading)
+    if (!m_autoCheck || !automaticChecksAllowed() || m_state == RestartRequired ||
+        m_state == Upgrading)
         return;
 
     std::chrono::nanoseconds delay;

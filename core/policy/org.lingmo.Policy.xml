@@ -1,0 +1,93 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<node>
+  <interface name="org.lingmo.Policy">
+    <method name="ListGPOs">
+      <arg name="gpos" type="a{sa{sv}}" direction="out"/>
+    </method>
+    <method name="GetGPO">
+      <arg name="id" type="s" direction="in"/>
+      <arg name="json" type="s" direction="out"/>
+    </method>
+    <method name="CreateGPO">
+      <arg name="name" type="s" direction="in"/>
+      <arg name="id" type="s" direction="out"/>
+    </method>
+    <method name="DeleteGPO">
+      <arg name="id" type="s" direction="in"/>
+    </method>
+    <method name="SetGPOEnabled">
+      <arg name="id" type="s" direction="in"/>
+      <arg name="enabled" type="b" direction="in"/>
+    </method>
+    <method name="SetGPOHalfEnabled">
+      <arg name="id" type="s" direction="in"/>
+      <arg name="half" type="s" direction="in"/>
+      <arg name="enabled" type="b" direction="in"/>
+    </method>
+    <method name="SetPolicy">
+      <arg name="gpoId" type="s" direction="in"/>
+      <arg name="target" type="s" direction="in"/>
+      <arg name="key" type="s" direction="in"/>
+      <arg name="value" type="s" direction="in"/>
+    </method>
+    <method name="UnsetPolicy">
+      <arg name="gpoId" type="s" direction="in"/>
+      <arg name="target" type="s" direction="in"/>
+      <arg name="key" type="s" direction="in"/>
+    </method>
+    <method name="GetAssignments">
+      <arg name="target" type="s" direction="in"/>
+      <arg name="assignments" type="a(sb)" direction="out"/>
+    </method>
+    <method name="SetAssignments">
+      <arg name="target" type="s" direction="in"/>
+      <arg name="assignments" type="a(sb)" direction="in"/>
+    </method>
+    <method name="ListFeatures">
+      <arg name="features" type="a{sa{sv}}" direction="out"/>
+    </method>
+    <method name="GetFeatureStates">
+      <arg name="target" type="s" direction="in"/>
+      <arg name="features" type="a{sa{sv}}" direction="out"/>
+    </method>
+    <method name="GetEffective">
+      <arg name="target" type="s" direction="in"/>
+      <arg name="policies" type="a{sa{sv}}" direction="out"/>
+    </method>
+    <method name="SetFeaturePolicy">
+      <arg name="featureId" type="s" direction="in"/>
+      <arg name="target" type="s" direction="in"/>
+      <arg name="state" type="s" direction="in"/>
+    </method>
+    <method name="Refresh">
+      <arg name="revision" type="t" direction="out"/>
+    </method>
+    <method name="GetRevision">
+      <arg name="revision" type="t" direction="out"/>
+    </method>
+    <method name="GetReport">
+      <arg name="target" type="s" direction="in"/>
+      <arg name="json" type="s" direction="out"/>
+    </method>
+    <method name="ListTransactions">
+      <arg name="transactions" type="as" direction="out"/>
+    </method>
+    <method name="Rollback">
+      <arg name="transactionId" type="s" direction="in"/>
+    </method>
+    <signal name="Changed">
+      <arg name="scope" type="s"/>
+      <arg name="target" type="s"/>
+    </signal>
+    <signal name="GPOChanged">
+      <arg name="id" type="s"/>
+    </signal>
+    <signal name="FeatureChanged">
+      <arg name="id" type="s"/>
+      <arg name="state" type="s"/>
+      <arg name="source" type="s"/>
+      <arg name="activation" type="s"/>
+    </signal>
+  </interface>
+</node>

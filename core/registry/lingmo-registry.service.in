@@ -1,0 +1,16 @@
+[Unit]
+Description=Lingmo system configuration registry
+
+[Service]
+Type=dbus
+BusName=org.lingmo.Registry
+ExecStart=@REGISTRY_EXECUTABLE@
+User=root
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/etc /var/lib/lingmo-registry
+StateDirectory=lingmo-registry
+StateDirectoryMode=0700
+Restart=on-failure

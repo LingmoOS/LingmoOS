@@ -5,8 +5,10 @@
 #include "crashmanager.h"
 #include "coredumpjournal.h"
 #include "crashdialog.h"
+#include "features/features.h"
 
 #include <filesystem>
+#include <vector>
 
 #include "base/application_registry.h"
 #include "base/desktop_entry.h"
@@ -69,12 +71,44 @@ CrashManager::CrashManager(std::function<std::string()> fixedFont)
         onCoredump(dump);
     }))
 {
+    if (EventLoop *eventLoop = EventLoop::current())
+        m_loop = eventLoop->handle();
+    const LoopHandle loop = m_loop;
+    std::weak_ptr<char> alive = m_alive;
+    m_featureChanged = Lingmo::Policy::FeatureGate::instance().onChanged(
+            [this, loop, alive](const std::string &id) {
+                if (id != services_features::kCrashDialogs || alive.expired())
+                    return;
+                loop.post([this, alive] {
+                    if (alive.expired())
+                        return;
+                    if (!Lingmo::Policy::FeatureGate::instance()
+                                 .isEnabled(services_features::kCrashDialogs))
+                        closeDialogs();
+                });
+            });
 }
 
-CrashManager::~CrashManager() = default;
+CrashManager::~CrashManager()
+{
+    m_featureChanged.cancel();
+    m_alive.reset();
+}
+
+void CrashManager::closeDialogs()
+{
+    std::vector<CrashDialog *> dialogs;
+    dialogs.reserve(m_dialogs.size());
+    for (auto &[key, dialog] : m_dialogs)
+        dialogs.push_back(dialog.get());
+    for (CrashDialog *dialog : dialogs)
+        dialog->close();
+}
 
 void CrashManager::onCoredump(const Coredump &dump)
 {
+    if (!Lingmo::Policy::FeatureGate::instance().isEnabled(services_features::kCrashDialogs))
+        return;
     const std::string appId = dump.applicationId();
     if (!appId.empty()) {
         if (!applicationEnded(dump))

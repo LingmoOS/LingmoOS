@@ -103,6 +103,7 @@ protected:
     std::vector<std::unique_ptr<compositor::Surface>> surfaces;
     std::vector<std::unique_ptr<ShellSurface>> shells;
     std::vector<std::unique_ptr<Recorder>> recorders;
+    std::vector<std::shared_ptr<compositor::Buffer>> buffers;
     std::shared_ptr<compositor::ShmPool> pool = testsupport::makePool(8 << 20);
 
     void SetUp() override
@@ -162,6 +163,7 @@ protected:
     {
         auto buffer = pool->createBuffer(size, 0, size.width() * 4, render::PixelFormat::Bgrx8888,
                                          nullptr);
+        buffers.push_back(buffer);
         surface->attach(buffer, {});
         surface->damage(base::Rect(base::Point(), size));
     }

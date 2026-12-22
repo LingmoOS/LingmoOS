@@ -32,8 +32,21 @@ bool WmShadowControllerDelegate::shouldShowShadowForWindow(const Window *window)
     if (window->isPopup() && !window->isDecorated() && window->hasClientInputMargin())
         return false;
 
-    if (window->isPopup())
-        return true;
+    if (window->isPopup()) {
+        const auto *surface = window->rootSurface();
+        if (!surface)
+            return true;
+        // A menu or tooltip that describes its body through the blur or shape
+        // protocols has its shadow cast from that body, whatever the buffer
+        // covers around it.
+        if (!surface->bodyShape().isEmpty() || !surface->backgroundBlurShape().isEmpty()
+            || (!surface->backgroundBlurRect().isEmpty() && surface->backgroundBlurRadius() > 0))
+            return true;
+        // A translucent popup that declares neither its body nor its exterior
+        // draws its own shadow in the transparent room around its content. A
+        // shadow around the whole buffer would frame that room as a rectangle.
+        return surface->isFullyOpaque();
+    }
 
     switch (window->role()) {
     case WindowRole::Normal:

@@ -1,0 +1,19 @@
+[Unit]
+Description=Lingmo group policy service
+After=dbus.service
+
+[Service]
+Type=dbus
+BusName=org.lingmo.Policy
+ExecStart=@POLICY_DAEMON@
+User=root
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/lingmo/policy /var/lib/lingmo-policy /run/lingmo-policy
+StateDirectory=lingmo-policy
+StateDirectoryMode=0700
+RuntimeDirectory=lingmo-policy
+RuntimeDirectoryMode=0755
+Restart=on-failure

@@ -43,11 +43,12 @@
 #include "wm/window.h"
 #include "wm/window_manager.h"
 #include "wm/window_state.h"
+#include "wm/window_visual_controller.h"
 #include "wm/wm_shadow_controller_delegate.h"
 
 using namespace Lingmo;
 using namespace Lingmo::Wm;
-using Lingmo::decoration::Corners;
+using decoration::Corners;
 
 namespace {
 
@@ -110,6 +111,7 @@ protected:
     std::vector<std::unique_ptr<compositor::Surface>> surfaces;
     std::vector<std::unique_ptr<ShellSurface>> shells;
     std::vector<std::unique_ptr<Recorder>> recorders;
+    std::vector<std::shared_ptr<compositor::Buffer>> buffers;
     std::shared_ptr<compositor::ShmPool> pool = testsupport::makePool(8 << 20);
 
     void SetUp() override
@@ -126,10 +128,11 @@ protected:
         controller.reset();
     }
 
-    void attach(compositor::Surface *surface, const base::Size &size)
+    void attach(compositor::Surface *surface, const base::Size &size,
+                render::PixelFormat format = render::PixelFormat::Bgrx8888)
     {
-        auto buffer = pool->createBuffer(size, 0, size.width() * 4, render::PixelFormat::Bgrx8888,
-                                         nullptr);
+        auto buffer = pool->createBuffer(size, 0, size.width() * 4, format, nullptr);
+        buffers.push_back(buffer);
         surface->attach(buffer, {});
         surface->damage(base::Rect(base::Point(), size));
     }
@@ -368,6 +371,53 @@ TEST_F(ShadowControllerTest, PopupWithInputMarginDrawsItsOwnShadow)
     popup->rootSurface()->commit();
     EXPECT_FALSE(window->hasClientInputMargin());
     EXPECT_EQ(elevationOf(window), ShadowElevation::MenuOrTooltip);
+}
+
+// A translucent popup whose buffer carries its own shadow in transparent
+// margins declares no geometry, shape or input margin. Framing the whole
+// buffer would show that margin as a rectangle around the menu.
+TEST_F(ShadowControllerTest, TranslucentPopupWithoutBodyDeclarationDrawsItsOwnShadow)
+{
+    ShellSurface *parent = makeToplevel({400, 300}, false);
+    surfaces.push_back(compositor.createSurface());
+    shells.push_back(std::make_unique<ShellSurface>(&manager, surfaces.back().get()));
+    ShellSurface *popup = shells.back().get();
+    ASSERT_TRUE(popup->setPopup(parent, base::Rect(10, 20, 160, 120)));
+    popup->setGeometry(base::Rect(0, 0, 160, 120));
+    attach(popup->rootSurface(), {160, 120}, render::PixelFormat::Rgba8888);
+    popup->rootSurface()->commit();
+    Window *window = popup->window();
+    ASSERT_TRUE(window);
+    EXPECT_EQ(elevationOf(window), ShadowElevation::None);
+
+    // Describing the body brings the compositor shadow back.
+    ui::Path body;
+    body.addRoundedRect(ui::RectF {20, 20, 120, 80}, 10, 10);
+    popup->rootSurface()->setBodyShape(body);
+    popup->rootSurface()->commit();
+    EXPECT_EQ(elevationOf(window), ShadowElevation::MenuOrTooltip);
+}
+
+// A popup that declares window geometry around its own shadow margins has the
+// same exterior as a CSD toplevel: no compositor shadow, and its shape is the
+// declared body rather than the whole buffer.
+TEST_F(ShadowControllerTest, PopupWindowGeometryExcludesClientShadowMargins)
+{
+    ShellSurface *parent = makeToplevel({400, 300}, false);
+    surfaces.push_back(compositor.createSurface());
+    shells.push_back(std::make_unique<ShellSurface>(&manager, surfaces.back().get()));
+    ShellSurface *popup = shells.back().get();
+    ASSERT_TRUE(popup->setPopup(parent, base::Rect(10, 20, 120, 100)));
+    popup->setGeometry(base::Rect(20, 10, 120, 100));
+    attach(popup->rootSurface(), {160, 120}, render::PixelFormat::Rgba8888);
+    popup->rootSurface()->commit();
+    Window *window = popup->window();
+    ASSERT_TRUE(window);
+    EXPECT_EQ(window->clientExteriorInsets(), (Insets {20, 10, 20, 10}));
+    EXPECT_TRUE(window->hasClientExteriorDecoration());
+    EXPECT_EQ(elevationOf(window), ShadowElevation::None);
+    EXPECT_EQ(WindowVisualController::evaluate(*window).shape.bounds,
+              base::RectF(0, 0, 120, 100));
 }
 
 // When the compositor drew the frame it owns the space around it, whatever the

@@ -52,6 +52,12 @@ WindowVisualController::evaluate(const Window &window, const decoration::WindowV
         // Menus and shell panels describe their rounded body through the blur request.
         const auto *surface = window.rootSurface();
         const base::Point origin = state.surfaceOrigin;
+        // A popup's declared window geometry excludes whatever the client draws
+        // outside its body; the shape follows the geometry, not the buffer.
+        const auto exterior = window.clientExteriorInsets();
+        if (!exterior.isNull())
+            state.shape.bounds = state.shape.bounds.adjusted(
+                    exterior.left, exterior.top, -exterior.right, -exterior.bottom);
         const ui::Path path = surface ? surface->backgroundBlurShape() : ui::Path();
         if (!path.isEmpty()) {
             state.outlinePath = path.translated(origin.x(), origin.y());

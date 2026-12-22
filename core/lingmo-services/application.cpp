@@ -10,7 +10,9 @@
 #include "brightness/brightnessmanager.h"
 #include "clipboard/clipboard.h"
 #include "crash/crashmanager.h"
+#include "features/features.h"
 #include "locale/language.h"
+#include "lingmo-policy/feature_gate.h"
 #include "nightlight/nightlight.h"
 #include "permissions/permissionmanager.h"
 #include "idle/waylandidle.h"
@@ -41,6 +43,19 @@ ServicesApplication::ServicesApplication()
     , m_system(dbus::Connection::system())
     , m_settings(paths::lingmoConfig("services"))
 {
+    auto &policyGate = Lingmo::Policy::FeatureGate::instance();
+    policyGate.registerFeature({services_features::kCrashDialogs, "crash", "Crash dialogs",
+                                "Show a dialog when an application or session process crashes",
+                                Lingmo::Policy::FeatureScope::Computer,
+                                Lingmo::Policy::FeatureState::Enabled,
+                                Lingmo::Policy::FeatureActivation::Live, {}, {}});
+    policyGate.registerFeature({services_features::kUpdateAutoCheck, "updates",
+                                "Automatic update checks",
+                                "Periodically check for system updates and show notifications",
+                                Lingmo::Policy::FeatureScope::Computer,
+                                Lingmo::Policy::FeatureState::Enabled,
+                                Lingmo::Policy::FeatureActivation::Live, {}, {}});
+
     m_idle = std::make_unique<WaylandIdle>();
     m_themeManager = std::make_unique<ThemeManager>(m_settings, m_session, m_system);
     m_brightnessManager = std::make_unique<BrightnessManager>(m_session, m_system);

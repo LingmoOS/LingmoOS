@@ -9,10 +9,12 @@
 #include <vector>
 
 #include "base/dbus.h"
+#include "base/event_loop.h"
 #include "base/process.h"
 #include "base/settings.h"
 #include "base/signal.h"
 #include "base/timer.h"
+#include "lingmo-policy/feature_gate.h"
 
 class Notification;
 
@@ -105,6 +107,8 @@ private:
     void startCheck(bool automatic);
     void scheduleNextCheck();
     void saveSchedule();
+    bool automaticChecksAllowed() const;
+    void onFeaturePolicyChanged();
 
     // The one notification the service keeps, from "updates available"
     // through progress to the restart prompt.
@@ -151,6 +155,9 @@ private:
     Lingmo::Base::Timer m_timer;
     std::unique_ptr<Notification> m_notification;
     Lingmo::Base::Subscription m_notificationAction;
+    Lingmo::Base::LoopHandle m_loop;
+    std::shared_ptr<char> m_alive = std::make_shared<char>();
+    Lingmo::Policy::Subscription m_featureChanged;
 
     Channel m_channel  = Stable;
     State   m_state    = Idle;

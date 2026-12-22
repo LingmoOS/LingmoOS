@@ -5,6 +5,8 @@
 #pragma once
 
 #include "coredump.h"
+#include "base/event_loop.h"
+#include "lingmo-policy/feature_gate.h"
 
 #include <functional>
 #include <map>
@@ -28,9 +30,13 @@ public:
 
 private:
     void onCoredump(const Coredump &dump);
+    void closeDialogs();
     CrashDialog *dialogFor(const std::string &key, bool application, const std::string &id);
 
     std::function<std::string()> m_fixedFont;
     std::unique_ptr<CoredumpJournal> m_journal;
     std::map<std::string, std::unique_ptr<CrashDialog>> m_dialogs;
+    Lingmo::Base::LoopHandle m_loop;
+    std::shared_ptr<char> m_alive = std::make_shared<char>();
+    Lingmo::Policy::Subscription m_featureChanged;
 };
