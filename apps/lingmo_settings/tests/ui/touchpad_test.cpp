@@ -115,11 +115,16 @@ TEST_F(TouchpadTest, PageFollowsWhatThePadCanDo)
     settingsWindow.switchToPage("touchpad");
     window.grab();
 
-    // Both cards, the second without the secondary click row.
-    EXPECT_EQ(settings::testing::windowRect(window, "touchpad:device").height, 3 * 44);
+    // The hero, then both cards, the second without the secondary click row.
+    const RectF hero = settings::testing::windowRect(window, "touchpad:hero");
+    EXPECT_EQ(hero.x, 270);
+    EXPECT_EQ(hero.y, 72);
+    const RectF device = settings::testing::windowRect(window, "touchpad:device");
+    EXPECT_GT(device.y, hero.y + hero.height);
+    EXPECT_EQ(device.height, 3 * 48);
     const RectF gestures = settings::testing::windowRect(window, "touchpad:gestures");
-    EXPECT_EQ(gestures.y, 56 + 3 * 44 + 24);
-    EXPECT_EQ(gestures.height, 3 * 44 + 2 * 52);
+    EXPECT_GT(gestures.y, device.y + device.height);
+    EXPECT_EQ(gestures.height, 3 * 48 + 2 * 52);
     EXPECT_TRUE(settings::testing::isHidden(window, "touchpad:secondaryClick"));
     // Tap and drag needs tapping on.
     EXPECT_FALSE(settings::testing::findView(window.contentView(), "touchpad:tapDragging")->isEnabled());

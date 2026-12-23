@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 LingmoOS Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <csignal>
 #include <cstdlib>
 #include <string>
 #include <unistd.h>
@@ -15,6 +16,7 @@
 #include "testutil.h"
 
 using Lingmo::Base::EventLoop;
+using Lingmo::CompositorProcess;
 using SessionTest::runUntil;
 
 static QString selfPath()
@@ -35,7 +37,7 @@ static void track(CompositorProcess &process, Counts &counts)
 {
     process.onReady  = [&counts] { ++counts.ready; };
     process.onFailed = [&counts](const QString &) { ++counts.failed; };
-    process.onExited = [&counts](int) { ++counts.exited; };
+    process.onExited = [&counts](int, bool) { ++counts.exited; };
 }
 
 TEST(SessionLifecycle, readyAndStop)
@@ -95,6 +97,30 @@ TEST(SessionLifecycle, timeout)
     EXPECT_FALSE(process.isReady());
 }
 
+TEST(SessionLifecycle, reportsCrashSignal)
+{
+    EventLoop loop;
+    setenv("SESSION_TEST_CHILD", "segv", 1);
+    CompositorProcess process;
+    int ready = 0;
+    int exited = 0;
+    int signal = 0;
+    bool crashed = false;
+    process.onReady = [&ready] { ++ready; };
+    process.onExited = [&](int code, bool wasCrash) {
+        ++exited;
+        signal = code;
+        crashed = wasCrash;
+    };
+    process.start(selfPath(), QStringLiteral("test-socket"),
+                  QStringLiteral("test-control"));
+    ASSERT_TRUE(runUntil(loop, [&] { return ready == 1; }));
+    ASSERT_TRUE(runUntil(loop, [&] { return exited == 1; }));
+    EXPECT_TRUE(crashed);
+    EXPECT_EQ(signal, SIGSEGV);
+    process.stop();
+}
+
 TEST(SessionLifecycle, missingExecutable)
 {
     EventLoop loop;
@@ -121,11 +147,15 @@ static int runChild(const std::string &mode, int argc, char **argv)
         && (arguments.at(7) != "--xwayland-ready-file"
             || arguments.at(8) != "/test-ready.json"))
         return 4;
-    if (mode == "ready" || mode == "xwayland") {
+    if (mode == "ready" || mode == "xwayland" || mode == "segv") {
         const int fd = std::atoi(arguments.at(4).c_str());
         if (write(fd, "R", 1) != 1)
             return 3;
         close(fd);
+    }
+    if (mode == "segv") {
+        raise(SIGSEGV);
+        return 5;
     }
     for (;;)
         pause();

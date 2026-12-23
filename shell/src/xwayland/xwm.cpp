@@ -485,16 +485,34 @@ base::Region Xwm::regionFromX(const base::Region &region) const
     return result;
 }
 
+void Xwm::setCursorStyle(const std::string &theme, int size)
+{
+    const std::string resolved = theme.empty() ? "default" : theme;
+    const int resolvedSize = std::clamp(size, 16, 64);
+    if (resolved == m_cursorTheme && resolvedSize == m_cursorSize)
+        return;
+    m_cursorTheme = resolved;
+    m_cursorSize = resolvedSize;
+    if (m_ready) {
+        publishDpi();
+        xcb_flush(m_connection);
+    }
+}
+
 // X11 clients scale themselves: Qt and Xft read Xft.dpi, GTK reads XSETTINGS.
 // The values follow gsd-xsettings: GTK takes an integer window scale and keeps
 // any fraction as a larger font DPI.
 void Xwm::publishDpi()
 {
     const int dpi = base::roundToInt(96 * m_scale);
+    // X11 pixels are device pixels here, so the cursor size X11 clients
+    // rasterise at carries the output scale the compositor draws its own at.
+    const int cursorSize = std::max(1, base::roundToInt(m_cursorSize * m_scale));
+    const std::string cursorTheme = m_cursorTheme;
     reply(xcb_get_property(m_connection, 0, m_root, XCB_ATOM_RESOURCE_MANAGER, XCB_ATOM_STRING, 0,
                            65536)
                   .sequence,
-          [this, dpi](void *p) {
+          [this, dpi, cursorSize, cursorTheme](void *p) {
               auto *r = static_cast<xcb_get_property_reply_t *>(p);
               std::vector<std::string> lines;
               if (r && r->type == XCB_ATOM_STRING && r->format == 8) {
@@ -502,11 +520,15 @@ void Xwm::publishDpi()
                           static_cast<const char *>(xcb_get_property_value(r)),
                           size_t(xcb_get_property_value_length(r)));
                   for (const std::string_view line : base::strings::splitViews(resources, '\n')) {
-                      if (!line.empty() && !line.starts_with("Xft.dpi:"))
+                      if (!line.empty() && !line.starts_with("Xft.dpi:")
+                          && !line.starts_with("Xcursor.theme:")
+                          && !line.starts_with("Xcursor.size:"))
                           lines.emplace_back(line);
                   }
               }
               lines.push_back("Xft.dpi:\t" + std::to_string(dpi));
+              lines.push_back("Xcursor.theme:\t" + cursorTheme);
+              lines.push_back("Xcursor.size:\t" + std::to_string(cursorSize));
               const std::string value = base::strings::join(lines, "\n") + '\n';
               xcb_change_property(m_connection, XCB_PROP_MODE_REPLACE, m_root,
                                   XCB_ATOM_RESOURCE_MANAGER, XCB_ATOM_STRING, 8, value.size(),

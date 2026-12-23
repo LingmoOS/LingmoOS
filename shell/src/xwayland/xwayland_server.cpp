@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <algorithm>
 #include <cmath>
 #include <fcntl.h>
 #include <filesystem>
@@ -315,6 +316,7 @@ bool XwaylandServer::launch()
     };
     m_xwm = std::make_unique<Xwm>(m_manager, m_association.get());
     m_xwm->setScale(m_scale);
+    m_xwm->setCursorStyle(m_cursorTheme, m_cursorSize);
     m_xwm->setPingTimeout(m_options.pingTimeoutMs);
     m_xwm->setWindowLimit(m_options.windowLimit);
     m_xwm->initialized = [this](bool ok) {
@@ -380,9 +382,10 @@ bool XwaylandServer::spawn(const std::vector<std::string>& arguments,
     environment.push_back("WAYLAND_SOCKET=" + std::to_string(waylandSocket));
     // X11 cursor themes are rasterized before Xwayland applies its client
     // scale. Keep the physical cursor size aligned with the compositor's
-    // logical 24px pointer so XWayland clients do not switch to a tiny cursor
-    // when the output is scaled.
-    environment.push_back("XCURSOR_SIZE=" + std::to_string(std::max(1, int(std::lround(24 * m_scale)))));
+    // logical pointer: the theme and size the session chose, times the scale.
+    environment.push_back("XCURSOR_THEME=" + m_cursorTheme);
+    environment.push_back("XCURSOR_SIZE="
+            + std::to_string(std::max(1, int(std::lround(m_cursorSize * m_scale)))));
     std::vector<char*> argv {const_cast<char*>(program.c_str())};
     for (const std::string& argument : arguments)
         argv.push_back(const_cast<char*>(argument.c_str()));
@@ -596,6 +599,18 @@ void XwaylandServer::fail(const std::string& error)
     stop();
     if (failure)
         failure(error);
+}
+
+void XwaylandServer::setCursorStyle(const std::string &theme, int size)
+{
+    const std::string resolved = theme.empty() ? "default" : theme;
+    const int resolvedSize = std::clamp(size, 16, 64);
+    if (resolved == m_cursorTheme && resolvedSize == m_cursorSize)
+        return;
+    m_cursorTheme = resolved;
+    m_cursorSize = resolvedSize;
+    if (m_xwm)
+        m_xwm->setCursorStyle(m_cursorTheme, m_cursorSize);
 }
 
 void XwaylandServer::setScale(double scale)

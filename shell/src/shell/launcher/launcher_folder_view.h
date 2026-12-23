@@ -15,6 +15,7 @@
 #include "base/timer.h"
 #include "shell/launcher/launcher_metrics.h"
 #include "shell/launcher/launcher_tween.h"
+#include "ui/path.h"
 #include "ui/scroller.h"
 #include "ui/view.h"
 
@@ -69,6 +70,13 @@ public:
     ui::TextField *nameField() const;
     // The name and the dots ink against the folder card's themed surface.
     void updateInk();
+    // The card's corner radius, shared by its outline, fill and the
+    // compositor's blur mask so the three never differ at the corners.
+    double panelRadius() const;
+    bool isCompact() const;
+    // The card's outline in view coordinates: the same rounded shape the
+    // painter strokes and the compositor masks the blur with.
+    ui::Path panelShape(const ui::RectF &rect) const;
 
     LauncherCell *cell(const std::string &id) const;
     // In the view's coordinates.

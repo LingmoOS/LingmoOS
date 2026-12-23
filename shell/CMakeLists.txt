@@ -960,6 +960,8 @@ set_target_properties(lingmo-wayland-globals PROPERTIES POSITION_INDEPENDENT_COD
 
 add_executable(lingmo-aurora
     src/main.cpp
+    src/crash/crash_report.cpp
+    src/crash/crash_report.h
     src/core/compositor_options.cpp
     src/core/compositor_options.h
     src/core/computer_control_environment.cpp
@@ -967,6 +969,7 @@ add_executable(lingmo-aurora
     src/core/compositor_shell.cpp
     src/core/compositor_shell.h
 )
+target_link_options(lingmo-aurora PRIVATE -rdynamic)
 target_link_libraries(lingmo-aurora PRIVATE lingmo-display-runtime
     lingmo-auth lingmo-switcher lingmo-shell lingmo-wayland-globals lingmo-headless)
 # The portal backend streams outputs to PipeWire through the capture globals and
@@ -985,6 +988,12 @@ target_link_libraries(lingmo-aurora
 pkg_check_modules(WaylandCaptureClient REQUIRED IMPORTED_TARGET wayland-client)
 add_executable(lingmo-screenshot src/tools/screenshot.cpp)
 target_link_libraries(lingmo-screenshot PRIVATE PkgConfig::WaylandCaptureClient Lingmo::SDKBase)
+
+add_executable(lingmo-crash-screen
+    src/crash/crash_screen.cpp
+)
+target_link_libraries(lingmo-crash-screen PRIVATE PkgConfig::Libdrm PkgConfig::Libseat
+    PkgConfig::TitleText)
 
 add_executable(lingmo-displayctl src/tools/displayctl.cpp)
 target_link_libraries(lingmo-displayctl PRIVATE lingmo-display-ipc Lingmo::SDKBase)
@@ -1016,7 +1025,11 @@ if(LINGMO_ENABLE_XWAYLAND)
         DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/lingmo-aurora)
 endif()
 
-install(TARGETS lingmo-aurora lingmo-displayctl lingmo-screenshot RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS lingmo-aurora lingmo-crash-screen lingmo-displayctl lingmo-screenshot RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+# Boot-time recovery copy: lingmo-dm restores /usr/bin/lingmo-aurora from here
+# when the program is missing or no longer executable.
+install(PROGRAMS $<TARGET_FILE:lingmo-aurora>
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/lingmo-aurora RENAME lingmo-aurora.recovery)
 install(FILES src/version.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/lingmo-aurora)
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/aurora-version" "${PROJECT_VERSION}\n")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/aurora-version"

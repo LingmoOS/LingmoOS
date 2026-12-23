@@ -5,9 +5,12 @@
 #include "processmanager.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <climits>
+#include <csignal>
 #include <cstdlib>
 #include <filesystem>
+#include <fcntl.h>
 #include <unistd.h>
 
 #include <systemd/sd-bus.h>
@@ -44,6 +47,10 @@ using Lingmo::I18n::tr;
 // greeter from the same path. Anything else here makes the session exit before
 // the compositor is up, which reads as a login that bounces back to the DM.
 static constexpr char kAurora[] = "/usr/bin/lingmo-aurora";
+static constexpr char kCrashScreen[] = "/usr/bin/lingmo-crash-screen";
+// The blue screen stays up long enough to read the stop code and error before
+// the compositor is started again.
+static constexpr int kCrashScreenHoldMs = 5000;
 
 namespace Lingmo {
 
@@ -58,6 +65,91 @@ static QString environmentValue(const char *name, const char *fallback = "")
     const char *value = std::getenv(name);
     return value && *value ? QString::fromLocal8Bit(value)
                            : QString::fromLocal8Bit(fallback);
+}
+
+static QString crashHandlerReportPath()
+{
+    const QString runtime = environmentValue("XDG_RUNTIME_DIR");
+    if (!runtime.isEmpty())
+        return runtime + QStringLiteral("/lingmo-aurora-crash.txt");
+    return QStringLiteral("/tmp/lingmo-aurora-crash-%1.txt")
+            .arg(QString::number(::getuid()));
+}
+
+static QString crashScreenReportPath()
+{
+    const QString runtime = environmentValue("XDG_RUNTIME_DIR");
+    if (!runtime.isEmpty())
+        return runtime + QStringLiteral("/lingmo-crash-screen.txt");
+    return QStringLiteral("/tmp/lingmo-crash-screen-%1.txt")
+            .arg(QString::number(::getuid()));
+}
+
+static std::string readWholeFile(const QString &path, size_t limit = 32 * 1024)
+{
+    const int fd = ::open(path.toLocal8Bit().constData(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return {};
+    std::string content;
+    char buffer[4096];
+    while (content.size() < limit) {
+        const ssize_t count = ::read(fd, buffer, std::min(sizeof(buffer), limit - content.size()));
+        if (count > 0) {
+            content.append(buffer, size_t(count));
+            continue;
+        }
+        if (count < 0 && errno == EINTR)
+            continue;
+        break;
+    }
+    ::close(fd);
+    return content;
+}
+
+static bool writeWholeFile(const QString &path, const std::string &content)
+{
+    const int fd = ::open(path.toLocal8Bit().constData(),
+                          O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0)
+        return false;
+    size_t written = 0;
+    while (written < content.size()) {
+        const ssize_t count = ::write(fd, content.data() + written, content.size() - written);
+        if (count > 0) {
+            written += size_t(count);
+            continue;
+        }
+        if (count < 0 && errno == EINTR)
+            continue;
+        ::close(fd);
+        return false;
+    }
+    return ::close(fd) == 0;
+}
+
+static QString describeCompositorExit(int code, bool crashed)
+{
+    if (!crashed) {
+        if (code == 0)
+            return QStringLiteral("The compositor exited unexpectedly with code 0.");
+        return QStringLiteral("The compositor exited with code %1.").arg(code);
+    }
+    switch (code) {
+    case SIGSEGV:
+        return QStringLiteral("Segmentation fault (SIGSEGV, signal %1).").arg(code);
+    case SIGBUS:
+        return QStringLiteral("Bus error (SIGBUS, signal %1).").arg(code);
+    case SIGABRT:
+        return QStringLiteral("Aborted (SIGABRT, signal %1).").arg(code);
+    case SIGFPE:
+        return QStringLiteral("Floating-point exception (SIGFPE, signal %1).").arg(code);
+    case SIGILL:
+        return QStringLiteral("Illegal instruction (SIGILL, signal %1).").arg(code);
+    case SIGKILL:
+        return QStringLiteral("Killed (SIGKILL, signal %1).").arg(code);
+    default:
+        return QStringLiteral("Terminated by signal %1.").arg(code);
+    }
 }
 
 // Split a desktop Exec= line at whitespace, with double-quote grouping.
@@ -99,12 +191,16 @@ static QStringList splitCommand(const QString &command)
 }
 
 SessionProcessManager::SessionProcessManager()
-    : m_compositorProcess(std::make_unique<CompositorProcess>())
+    : m_compositorRestart(std::make_unique<RestartPolicy>(
+          QStringLiteral("lingmo-aurora"), [this] { restartCompositor(); },
+          RestartPolicy::Limits {5, 30000, kCrashScreenHoldMs, 2000}))
+    , m_compositorProcess(std::make_unique<CompositorProcess>())
     , m_shellConnection(std::make_unique<ShellConnection>())
     , m_shellProcess(std::make_unique<ShellProcess>())
     , m_shellRestart(std::make_unique<RestartPolicy>(
           QStringLiteral("lingmo-filemanager"), [this] { startShell(); }))
 {
+    m_crashScreenProcess.setOutputForwarded(true);
     m_shellProcess->onFinished = [this](int code, bool crashed) {
         onShellFinished(code, crashed);
     };
@@ -118,6 +214,7 @@ SessionProcessManager::SessionProcessManager()
 SessionProcessManager::~SessionProcessManager()
 {
     stopShellAndDaemons();
+    stopCrashScreen();
     m_compositorProcess->stop();
 }
 
@@ -146,17 +243,143 @@ void SessionProcessManager::start()
     };
     m_compositorProcess->onFailed = [this](const QString &reason) {
         LM_CRITICAL(sessionLog()) << reason;
-        stopShellAndDaemons();
-        base::EventLoop::current()->quit(1);
+        showCompositorCrashScreen(QStringLiteral("COMPOSITOR_STARTUP_FAILED"), reason);
+        stopForCompositorRestart();
+        m_compositorRestart->exited(1, true);
+        if (m_compositorRestart->hasGivenUp()) {
+            stopShellAndDaemons();
+            base::EventLoop::current()->quit(1);
+        }
     };
-    // A compositor that dies takes the graphical session with it.
-    m_compositorProcess->onExited = [this](int code) {
-        stopShellAndDaemons();
-        base::EventLoop::current()->quit(code);
+    // The compositor is the session's drawing surface, not its owner: one that
+    // dies is restarted, so a crashed or hung application that took the
+    // compositor with it does not log the user out. Repeated failures within
+    // the restart budget still end the session, as before. While the restart
+    // is pending the blue crash screen takes over the displays and shows what
+    // the compositor reported.
+    m_compositorProcess->onExited = [this](int code, bool crashed) {
+        if (m_loggingOut)
+            return;
+        const QString error = describeCompositorExit(code, crashed);
+        LM_WARNING(sessionLog()) << "Compositor exited unexpectedly:" << error
+                                 << "- restarting the desktop";
+        showCompositorCrashScreen(
+                crashed ? QStringLiteral("COMPOSITOR_CRASHED")
+                        : QStringLiteral("COMPOSITOR_EXITED"),
+                error);
+        stopForCompositorRestart();
+        m_compositorRestart->exited(code, crashed);
+        if (m_compositorRestart->hasGivenUp()) {
+            stopShellAndDaemons();
+            base::EventLoop::current()->quit(1);
+        }
     };
+    startCompositor();
+}
+
+void SessionProcessManager::startCompositor()
+{
+    if (m_loggingOut)
+        return;
+    // Release the displays from the crash screen before the compositor tries
+    // to take its DRM master, and drop the report of the previous failure.
+    stopCrashScreen();
+    ::unlink(crashHandlerReportPath().toLocal8Bit().constData());
+    m_compositorRestart->started();
     m_compositorProcess->start(kAurora, m_waylandSocket,
                                m_controlSocket, 15000,
                                m_xwaylandEnvironment->readinessFile());
+}
+
+void SessionProcessManager::showCompositorCrashScreen(const QString &stopCode,
+                                                        const QString &error)
+{
+    if (m_loggingOut)
+        return;
+    // Stop a previous crash screen before writing its replacement: stopping
+    // clears the report file it was started with.
+    stopCrashScreen();
+
+    QString report = QStringLiteral("Stop code: ") + stopCode
+            + QStringLiteral("\nWhat failed: lingmo-aurora\n");
+    const std::string details = readWholeFile(crashHandlerReportPath());
+    if (!details.empty()) {
+        report += QLatin1Char('\n');
+        report += QString::fromStdString(details);
+    } else {
+        report += QStringLiteral("\nError: ") + error
+                + QStringLiteral("\n\nNo diagnostic report was written by the compositor.\n");
+    }
+
+    if (!writeWholeFile(crashScreenReportPath(), report.toStdString())) {
+        LM_WARNING(sessionLog()) << "Could not write the crash screen report";
+        return;
+    }
+    if (!startWithOwnJournalStream(m_crashScreenProcess, QString::fromLatin1(kCrashScreen),
+                                   QStringList {QStringLiteral("--report"),
+                                                crashScreenReportPath()})) {
+        LM_WARNING(sessionLog()) << "Could not start" << kCrashScreen;
+    }
+}
+
+void SessionProcessManager::stopCrashScreen()
+{
+    if (m_crashScreenProcess.isRunning()) {
+        m_crashScreenProcess.terminate();
+        if (!m_crashScreenProcess.waitForFinished(1500ms)) {
+            m_crashScreenProcess.kill();
+            m_crashScreenProcess.waitForFinished(1000ms);
+        }
+    }
+    ::unlink(crashScreenReportPath().toLocal8Bit().constData());
+}
+
+void SessionProcessManager::stopDesktopRestarts()
+{
+    m_shellRestart->stop();
+    for (auto &[program, restart] : m_restartPolicies)
+        restart->stop();
+}
+
+void SessionProcessManager::stopForCompositorRestart()
+{
+    // Everything the dead compositor served is gone with its Wayland socket:
+    // stop the shell and daemons bound to it and rebuild their managers for
+    // the next start instead of letting their restart timers fire against a
+    // control socket nobody listens on.
+    stopDesktopRestarts();
+    m_autostartTimer.stop();
+    m_shellProcess->stop();
+    stopProcesses(m_coreProcesses);
+    m_coreProcesses.clear();
+    m_restartPolicies.clear();
+    m_shellRestart = std::make_unique<RestartPolicy>(
+            QStringLiteral("lingmo-filemanager"), [this] { startShell(); });
+    m_shellConnection = std::make_unique<ShellConnection>();
+    m_servicesWatch = {};
+    m_publishers.clear();
+    m_compositorReady = false;
+    m_desktopStarted = false;
+    m_xwaylandEnvironment->reset();
+    unsetenv("DISPLAY");
+    unsetenv("XAUTHORITY");
+}
+
+void SessionProcessManager::restartCompositor()
+{
+    if (m_loggingOut)
+        return;
+    // A crashed compositor leaves its socket file behind; the next one cannot
+    // bind the same name while it is there. The readiness file of the old
+    // XWayland would otherwise be taken for the new session's.
+    const QString runtimeDir = environmentValue("XDG_RUNTIME_DIR", "/tmp");
+    const QString socketPath = runtimeDir + QLatin1Char('/') + m_waylandSocket;
+    ::unlink(socketPath.toLocal8Bit().constData());
+    ::unlink((socketPath + QStringLiteral(".lock")).toLocal8Bit().constData());
+    const QString readiness = m_xwaylandEnvironment->readinessFile();
+    if (!readiness.isEmpty())
+        ::unlink(readiness.toLocal8Bit().constData());
+    startCompositor();
 }
 
 void SessionProcessManager::publishXwaylandEnvironment(bool startDesktop)
@@ -358,6 +581,7 @@ void SessionProcessManager::leave()
 {
     m_loggingOut = true;
     stopRestarts();
+    stopCrashScreen();
 
     // Under lingmo-dm the login screen comes up on its own VT first.
     bool switched = false;
@@ -384,6 +608,7 @@ void SessionProcessManager::endSession(bool behindLoginScreen)
 {
     m_loggingOut = true;
     stopRestarts();
+    stopCrashScreen();
 
     if (!runtime::quitAll()) {
         for (const std::string &appId : runtime::runningApplications())
@@ -476,9 +701,8 @@ void SessionProcessManager::startCoreProcess(const QString &program,
 
 void SessionProcessManager::stopRestarts()
 {
-    m_shellRestart->stop();
-    for (auto &[program, restart] : m_restartPolicies)
-        restart->stop();
+    m_compositorRestart->stop();
+    stopDesktopRestarts();
 }
 
 void SessionProcessManager::loadAutoStartProcess()

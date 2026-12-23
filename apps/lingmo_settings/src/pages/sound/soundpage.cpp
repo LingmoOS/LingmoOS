@@ -18,12 +18,16 @@
 #include "ui/button.h"
 #include "ui/icon.h"
 #include "ui/label.h"
+#include "ui/painter.h"
 #include "ui/cell_layout.h"
 #include "ui/segmented_control.h"
 #include "ui/theme.h"
 #include "widgets/card.h"
+#include "widgets/hero.h"
 #include "widgets/listrow.h"
 #include "widgets/metrics.h"
+#include "widgets/rowicon.h"
+#include "widgets/sections.h"
 #include "widgets/sliderrow.h"
 #include "window/page.h"
 #include "window/pagelist.h"
@@ -34,6 +38,7 @@ using namespace Lingmo::ui;
 using Lingmo::i18n::format;
 using Lingmo::i18n::tr;
 using Lingmo::i18n::trc;
+using Lingmo::i18n::trn;
 
 namespace settings {
 
@@ -116,6 +121,13 @@ public:
         : m_device(std::move(device))
     {
         setName("device-" + std::to_string(m_device->index()));
+        const std::string type = deviceType(*m_device);
+        const Color tint = type == tr("Bluetooth") ? accent::blue
+                : type == "USB" ? accent::purple
+                : type == "HDMI" ? accent::orange
+                : type == tr("Virtual") ? accent::grey
+                : accent::green;
+        setLeading<RowIcon>("sound.svg", tint);
         m_type = addContent<SecondaryLabel>();
         m_check = addContent<TrailingIcon>("check", 18);
         update();
@@ -153,9 +165,14 @@ public:
         , m_inputs(AudioObject::Source, m_backend)
         , m_monitor(m_backend)
     {
-        auto* eventCard = content()->addChild<Card>(Card::Style::List);
+        buildHero();
+
+        Section* effects = content()->addChild<Section>(tr("Sound effects"));
+        effects->setName("sound:effects");
+        auto* eventCard = effects->addChild<Card>(Card::Style::List);
         m_eventSounds = eventCard->addChild<SwitchRow>(tr("System event sounds"));
         m_eventSounds->setName("event-sounds");
+        m_eventSounds->setLeading<RowIcon>("sound.svg", accent::blue);
         m_eventSounds->setEnabled(false);
         m_eventSounds->onToggled = [this](bool enabled) {
             m_soundChange = m_sounds.callAsync("setEnabled", [this](const base::dbus::Reply&) {
@@ -189,8 +206,10 @@ public:
         Button* dismiss = m_errorCard->addChild<Button>(tr("Dismiss"));
         dismiss->onClicked = [this] { setOperationError({}); };
 
-        ColumnLayout* devices = content()->addChild<ColumnLayout>();
-        devices->setSpacing(metrics::l);
+        Section* devicesSection = content()->addChild<Section>(tr("Devices"));
+        devicesSection->setName("sound:devices-section");
+        ColumnLayout* devices = devicesSection->addChild<ColumnLayout>();
+        devices->setSpacing(metrics::cardSpacing);
         devices->setLayoutHints({.fillWidth = true});
         m_tabs = devices->addChild<SegmentedControl>(std::vector<std::string>{tr("Output"), tr("Input")});
         m_tabs->setName("tabs");
@@ -259,6 +278,55 @@ public:
     }
 
 private:
+    void buildHero()
+    {
+        m_hero = content()->addChild<HeroCard>();
+        m_hero->setName("sound:hero");
+
+        RowLayout* row = m_hero->addChild<RowLayout>();
+        row->setSpacing(metrics::l);
+        row->setLayoutHints({.fillWidth = true});
+
+        m_preview = row->addChild<GlyphTile>("sound.svg", accent::blue, 56);
+        m_preview->setName("sound:preview");
+        m_preview->setLayoutHints({.verticalAlignment = Alignment::Center});
+
+        ColumnLayout* text = row->addChild<ColumnLayout>();
+        text->setSpacing(metrics::xs);
+        text->setLayoutHints({.fillWidth = true, .verticalAlignment = Alignment::Center});
+
+        m_eyebrow = text->addChild<Label>();
+        m_eyebrow->setFontSize(metrics::points(9));
+        m_eyebrow->setColor(ColorId::DisabledText);
+        m_eyebrow->setLayoutHints({.fillWidth = true});
+
+        m_deviceTitle = text->addChild<Label>();
+        m_deviceTitle->setName("sound:hero-title");
+        m_deviceTitle->setFontSize(metrics::points(15));
+        m_deviceTitle->setWeight(700);
+        m_deviceTitle->setElide(Label::Elide::Right);
+        m_deviceTitle->setLayoutHints({.fillWidth = true});
+
+        m_deviceSubtitle = text->addChild<Label>();
+        m_deviceSubtitle->setName("sound:hero-subtitle");
+        m_deviceSubtitle->setFontSize(metrics::points(9));
+        m_deviceSubtitle->setColor(ColorId::DisabledText);
+        m_deviceSubtitle->setElide(Label::Elide::Right);
+        m_deviceSubtitle->setLayoutHints({.fillWidth = true});
+
+        RowLayout* chips = text->addChild<RowLayout>();
+        chips->setSpacing(metrics::s);
+        chips->setLayoutHints({.fillWidth = true, .margins = {0, metrics::xs, 0, 0}});
+        m_volumeChip = chips->addChild<HeroChip>();
+        m_volumeChip->setName("sound:chip-volume");
+        m_typeChip = chips->addChild<HeroChip>();
+        m_typeChip->setName("sound:chip-type");
+        m_typeChip->setTone(accent::purple);
+        m_countChip = chips->addChild<HeroChip>();
+        m_countChip->setName("sound:chip-count");
+        m_countChip->setTone(accent::green);
+    }
+
     void refreshSounds()
     {
         m_soundRead = m_sounds.getPropertyAsync("enabled", [this](const base::dbus::Reply& reply) {
@@ -333,6 +401,27 @@ private:
         m_inputLevel->setVisible(inputs && input);
         m_monitor.setTarget(inputs ? input : nullptr);
         updateMeter();
+
+        const auto& active = inputs ? input : output;
+        const bool hasDevice = active != nullptr;
+        m_eyebrow->setText(inputs ? tr("Audio input") : tr("Audio output"));
+        m_deviceTitle->setText(hasDevice ? active->displayName()
+                                         : (inputs ? tr("No input devices") : tr("No output devices")));
+        m_deviceSubtitle->setText(hasDevice ? deviceType(*active) : tr("Select a device to use"));
+        if (hasDevice && active->hasVolume()) {
+            m_volumeChip->setVisible(true);
+            m_volumeChip->setText(active->muted()
+                                          ? tr("Muted")
+                                          : format(tr("{percent}%"), {{"percent", std::to_string(int(std::lround(active->volume() * 100)))}}));
+            m_volumeChip->setTone(active->muted() ? accent::red : accent::blue);
+        } else {
+            m_volumeChip->setVisible(false);
+        }
+        m_typeChip->setVisible(hasDevice);
+        m_typeChip->setText(hasDevice ? deviceType(*active) : std::string());
+        const size_t count = size_t(model().count());
+        m_countChip->setText(trn("{n} device", "{n} devices", count));
+        m_countChip->setTone(count > 0 ? accent::green : Theme::current().disabledText.lighter(1.6));
     }
 
     void updateMeter()
@@ -355,6 +444,14 @@ private:
     AudioModel m_inputs;
     VolumeMonitor m_monitor;
     std::string m_operationError;
+    HeroCard* m_hero = nullptr;
+    GlyphTile* m_preview = nullptr;
+    Label* m_eyebrow = nullptr;
+    Label* m_deviceTitle = nullptr;
+    Label* m_deviceSubtitle = nullptr;
+    HeroChip* m_volumeChip = nullptr;
+    HeroChip* m_typeChip = nullptr;
+    HeroChip* m_countChip = nullptr;
     Card* m_connecting;
     Card* m_errorCard;
     Label* m_error;

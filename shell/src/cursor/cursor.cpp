@@ -253,9 +253,17 @@ void Cursor::setScale(double scale)
 
 void Cursor::setTheme(const std::string &theme, int size)
 {
+    const std::string resolved = validThemeName(theme) ? theme : "default";
+    const int resolvedSize = std::clamp(size, 16, 64);
     // Preferences reloads on any config write; reprogramming the plane blinks the cursor.
-    if (m_node->setTheme(validThemeName(theme) ? theme : "default", std::clamp(size, 16, 64)))
-        onCursorChanged();
+    if (!m_node->setTheme(resolved, resolvedSize))
+        return;
+    const bool changed = resolved != m_theme || resolvedSize != m_size;
+    m_theme = resolved;
+    m_size = resolvedSize;
+    onCursorChanged();
+    if (changed && onThemeChanged)
+        onThemeChanged();
 }
 
 void Cursor::setSink(render::CursorSink *sink)

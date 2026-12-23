@@ -16,6 +16,8 @@
 #include "shell/launcher/launcher_page_indicator.h"
 #include "shell/launcher/launcher_view.h"
 #include "shell/launcher/launcher_wallpaper.h"
+#include "ui/bubble_shape.h"
+#include "ui/canvas_2d.h"
 #include "ui/keys.h"
 #include "ui/painter.h"
 #include "ui/text_field.h"
@@ -112,17 +114,24 @@ protected:
 
     void paint(ui::Painter &painter) override
     {
-        // The folder is its own card, not a hole in the launcher: an opaque
-        // themed surface with a hairline rim.  A translucent surface let the
-        // window behind the launcher (for example the initial-setup page) show
-        // through the card, so nothing behind it must bleed into the folder.
         const ui::RectF bounds = localRect();
-        const double radius = std::max(16.0, double(jsRound(m_owner->m_metrics.iconSize * 0.3)));
-        ui::Color surface = ui::Theme::current().background;
-        surface.a = 255;
-        painter.drawRoundedRect(bounds, {radius, 0, ui::Corners::Continuous}, surface);
-        painter.strokeRoundedRect(bounds.adjusted(0.5, 0.5, -0.5, -0.5), radius - 0.5,
-                                  launcherInkOn(surface, 0.10), 1);
+        const ui::Theme &theme = ui::Theme::current();
+        if (m_owner->isCompact() || !m_owner->panelOpaque()) {
+            // Efficient mode, or the open/close fade before the hole is cut:
+            // the card is an opaque themed surface of the same outline.
+            ui::Color surface = theme.background;
+            surface.a = 255;
+            painter.drawRoundedRect(bounds, {m_owner->panelRadius(), 0, ui::Corners::Continuous}, surface);
+            painter.strokeRoundedRect(bounds.adjusted(0.5, 0.5, -0.5, -0.5), m_owner->panelRadius() - 0.5,
+                                      launcherInkOn(surface, 0.10), 1);
+            return;
+        }
+        // Open in normal mode: the compositor draws glass behind the card
+        // through the hole LauncherFolderView clears, so the card itself only
+        // carries its rim; an opaque fill here would cover the glass again.
+        const ui::Color rim = theme.darkMode ? ui::Color {255, 255, 255, 255}.withAlpha(0.14)
+                                             : ui::Color {0, 0, 0, 255}.withAlpha(0.08);
+        painter.strokePath(m_owner->panelShape(bounds), rim, 1.0);
     }
 
 private:
@@ -241,12 +250,14 @@ void LauncherFolderView::setProgress(double progress)
     setOpacity(progress);
     // The blur belongs to an open folder, not to whatever the progress last
     // was: a closed overlay must not leave a blurred panel behind the pages.
-    if (m_view->folderBlurChanged)
-        m_view->folderBlurChanged(panelRect(), !m_folder.empty() && !m_detached && progress > 0);
+    const ui::RectF panel = panelRect();
+    if (m_view->folderBlurChanged) {
+        const bool active = !m_folder.empty() && !m_detached && progress > 0;
+        m_view->folderBlurChanged(panel, panelRadius(), active ? panelShape(panel) : ui::Path {}, active);
+    }
     // The hole the blur needs is also a window onto the launcher behind it:
     // once the panel is opaque, the app grid must not show through it.
     m_view->setPagesSuppressed(!m_folder.empty() && !m_detached && progress >= 1);
-    const ui::RectF panel = panelRect();
     if (panel.width <= 0)
         return;
     // Scale the panel from the origin cell rect towards its full size.
@@ -451,6 +462,27 @@ double LauncherFolderView::nameHeight() const
 double LauncherFolderView::titleHeight() const
 {
     return nameHeight() + nameGap();
+}
+
+bool LauncherFolderView::isCompact() const
+{
+    return m_view->m_compact;
+}
+
+double LauncherFolderView::panelRadius() const
+{
+    return std::max(16.0, double(jsRound(m_metrics.iconSize * 0.3)));
+}
+
+ui::Path LauncherFolderView::panelShape(const ui::RectF &rect) const
+{
+    ui::BubbleShape shape;
+    shape.width = rect.width;
+    shape.height = rect.height;
+    shape.radius = panelRadius();
+    shape.continuousCorners = true;
+    shape.arrowEdge = ui::BubbleShape::Edge::None;
+    return shape.path().translated(rect.x, rect.y);
 }
 
 ui::RectF LauncherFolderView::panelRect() const
@@ -739,12 +771,12 @@ void LauncherFolderView::paint(ui::Painter &painter)
         return;
 
     // Draw the wallpaper or its solid fallback, then dim it. While the panel
-    // is fully opaque the panel rectangle is left transparent, mirroring the
-    // hole LauncherView cuts beneath it, so the compositor's local blur shows
-    // through and the panel reads as frosted glass instead of flat wallpaper.
-    const auto drawBackground = [this, &painter, &bounds](const ui::RectF &clip) {
-        painter.save();
-        painter.clip(clip);
+    // is fully opaque the card's rounded outline is cleared out of that
+    // background, mirroring the glass mask the compositor blurs behind it.
+    // Clearing the exact rounded shape (not its bounding rectangle) keeps the
+    // wallpaper and dimming under the corners, so nothing beneath leaks out
+    // there as glyph fragments.
+    const auto drawBackground = [this, &painter, &bounds]() {
         if (!m_wallpaper.isPicture()) {
             painter.fillRect(bounds, m_wallpaper.backdropColor());
         } else if (m_wallpaper.image().isNull()) {
@@ -753,21 +785,18 @@ void LauncherFolderView::paint(ui::Painter &painter)
             painter.drawImage(m_wallpaper.image(), bounds);
         }
         painter.fillRect(bounds, ui::Color{0, 0, 0, 38});
-        painter.restore();
     };
 
     if (!isOpen() || !panelOpaque()) {
-        drawBackground(bounds);
+        drawBackground();
         return;
     }
 
     const ui::RectF panel = panelRect();
-    const double right = panel.right();
-    const double bottom = panel.bottom();
-    drawBackground({0, 0, bounds.width, std::max(0.0, panel.y)});
-    drawBackground({0, bottom, bounds.width, std::max(0.0, bounds.height - bottom)});
-    drawBackground({0, panel.y, std::max(0.0, panel.x), panel.height});
-    drawBackground({right, panel.y, std::max(0.0, bounds.width - right), panel.height});
+    drawBackground();
+    ui::Canvas2D canvas(painter);
+    canvas.clipToPath(panelShape(panel));
+    canvas.clearRect(bounds);
 }
 
 void LauncherFolderView::pointerPress(const ui::PointerEvent &event)

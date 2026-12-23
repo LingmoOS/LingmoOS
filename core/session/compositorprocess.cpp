@@ -26,10 +26,15 @@ CompositorProcess::CompositorProcess()
         closeReadyPipe();
         if (m_stopping || m_failed)
             return;
-        if (!m_ready)
-            fail(QStringLiteral("Compositor exited before becoming ready"));
-        else if (onExited)
-            onExited(crashed ? 1 : code);
+        if (!m_ready) {
+            fail(crashed
+                 ? QStringLiteral("Compositor was terminated by signal %1 before becoming ready")
+                           .arg(code)
+                 : QStringLiteral("Compositor exited with code %1 before becoming ready")
+                           .arg(code));
+        } else if (onExited) {
+            onExited(code, crashed);
+        }
     };
 }
 

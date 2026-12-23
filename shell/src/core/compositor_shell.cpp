@@ -243,6 +243,14 @@ CompositorShell::CompositorShell(const CompositorOptions &options)
     m_compositor.setInputMethodContainer(m_inputMethodContainer);
     m_seat.setDragIconContainer(m_dragIconContainer);
     m_seat.setCursorContainer(m_clientCursorContainer);
+#ifdef LINGMO_ENABLE_XWAYLAND
+    // XWayland and X11 clients follow the cursor theme and size the compositor
+    // draws with, including after a settings change.
+    m_cursor.onThemeChanged = [this] {
+        if (m_xwayland)
+            m_xwayland->setCursorStyle(m_cursor.theme(), m_cursor.size());
+    };
+#endif
     m_windowManager.setDisplayManager(&m_displayManager);
     m_windowManager.setFrameProvider(&m_decorationProvider);
     m_windowManager.setVisualStyle(m_decorationTheme.visualStyle());
@@ -977,6 +985,7 @@ void CompositorShell::initXwayland()
         if (scale <= 0)
             scale = m_compositor.outputScale().value();
         m_xwayland->setScale(scale);
+        m_xwayland->setCursorStyle(m_cursor.theme(), m_cursor.size());
         xwayland::XwaylandServer::Options options;
         options.software = m_options.xwaylandSoftware;
         options.readinessFile = m_options.xwaylandReadyFile;

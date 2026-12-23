@@ -42,6 +42,7 @@ add_library(settings-ui OBJECT
     src/widgets/card.cpp
     src/widgets/colors.cpp
     src/widgets/formdialog.cpp
+    src/widgets/hero.cpp
     src/widgets/iconbutton.cpp
     src/widgets/imageselectionitem.cpp
     src/widgets/listrow.cpp

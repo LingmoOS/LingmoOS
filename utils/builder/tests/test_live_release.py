@@ -24,6 +24,11 @@ class LiveRelease(unittest.TestCase):
         old=(SOURCE/"scripts/lingmo-config/common/includes.chroot_after_packages/usr/lib/live/config/1165-create-installer-shortcut").read_text()
         self.assertNotIn("cp /usr/share/applications/install-lingmo.desktop",old)
 
+    def test_ssh_server_is_disabled_by_default(self):
+        hook=(SOURCE/"scripts/lingmo-config/common/hooks/live/lingmo-hacks.chroot").read_text()
+        self.assertIn("systemctl disable ssh.service",hook)
+        self.assertIn("rm -f /etc/systemd/system/multi-user.target.wants/ssh.service",hook)
+
     def test_live_only_autostart(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);cmdline=root/"cmdline";installer=root/"installer";log=root/"started"

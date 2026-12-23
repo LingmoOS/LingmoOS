@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: lingmo-settings\n"
 "Report-Msgid-Bugs-To: https://github.com/LingmoOS\n"
-"POT-Creation-Date: 2026-12-23 03:48+0800\n"
+"POT-Creation-Date: 2026-12-23 12:06+0800\n"
 "PO-Revision-Date: 2026-12-23 03:06+0800\n"
 "Last-Translator: \n"
 "Language-Team: \n"
@@ -31,6 +31,7 @@ msgid "{minutes} minutes"
 msgstr "{minutes} 分钟"
 
 #: src/pages/about/aboutinfo.cpp src/pages/about/aboutpage.cpp
+#: src/pages/display/displaypage.cpp
 msgid "Unknown"
 msgstr "未知"
 
@@ -137,7 +138,7 @@ msgstr "无法修改计算机名称。"
 msgid "System details"
 msgstr "系统详细信息"
 
-#: src/pages/about/aboutpage.cpp
+#: src/pages/about/aboutpage.cpp src/pages/touchpad/touchpadpage.cpp
 msgid "Device"
 msgstr "设备"
 
@@ -556,7 +557,7 @@ msgstr "较差"
 
 #. TRANSLATORS: a percentage, such as "92%".
 #: src/pages/battery/batterypage.cpp src/pages/display/displaypage.cpp
-#: src/pages/network/common/detailsdialog.cpp
+#: src/pages/network/common/detailsdialog.cpp src/pages/sound/soundpage.cpp
 #, python-brace-format
 msgid "{percent}%"
 msgstr "{percent}%"
@@ -793,6 +794,10 @@ msgid "Date & Time"
 msgstr "日期与时间"
 
 #: src/pages/datetime/datetimepage.cpp
+msgid "Time settings"
+msgstr "时间设置"
+
+#: src/pages/datetime/datetimepage.cpp
 msgid "Auto sync"
 msgstr "自动同步"
 
@@ -807,6 +812,22 @@ msgstr "时区"
 #: src/pages/datetime/datetimepage.cpp
 msgid "Unable to use auto sync. Please ensure your NTP service is installed."
 msgstr "无法使用自动同步。请确认已安装 NTP 服务。"
+
+#: src/pages/datetime/datetimepage.cpp
+msgid "Local time"
+msgstr "本地时间"
+
+#: src/pages/datetime/datetimepage.cpp
+msgid "12-hour time"
+msgstr "12 小时制"
+
+#: src/pages/datetime/datetimepage.cpp
+msgid "Auto sync on"
+msgstr "自动同步已开启"
+
+#: src/pages/datetime/datetimepage.cpp
+msgid "Auto sync off"
+msgstr "自动同步已关闭"
 
 #: src/pages/datetime/timezonedialog.cpp
 msgid "Search city or country"
@@ -921,10 +942,6 @@ msgid "Desktop Widgets"
 msgstr "桌面小组件"
 
 #: src/pages/desktopwidgets/desktopwidgetspage.cpp
-msgid "Choose from twelve widgets, select a size, and place them on your desktop or in Notification Center."
-msgstr "从十二种小组件中选择尺寸，添加到桌面或通知中心。"
-
-#: src/pages/desktopwidgets/desktopwidgetspage.cpp
 msgid "Widget appearance"
 msgstr "小组件外观"
 
@@ -939,6 +956,10 @@ msgstr "在通知中心显示小组件"
 #: src/pages/desktopwidgets/desktopwidgetspage.cpp
 msgid "Automatic uses monochrome when another window is active. Editing widgets restores color. Hidden widgets keep their layout and content."
 msgstr "其他窗口处于活动状态时，自动使用单色；编辑小组件时恢复全彩。隐藏小组件会保留布局和内容。"
+
+#: src/pages/desktopwidgets/desktopwidgetspage.cpp
+msgid "Weather"
+msgstr "天气"
 
 #: src/pages/desktopwidgets/desktopwidgetspage.cpp
 msgid "Weather city"
@@ -988,10 +1009,54 @@ msgstr "通知中心使用独立的小组件布局，更改将在下次打开时
 msgid "The weather card looks the city up with Open-Meteo. A widget's place is saved for the display it is on; right-click a card to remove it or change its size."
 msgstr "天气卡片使用 Open-Meteo 查询城市。小组件位置按显示器分别保存；右键卡片可移除或调整大小。"
 
+#: src/pages/desktopwidgets/desktopwidgetspage.cpp src/window/pagelist.cpp
+msgid "Desktop"
+msgstr "桌面"
+
+#: src/pages/desktopwidgets/desktopwidgetspage.cpp
+msgid "Choose from twelve widgets, select a size, and place them on your desktop or in Notification Center."
+msgstr "从十二种小组件中选择尺寸，添加到桌面或通知中心。"
+
+#: src/pages/desktopwidgets/desktopwidgetspage.cpp
+msgid "Shown on desktop"
+msgstr "在桌面显示"
+
+#: src/pages/desktopwidgets/desktopwidgetspage.cpp
+msgid "Hidden on desktop"
+msgstr "已在桌面隐藏"
+
+#: src/pages/desktopwidgets/desktopwidgetspage.cpp
+msgid "In Notification Center"
+msgstr "在通知中心显示"
+
+#: src/pages/desktopwidgets/desktopwidgetspage.cpp
+msgid "Not in Notification Center"
+msgstr "不在通知中心显示"
+
 #: src/pages/display/displaypage.cpp
 #, python-brace-format
 msgid "{item} (Recommended)"
 msgstr "{item}（推荐）"
+
+#: src/pages/display/displaypage.cpp
+msgid "Current display"
+msgstr "当前显示器"
+
+#: src/pages/display/displaypage.cpp
+msgid "Primary"
+msgstr "主显示器"
+
+#: src/pages/display/displaypage.cpp
+msgid "Screen"
+msgstr "屏幕"
+
+#: src/pages/display/displaypage.cpp src/pages/touchpad/touchpadpage.cpp
+msgid "Enabled"
+msgstr "已启用"
+
+#: src/pages/display/displaypage.cpp src/pages/touchpad/touchpadpage.cpp
+msgid "Disabled"
+msgstr "已禁用"
 
 #: src/pages/display/displaypage.cpp
 msgid "Brightness"
@@ -1019,12 +1084,8 @@ msgid "Normal"
 msgstr "正常"
 
 #: src/pages/display/displaypage.cpp
-msgid "Enabled"
-msgstr "已启用"
-
-#: src/pages/display/displaypage.cpp
-msgid "Primary"
-msgstr "主显示器"
+msgid "Arrangement"
+msgstr "排列"
 
 #: src/pages/display/displaypage.cpp src/pages/dock/dockpage.cpp
 #: src/pages/power/powerpage.cpp
@@ -1083,10 +1144,6 @@ msgstr "从"
 #: src/pages/display/displaypage.cpp
 msgid "To"
 msgstr "到"
-
-#: src/pages/display/displaypage.cpp
-msgid "Screen"
-msgstr "屏幕"
 
 #: src/pages/display/displaypage.cpp
 msgid "Display configuration is unavailable in this session."
@@ -1481,6 +1538,10 @@ msgstr "在输入法之前启动的应用可能需要重启。"
 msgid "Shortcut key"
 msgstr "快捷键"
 
+#: src/pages/keyboard/keyboardpage.cpp
+msgid "Layout and shortcuts"
+msgstr "布局与快捷键"
+
 #: src/pages/keyboard/keyboardpage.cpp src/pages/keyboard/layoutpage.cpp
 msgid "Layout"
 msgstr "布局"
@@ -1503,12 +1564,36 @@ msgid "Repeat rate"
 msgstr "重复速度"
 
 #: src/pages/keyboard/keyboardpage.cpp
+msgid "Input device"
+msgstr "输入设备"
+
+#: src/pages/keyboard/keyboardpage.cpp
 msgid "The key next to the space bar works as Command and the one beside it as Option, on any keyboard: Command+C copies, Command+Tab switches windows, Command+Q quits. The shortcuts can be changed in Keyboard Shortcuts."
 msgstr "在任何键盘上，空格键旁的那颗键相当于 Command，其旁边那颗相当于 Option：Command+C 复制，Command+Tab 切换窗口，Command+Q 退出。可在“键盘快捷键”中更改。"
 
 #: src/pages/keyboard/keyboardpage.cpp
 msgid "Ctrl is the shortcut key and Alt switches windows. The shortcuts can be changed in Keyboard Shortcuts."
 msgstr "Ctrl 是快捷键修饰键，Alt 切换窗口。可在“键盘快捷键”中更改。"
+
+#: src/pages/keyboard/keyboardpage.cpp
+msgid "Command is the shortcut key"
+msgstr "Command 是快捷键"
+
+#: src/pages/keyboard/keyboardpage.cpp
+msgid "Ctrl is the shortcut key"
+msgstr "Ctrl 是快捷键"
+
+#: src/pages/keyboard/keyboardpage.cpp
+msgid "No keyboard service is running"
+msgstr "键盘服务未运行"
+
+#: src/pages/keyboard/keyboardpage.cpp
+msgid "Key repeat on"
+msgstr "按键重复已开启"
+
+#: src/pages/keyboard/keyboardpage.cpp
+msgid "Key repeat off"
+msgstr "按键重复已关闭"
 
 #: src/pages/keyboard/layoutpage.cpp
 msgid "No layouts found"
@@ -1563,12 +1648,12 @@ msgid "Remove language"
 msgstr "移除语言"
 
 #: src/pages/mouse/mousepage.cpp
+msgid "Pointer"
+msgstr "指针"
+
+#: src/pages/mouse/mousepage.cpp
 msgid "Left hand"
 msgstr "左手"
-
-#: src/pages/mouse/mousepage.cpp src/pages/touchpad/touchpadpage.cpp
-msgid "Natural scrolling"
-msgstr "自然滚动"
 
 #: src/pages/mouse/mousepage.cpp
 msgid "Mouse acceleration"
@@ -1579,8 +1664,53 @@ msgid "Pointer speed"
 msgstr "指针速度"
 
 #: src/pages/mouse/mousepage.cpp
+msgid "Scrolling"
+msgstr "滚动"
+
+#: src/pages/mouse/mousepage.cpp src/pages/touchpad/touchpadpage.cpp
+msgid "Natural scrolling"
+msgstr "自然滚动"
+
+#: src/pages/mouse/mousepage.cpp
+msgid "Locate"
+msgstr "定位"
+
+#: src/pages/mouse/mousepage.cpp
 msgid "Shake pointer to locate"
 msgstr "摇动鼠标定位光标"
+
+#: src/pages/mouse/mousepage.cpp
+msgid "Shake the pointer quickly to make it grow and stand out on screen."
+msgstr "快速晃动指针可使其放大并在屏幕上突出显示。"
+
+#: src/pages/mouse/mousepage.cpp src/pages/touchpad/touchpadpage.cpp
+msgid "Pointer device"
+msgstr "指针设备"
+
+#: src/pages/mouse/mousepage.cpp
+msgid "Connected and ready to use"
+msgstr "已连接，可正常使用"
+
+#: src/pages/mouse/mousepage.cpp
+msgid "No mouse is connected"
+msgstr "未连接鼠标"
+
+#: src/pages/mouse/mousepage.cpp
+msgid "Right hand"
+msgstr "右手"
+
+#: src/pages/mouse/mousepage.cpp
+#, python-brace-format
+msgid "Speed {percent}%"
+msgstr "速度 {percent}%"
+
+#: src/pages/mouse/mousepage.cpp
+msgid "Acceleration on"
+msgstr "鼠标加速已开启"
+
+#: src/pages/mouse/mousepage.cpp
+msgid "Acceleration off"
+msgstr "鼠标加速已关闭"
 
 #: src/pages/network/common/detailsdialog.cpp
 msgid "Auto-Join"
@@ -2610,6 +2740,10 @@ msgid "Sound"
 msgstr "声音"
 
 #: src/pages/sound/soundpage.cpp
+msgid "Sound effects"
+msgstr "音效"
+
+#: src/pages/sound/soundpage.cpp
 msgid "System event sounds"
 msgstr "系统事件音效"
 
@@ -2624,6 +2758,10 @@ msgstr "正在连接音频服务…"
 #: src/pages/sound/soundpage.cpp
 msgid "Dismiss"
 msgstr "忽略"
+
+#: src/pages/sound/soundpage.cpp src/window/pagelist.cpp
+msgid "Devices"
+msgstr "设备"
 
 #: src/pages/sound/soundpage.cpp
 msgid "Output"
@@ -2671,6 +2809,28 @@ msgstr "无输入设备"
 #: src/pages/sound/soundpage.cpp
 msgid "No output devices"
 msgstr "无输出设备"
+
+#: src/pages/sound/soundpage.cpp
+msgid "Audio input"
+msgstr "音频输入"
+
+#: src/pages/sound/soundpage.cpp
+msgid "Audio output"
+msgstr "音频输出"
+
+#: src/pages/sound/soundpage.cpp
+msgid "Select a device to use"
+msgstr "选择要使用的设备"
+
+#: src/pages/sound/soundpage.cpp
+msgid "Muted"
+msgstr "已静音"
+
+#: src/pages/sound/soundpage.cpp
+#, python-brace-format
+msgid "{n} device"
+msgid_plural "{n} devices"
+msgstr[0] "{n} 个设备"
 
 #: src/pages/statusbar/statusbarpage.cpp
 msgid "Menu bar background"
@@ -2741,6 +2901,10 @@ msgid "Disable while typing"
 msgstr "打字时禁用"
 
 #: src/pages/touchpad/touchpadpage.cpp
+msgid "Gestures and scrolling"
+msgstr "手势与滚动"
+
+#: src/pages/touchpad/touchpadpage.cpp
 msgid "Tap to click"
 msgstr "轻触以单击"
 
@@ -2763,6 +2927,30 @@ msgstr "按右下角"
 #: src/pages/touchpad/touchpadpage.cpp
 msgid "Scroll speed"
 msgstr "滚动速度"
+
+#: src/pages/touchpad/touchpadpage.cpp
+msgid "Tap and drag needs Tap to click. Secondary click is only shown on pads that support both click methods."
+msgstr "轻触并拖动需要先开启“轻触以单击”。仅支持两种单击方式的触摸板会显示“辅助单击”。"
+
+#: src/pages/touchpad/touchpadpage.cpp
+msgid "Tap, drag and scroll with two or more fingers"
+msgstr "用两根或更多手指轻触、拖动和滚动"
+
+#: src/pages/touchpad/touchpadpage.cpp
+msgid "Touchpad is turned off"
+msgstr "触摸板已关闭"
+
+#: src/pages/touchpad/touchpadpage.cpp
+msgid "No touchpad is connected"
+msgstr "未连接触摸板"
+
+#: src/pages/touchpad/touchpadpage.cpp
+msgid "Tap to click off"
+msgstr "轻触以单击已关闭"
+
+#: src/pages/touchpad/touchpadpage.cpp
+msgid "Natural scrolling off"
+msgstr "自然滚动已关闭"
 
 #: src/pages/touchscreen/touchscreenpage.cpp src/window/pagelist.cpp
 msgid "Touchscreen"
@@ -3048,6 +3236,10 @@ msgid "Show all"
 msgstr "显示全部"
 
 #: src/pages/wallpaper/wallpaperpage.cpp
+msgid "Wallpapers"
+msgstr "壁纸"
+
+#: src/pages/wallpaper/wallpaperpage.cpp
 msgid "Your wallpapers"
 msgstr "您的壁纸"
 
@@ -3060,6 +3252,10 @@ msgid "Colors"
 msgstr "颜色"
 
 #: src/pages/wallpaper/wallpaperpage.cpp
+msgid "Use a plain colour as the desktop background"
+msgstr "使用纯色作为桌面背景"
+
+#: src/pages/wallpaper/wallpaperpage.cpp
 msgid "Choose file…"
 msgstr "选择文件…"
 
@@ -3068,8 +3264,34 @@ msgid "Choose folder…"
 msgstr "选择文件夹…"
 
 #: src/pages/wallpaper/wallpaperpage.cpp
+msgid "Current background"
+msgstr "当前背景"
+
+#: src/pages/wallpaper/wallpaperpage.cpp
 msgid "Add Wallpaper Folder"
 msgstr "添加壁纸文件夹"
+
+#: src/pages/wallpaper/wallpaperpage.cpp
+msgid "Picture"
+msgstr "图片"
+
+#: src/pages/wallpaper/wallpaperpage.cpp
+msgid "Shown on the desktop, the lock screen and the login window"
+msgstr "显示在桌面、锁屏和登录窗口上"
+
+#: src/pages/wallpaper/wallpaperpage.cpp
+msgid "Solid color"
+msgstr "纯色"
+
+#: src/pages/wallpaper/wallpaperpage.cpp
+msgid "No color selected"
+msgstr "未选择颜色"
+
+#: src/pages/wallpaper/wallpaperpage.cpp
+#, python-brace-format
+msgid "{n} wallpaper"
+msgid_plural "{n} wallpapers"
+msgstr[0] "{n} 张壁纸"
 
 #: src/widgets/searchfield.cpp src/window/sidebar.cpp
 msgid "Search"
@@ -3096,10 +3318,6 @@ msgid "VPN, proxy, hotspot, tethering, internet"
 msgstr "VPN, 代理, 热点, 共享网络, 互联网"
 
 #: src/window/pagelist.cpp
-msgid "Desktop"
-msgstr "桌面"
-
-#: src/window/pagelist.cpp
 msgid "theme, dark mode, light mode, accent color, dim wallpaper"
 msgstr "主题, 深色模式, 浅色模式, 强调色, 暗淡壁纸"
 
@@ -3122,10 +3340,6 @@ msgstr "小组件, 时钟, 日历, 电池, 桌面卡片"
 #: src/window/pagelist.cpp
 msgid "do not disturb, banners, alerts"
 msgstr "勿扰, 横幅, 提醒"
-
-#: src/window/pagelist.cpp
-msgid "Devices"
-msgstr "设备"
 
 #: src/window/pagelist.cpp
 msgid "monitor, screen, resolution, refresh rate, scaling, brightness, rotation"
@@ -3238,6 +3452,12 @@ msgstr "设置"
 #: src/window/sidebar.cpp
 msgid "No results"
 msgstr "无结果"
+
+#~ msgid "No wallpaper selected"
+#~ msgstr "未选择壁纸"
+
+#~ msgid "Color"
+#~ msgstr "颜色"
 
 #, python-brace-format
 #~ msgid "Running on {system}"

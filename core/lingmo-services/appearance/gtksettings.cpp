@@ -21,6 +21,66 @@ static std::string gtk3SettingsIniPath()
     return paths::configHome() + "/gtk-3.0/settings.ini";
 }
 
+// fcitx5-qt's client-side candidate panel (used by Qt 5 / XWayland applications
+// through QT_IM_MODULE=fcitx) reads only "Theme" from classicui.conf; unlike
+// fcitx5's own classicui it ignores DarkTheme, UseDarkTheme and UseAccentColor.
+// Keep Theme on the Lingmo Ocean variant that matches the system color scheme so
+// those applications do not get stuck on the light theme in dark mode.
+std::string fcitxThemeWithColorScheme(std::string_view contents, bool darkMode)
+{
+    const std::string_view themeKey = "Theme=";
+    const std::string_view darkThemeKey = "DarkTheme=";
+    const std::string_view useDarkKey = "UseDarkTheme=";
+
+    std::vector<std::string> lines = split(contents, '\n');
+    std::string_view theme;
+    std::string_view darkTheme = "lingmo-ocean-dark";
+    bool useDarkTheme = true;
+    bool foundTheme = false;
+    for (const auto &line : lines) {
+        const std::string_view text = trimmed(line);
+        if (startsWith(text, themeKey)) {
+            foundTheme = true;
+            theme = trimmed(text.substr(themeKey.size()));
+        } else if (startsWith(text, darkThemeKey)) {
+            darkTheme = trimmed(text.substr(darkThemeKey.size()));
+        } else if (startsWith(text, useDarkKey)) {
+            useDarkTheme = equalsIgnoreAsciiCase(
+                    trimmed(text.substr(useDarkKey.size())), "True");
+        }
+    }
+    if (!foundTheme || !useDarkTheme)
+        return std::string(contents);
+    // Only manage the Lingmo Ocean themes; leave a user-chosen theme alone.
+    if (theme != "lingmo-ocean" && theme != "lingmo-ocean-dark")
+        return std::string(contents);
+    const std::string desired = darkMode
+            ? (darkTheme.empty() ? "lingmo-ocean-dark" : std::string(darkTheme))
+            : "lingmo-ocean";
+    if (theme == desired)
+        return std::string(contents);
+    for (auto &line : lines) {
+        if (startsWith(trimmed(line), themeKey)) {
+            line = "Theme=" + desired;
+            break;
+        }
+    }
+    return join(lines, "\n");
+}
+
+static void syncFcitxTheme(bool darkMode)
+{
+    const std::string path = paths::configHome() + "/fcitx5/conf/classicui.conf";
+    const auto contents = file::read(path);
+    if (!contents)
+        return;
+    const std::string updated = fcitxThemeWithColorScheme(*contents, darkMode);
+    if (updated == *contents)
+        return;
+    if (!file::writeAtomically(path, updated))
+        LM_WARNING(services::log()) << "Cannot write" << path;
+}
+
 void writeGtkSettings(const GtkSettings &gtk)
 {
     const std::string fontName = gtk.fontFamily + ' ' + number(gtk.fontPointSize, 'g', -1);
@@ -73,6 +133,7 @@ void writeGtkSettings(const GtkSettings &gtk)
     gsettings::writeGroup("org/gnome/desktop/wm/preferences", {
             {"button-layout", std::string("menu:minimize,maximize,close")},
     });
+    syncFcitxTheme(gtk.darkMode);
 }
 
 static void ensureGtkCssImport(const std::string &gtkDir, const std::string &sheet)

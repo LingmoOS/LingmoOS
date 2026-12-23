@@ -30,7 +30,7 @@ public:
 
     std::function<void()> onReady;
     std::function<void(const QString &reason)> onFailed;
-    std::function<void(int code)> onExited;
+    std::function<void(int code, bool crashed)> onExited;
 
 private:
     void closeReadyPipe();

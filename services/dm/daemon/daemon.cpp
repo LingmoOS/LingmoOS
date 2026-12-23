@@ -161,7 +161,11 @@ bool Daemon::start()
     // The splash keeps the greeter VT claimed until it is gone; a switch requested
     // while it is still claimed never completes, which stalls session activation.
     restoreTextMode(m_config.greeterVt);
-    restoreTextMode(m_config.sessionVt);
+    // A restarted daemon may find a live session on its VT in front; dropping
+    // that VT to text mode would show the console under the running desktop.
+    const int active = activeVt();
+    if (active == 0 || active != m_config.sessionVt)
+        restoreTextMode(m_config.sessionVt);
     if (!autologin())
         startGreeter();
     return true;
@@ -259,6 +263,7 @@ void Daemon::showGreeter()
 
     // Created on the VT in front, as at boot, the login screen is active already.
     if (activeVt() == m_config.greeterVt) {
+        restoreTextMode(m_config.sessionVt);
         replySwitchRequests(true);
         return;
     }
@@ -269,6 +274,9 @@ void Daemon::showGreeter()
             return;
 
         if (controlled && activateSession(greeter->sessionId())) {
+            // The login screen is in front now; release the session's VT so a
+            // console there is usable, without flashing it on screen first.
+            restoreTextMode(m_config.sessionVt);
             replySwitchRequests(true);
             return;
         }
@@ -303,27 +311,39 @@ void Daemon::returnToGreeter()
 void Daemon::onGreeterFinished()
 {
     release(m_greeter);
-    restoreTextMode(m_config.greeterVt);
-    if (m_stopping)
+    if (m_stopping) {
+        restoreTextMode(m_config.greeterVt);
         return;
+    }
 
     if (std::exchange(m_restartGreeter, false)) {
+        // The replacement login screen starts on the same VT: keep it in
+        // graphics mode so the text console does not show up in between.
         startGreeter();
         return;
     }
 
     if (m_greeterExpected) {
         m_greeterFailures = 0;
+        if (activeVt() != m_config.greeterVt)
+            restoreTextMode(m_config.greeterVt);
         return;
     }
 
     // Restart a login screen that died, with backoff, unless a session is up.
     replySwitchRequests(false);
-    if (m_session)
+    if (m_session) {
+        if (activeVt() != m_config.greeterVt)
+            restoreTextMode(m_config.greeterVt);
         return;
+    }
 
     ++m_greeterFailures;
     m_greeterRestart.start(std::chrono::milliseconds(std::min(m_greeterFailures, 5) * 1000));
+    // While the login screen is down, a VT in front keeps its last frame
+    // instead of dropping to a text console before the retry draws.
+    if (activeVt() != m_config.greeterVt)
+        restoreTextMode(m_config.greeterVt);
 }
 
 void Daemon::replySwitchRequests(bool switched)
@@ -551,7 +571,13 @@ void Daemon::onSessionFinished()
     const std::string user = m_session ? m_session->user() : std::string {};
     const std::string session = std::exchange(m_activeSession, std::string {});
     release(m_session);
-    restoreTextMode(m_config.sessionVt);
+    // A VT that is still in front keeps its last frame in graphics mode until
+    // the login screen replaces it: restoring text mode here would show the
+    // console (a TTY) while the greeter starts, especially after an automatic
+    // login where no greeter was kept around. A VT behind the active one is
+    // released at once.
+    if (m_stopping || activeVt() != m_config.sessionVt)
+        restoreTextMode(m_config.sessionVt);
     if (session == "lingmo-initial-setup")
         cleanupCompletedOobeSession(user);
     if (m_stopping)

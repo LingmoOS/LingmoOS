@@ -67,6 +67,11 @@ public:
     // coordinates and Xft.dpi, so they draw sharp instead of being upscaled.
     void setScale(double scale);
 
+    // The cursor theme and size that X11 clients rasterise their own cursors
+    // from. XWayland's environment gets them on start and its XWM republishes
+    // them as root resources for the clients already running.
+    void setCursorStyle(const std::string &theme, int size);
+
     // Xwayland is running and managed. A lazy server has published its display
     // before this.
     bool isReady() const { return m_ready; }
@@ -133,6 +138,8 @@ private:
     std::vector<int> m_listenWatches;
     std::string m_lockFile, m_socketFile;
     double m_scale = 1;
+    std::string m_cursorTheme = "default";
+    int m_cursorSize = 24;
     // The private runtime directory, removed with what is in it.
     std::string m_runtime;
     std::unique_ptr<SurfaceAssociation> m_association;

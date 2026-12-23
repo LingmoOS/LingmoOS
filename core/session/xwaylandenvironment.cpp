@@ -51,6 +51,13 @@ QString XwaylandEnvironment::readinessFile() const
         : QString();
 }
 
+void XwaylandEnvironment::reset()
+{
+    m_timeout.stop();
+    m_waiting = false;
+    m_available = false;
+}
+
 void XwaylandEnvironment::waitForReady(int timeoutMs)
 {
     unsetenv("DISPLAY");

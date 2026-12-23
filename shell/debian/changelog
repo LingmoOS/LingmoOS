@@ -1,3 +1,62 @@
+lingmo-aurora (5.3.12+lingmo5u1) unstable; urgency=medium
+
+  * lingmo-crash-screen: use a system-integrity message and the system
+    journal command (journalctl -b) when the report carries the
+    SYSTEM_INTEGRITY_FAILED stop code.
+
+ -- Lingmo OS Team <team@lingmo.org>  Thu, 24 Dec 2026 03:45:00 +0800
+
+lingmo-aurora (5.3.11+lingmo5u1) unstable; urgency=medium
+
+  * Install a recovery copy of lingmo-aurora at
+    /usr/share/lingmo-aurora/lingmo-aurora.recovery so lingmo-dm can restore
+    /usr/bin/lingmo-aurora at boot when the binary is missing or no longer
+    executable.
+
+ -- Lingmo OS Team <team@lingmo.org>  Thu, 24 Dec 2026 03:40:00 +0800
+
+lingmo-aurora (5.3.10+lingmo5u1) unstable; urgency=medium
+
+  * Add lingmo-crash-screen, a full-screen blue error screen painted directly
+    on the DRM outputs while the session restarts a compositor that exited
+    unexpectedly. It shows the stop code, failing component, signal and fault
+    address, backtrace and recent log lines in a Windows BSOD-like layout,
+    in Chinese or English by locale.
+  * Capture recent log lines and handle fatal signals (SIGSEGV, SIGBUS,
+    SIGABRT, SIGFPE, SIGILL, SIGSYS) in lingmo-aurora, writing a crash
+    report (signal, fault address, backtrace and log tail) for the session
+    to display, and record startup failures with the recent log.
+  * Install lingmo-crash-screen with the compositor.
+
+ -- Lingmo OS Team <team@lingmo.org>  Thu, 24 Dec 2026 03:30:00 +0800
+
+lingmo-aurora (5.3.9+lingmo5u1) unstable; urgency=medium
+
+  * XWayland: pass the configured cursor theme and size, scaled by the
+    output, to XWayland instead of a hard-coded 24px pointer.
+  * XWM: publish Xcursor.theme and Xcursor.size in the root resources and
+    refresh them when the cursor settings change, so X11 clients rasterise
+    cursors at the compositor's size and theme.
+  * Cursor: expose the active theme and size and notify XWayland when they
+    change so X11 clients follow live appearance changes.
+
+ -- Lingmo OS Team <team@lingmo.org>  Thu, 24 Dec 2026 03:00:00 +0800
+
+lingmo-aurora (5.3.8+lingmo5u1) unstable; urgency=medium
+
+  * Fix the launcher folder card's broken glass: in normal mode the card
+    no longer paints an opaque fill over the backdrop blur; the compositor
+    glass shows through and the card carries only its rim. Efficient mode
+    and the open/close fade keep the opaque themed surface.
+  * Match card and blur corners: the folder card radius is shared and its
+    exact continuous rounded outline (BubbleShape path) is handed to the
+    window's background blur shape, instead of a separate circular radius.
+  * Clear the rounded card outline from the folder overlay's dimmed
+    wallpaper instead of cutting a bounding rectangle, so the pixels at
+    the rounded corners stay covered and no glyph fragments leak through.
+
+ -- Lingmo OS Team <team@lingmo.org>  Thu, 24 Dec 2026 02:25:00 +0800
+
 lingmo-aurora (5.3.7+lingmo5u1) unstable; urgency=medium
 
   * Remove parenthesized mnemonic markers from global menu labels.

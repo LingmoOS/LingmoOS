@@ -31,6 +31,8 @@ add_executable(lingmo-dm
     daemon/daemon.cpp
     daemon/greeterserver.cpp
     daemon/helperprocess.cpp
+    daemon/integrity.cpp
+    daemon/integrity.h
     daemon/main.cpp
     daemon/sessions.cpp
     daemon/state.cpp

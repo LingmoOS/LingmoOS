@@ -11,6 +11,7 @@
 #include "base/event_loop.h"
 #include "base/i18n.h"
 #include "base/locale.h"
+#include "crash/crash_report.h"
 #include "core/compositor_options.h"
 #include "core/compositor_shell.h"
 #include "core/logging.h"
@@ -49,21 +50,28 @@ int main(int argc, char *argv[])
     // sets it when the lock screen first appears.
     Lingmo::base::Locale::setProcessLocale();
     Lingmo::i18n::setDomain("lingmo-aurora");
+    // Capture recent logs and record fatal crashes for the session's crash
+    // screen, which takes over the displays when this process is gone.
+    Lingmo::Crash::install();
     const Lingmo::ScopedFd signalFdOwner(createSignalFd());
     const int signalFd = signalFdOwner.get();
     // Outlives the shell, whose objects may watch, time or post on it.
     const Lingmo::Core::MainLoop mainLoop;
 
     const auto options = Lingmo::Core::CompositorOptions::parse(argc, argv);
-    if (!options)
+    if (!options) {
+        Lingmo::Crash::writeFailure("Invalid compositor command line");
         return 1;
+    }
     if (!options->logRules.empty())
         Lingmo::Core::setLoggingRules(options->logRules);
     Lingmo::Scene::motion::setDurationScale(options->animationDurationScale);
 
     auto shell = std::make_unique<Lingmo::Core::CompositorShell>(*options);
-    if (!shell->init())
+    if (!shell->init()) {
+        Lingmo::Crash::writeFailure("The compositor could not start");
         return 1;
+    }
 
     int signalWatch = 0;
     if (signalFd >= 0) {
@@ -81,13 +89,17 @@ int main(int argc, char *argv[])
 
     LM_INFO(lingmoWayland) << "lingmo-aurora started, WAYLAND_DISPLAY=" + shell->socketName();
 
-    if (!shell->notifyReady())
+    if (!shell->notifyReady()) {
+        Lingmo::Crash::writeFailure("The compositor could not signal readiness");
         return 1;
+    }
 
     const int result = mainLoop.loop().run();
     shell.reset();
 
     if (signalWatch)
         mainLoop.loop().unwatch(signalWatch);
+    if (result != 0)
+        Lingmo::Crash::writeFailure("The compositor stopped with an error");
     return result;
 }

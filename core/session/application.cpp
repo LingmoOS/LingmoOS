@@ -9,6 +9,7 @@
 #include "base/locale.h"
 #include "base/paths.h"
 #include "base/process.h"
+#include "base/settings.h"
 #include "base/session_language.h"
 #include "base/strings.h"
 #include "common/environment.h"
@@ -58,8 +59,10 @@ static bool isSessionVariable(const QString &name)
 
 static bool isInputMethodModuleVariable(const QString &name)
 {
-    return name == QLatin1String("GTK_IM_MODULE")
-        || name == QLatin1String("QT_IM_MODULE");
+    // GTK keeps the compositor's text-input protocol. QT_IM_MODULE is read
+    // from the user's environment.d so a chosen Qt input module still wins
+    // over the session's fcitx default.
+    return name == QLatin1String("GTK_IM_MODULE");
 }
 
 static bool isEmptyVariable(const char *name)
@@ -236,11 +239,47 @@ void SessionApplication::initEnvironments()
     // Reduce QML repaint latency on Wayland.
     setenv("QT_QPA_UPDATE_IDLE_TIME", "10", 1);
 
-    // im-config's /etc/profile.d script exports these for Wayland sessions;
-    // they would bypass the compositor's text-input protocols.
-    // XMODIFIERS stays for Xwayland clients.
+    // Native Wayland GTK clients use the compositor's text-input protocol, so
+    // GTK_IM_MODULE stays unset. Qt clients that fall back to XWayland (Qt 5
+    // applications such as WPS, and any application whose Qt has no Wayland
+    // plugin) never see those protocols, though: they need fcitx5's Qt
+    // platform input context through QT_IM_MODULE, as do XIM clients through
+    // XMODIFIERS. Native Wayland Qt 6 keeps its own text-input context when
+    // the compositor offers one. Only fill them in when the login
+    // environment has not chosen something else.
     unsetenv("GTK_IM_MODULE");
-    unsetenv("QT_IM_MODULE");
+    if (isEmptyVariable("QT_IM_MODULE"))
+        setenv("QT_IM_MODULE", "fcitx", 1);
+    // Qt 6.7+ reads this ordered list instead: native Wayland uses the
+    // text-input protocol, and anything on XWayland falls back to fcitx.
+    if (isEmptyVariable("QT_IM_MODULES"))
+        setenv("QT_IM_MODULES", "wayland;fcitx", 1);
+    if (isEmptyVariable("XMODIFIERS"))
+        setenv("XMODIFIERS", "@im=fcitx", 1);
+
+    // The compositor reads the cursor theme and size from the appearance
+    // settings; clients that rasterise their own cursor (XWayland/X11
+    // applications and toolkits that do not use cursor-shape) only see
+    // XCURSOR_THEME and XCURSOR_SIZE. Without them libXcursor falls back to
+    // its 24px default, so the pointer shrinks in those windows whenever the
+    // session's cursor is larger or scaled. Only fill in unset values: the
+    // login environment and environment.d keep precedence.
+    {
+        const std::string path = base::paths::configHome() + "/lingmo/services.conf";
+        const base::Settings settings(path);
+        if (isEmptyVariable("XCURSOR_THEME")) {
+            const QString theme = QString::fromStdString(
+                    settings.stringValue("Appearance/CursorTheme", "default"));
+            if (!theme.isEmpty() && !theme.contains(QLatin1Char('/'))
+                && !theme.contains(QLatin1Char('\\')))
+                setenv("XCURSOR_THEME", theme.toLocal8Bit().constData(), 1);
+        }
+        if (isEmptyVariable("XCURSOR_SIZE")) {
+            const int64_t size = settings.intValue("Appearance/CursorSize", 24);
+            if (size >= 16 && size <= 64)
+                setenv("XCURSOR_SIZE", std::to_string(size).c_str(), 1);
+        }
+    }
 }
 
 void SessionApplication::initLanguage()
@@ -265,8 +304,10 @@ bool SessionApplication::syncDBusEnvironment()
     const QString systemctl = QString::fromStdString(
         base::paths::findExecutable("systemctl"));
     if (!systemctl.isEmpty())
+        // QT_IM_MODULE is a session default for XWayland clients now, so it
+        // stays in the activation environment; GTK_IM_MODULE is still cleared.
         runSync(systemctl, {"--user", "unset-environment",
-                            "GTK_IM_MODULE", "QT_IM_MODULE", "LC_ALL"});
+                            "GTK_IM_MODULE", "LC_ALL"});
 
     return exitCode == 0;
 }

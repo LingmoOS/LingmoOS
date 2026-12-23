@@ -100,6 +100,16 @@ fi
 systemctl enable lingmo-dm.service 2>/dev/null || true
 systemctl set-default graphical.target 2>/dev/null || true
 
+# Do not enable the SSH server by default. The image ships openssh-server
+# without host keys (sshd-keygen.service only runs with ConditionFirstBoot,
+# which a prebuilt machine-id does not satisfy), so an enabled ssh.service
+# fails sshd -t and systemd retries it, leaving repeated "Failed to start
+# ssh.service" failures on the boot console. Users who need SSH can run
+# "ssh-keygen -A" and enable ssh.service themselves.
+systemctl disable ssh.service 2>/dev/null || true
+rm -f /etc/systemd/system/multi-user.target.wants/ssh.service
+rm -f /etc/systemd/system/multi-user.target.wants/sshd.service
+
 # Configure lingmo-dm to auto-login the live user without a password.
 # scripts/auto/config sets username=lingmo; the session is the default Lingmo Wayland
 # session.  Without this the display manager shows a greeter and the live

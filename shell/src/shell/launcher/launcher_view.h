@@ -16,6 +16,7 @@
 #include "base/timer.h"
 #include "shell/launcher/launcher_metrics.h"
 #include "shell/launcher/launcher_tween.h"
+#include "ui/path.h"
 #include "ui/scroller.h"
 #include "ui/view.h"
 
@@ -105,8 +106,9 @@ public:
 
     // A press on nothing but the page: hide.
     base::Signal<> dismissRequested;
-    // The shell surface uses this to apply backdrop blur to the folder card.
-    std::function<void(ui::RectF, bool)> folderBlurChanged;
+    // The shell surface uses this to apply backdrop blur to the folder card,
+    // with the card's exact rounded outline so blur and card share corners.
+    std::function<void(ui::RectF, double, ui::Path, bool)> folderBlurChanged;
 
 protected:
     bool acceptsFocus() const override { return true; }

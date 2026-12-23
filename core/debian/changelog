@@ -1,3 +1,57 @@
+lingmo-core (5.2.4+lingmo5u1) unstable; urgency=medium
+
+  * Appearance: keep fcitx5's classicui Theme in sync with the system light
+    and dark mode. Qt 5 / XWayland applications use fcitx5-qt's client-side
+    candidate panel, which only reads Theme and ignores DarkTheme,
+    UseDarkTheme and UseAccentColor, so they stayed on the light theme in
+    dark mode. A user-selected third-party theme is left untouched.
+
+ -- Lingmo OS Team <team@lingmo.org>  Thu, 24 Dec 2026 05:30:00 +0800
+
+lingmo-core (5.2.3+lingmo5u1) unstable; urgency=medium
+
+  * Session: show a Windows-style blue crash screen full of error details
+    while the compositor is restarted after an unexpected exit. The session
+    runs lingmo-crash-screen with the compositor's crash report, holds it
+    for five seconds so the stop code and error can be read, and stops it
+    before starting the compositor so the DRM master is released.
+  * Session: pass the real exit code or fatal signal and crash flag from
+    CompositorProcess, so crash and startup-failure screens show the right
+    stop code and signal description.
+  * Add a lifecycle test covering fatal-signal propagation.
+
+ -- Lingmo OS Team <team@lingmo.org>  Thu, 24 Dec 2026 03:30:00 +0800
+
+lingmo-core (5.2.2+lingmo5u1) unstable; urgency=medium
+
+  * Session: restart the compositor instead of ending the session when it
+    exits unexpectedly. The shell and daemons bound to the dead Wayland
+    socket are stopped first, the stale socket and XWayland readiness file
+    are cleared, and a bounded RestartPolicy (the same rule the shell uses)
+    retries the compositor; only repeated failures or an explicit logout end
+    the session and return to the display manager.
+  * Session: export XCURSOR_THEME and XCURSOR_SIZE from the appearance
+    settings (Appearance/CursorTheme, Appearance/CursorSize) so XWayland and
+    toolkits that rasterise their own cursor use the same theme and size as
+    the compositor instead of libXcursor's 24px default, which made the
+    pointer suddenly smaller in some application windows.
+
+ -- Lingmo OS Team <team@lingmo.org>  Thu, 24 Dec 2026 03:00:00 +0800
+
+lingmo-core (5.2.1+lingmo5u1) unstable; urgency=medium
+
+  * Fix input in XWayland applications such as WPS. The session used to
+    unset QT_IM_MODULE for every application, relying on the compositor's
+    text-input protocols, which XWayland clients never see. It now exports
+    QT_IM_MODULE=fcitx and QT_IM_MODULES="wayland;fcitx" so Qt 5 apps and
+    XWayland fallbacks load fcitx5's input context while native Wayland
+    Qt 6 keeps the text-input protocol, and sets XMODIFIERS=@im=fcitx for
+    XIM clients. Existing login settings win, and QT_IM_MODULE is kept in
+    the D-Bus/systemd activation environment so launched applications
+    inherit it.
+
+ -- Lingmo OS Team <team@lingmo.org>  Thu, 24 Dec 2026 02:45:00 +0800
+
 lingmo-core (5.2.0+lingmo5u1) unstable; urgency=medium
 
   * Add the initial group policy implementation: GPO store, definition and

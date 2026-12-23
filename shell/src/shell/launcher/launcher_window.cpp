@@ -37,7 +37,7 @@ LauncherWindow::LauncherWindow(Shell *shell, std::unique_ptr<Launcher> launcher,
     m_window = std::make_unique<ShellWindow>(shell, wm::WindowRole::Launcher);
     auto view = std::make_unique<LauncherView>(*m_launcher, *m_wallpaper, shell->badges());
     m_view = view.get();
-    m_view->folderBlurChanged = [this](ui::RectF panel, bool active) {
+    m_view->folderBlurChanged = [this](ui::RectF panel, double radius, ui::Path shape, bool active) {
         // The folder is rendered by LauncherView on this surface.  Keep the
         // blur on that same surface so the desktop remains visible through
         // the transparent card instead of relying on a full-screen popup.
@@ -45,11 +45,17 @@ LauncherWindow::LauncherWindow(Shell *shell, std::unique_ptr<Launcher> launcher,
         // not take that frost away.
         if (m_dock && m_dock->settings().efficientMode())
             return;
+        ui::Window *window = m_window->window();
+        if (!window)
+            return;
         if (!active) {
-            m_window->window()->setBackgroundBlur({}, 0);
+            window->setBackgroundBlur({}, 0);
+            window->setBackgroundBlurShape({});
             return;
         }
-        m_window->window()->setBackgroundBlur(panel, 18);
+        // Blur mask and card share one rounded outline, so the corners match.
+        window->setBackgroundBlur(panel, int(std::lround(radius)));
+        window->setBackgroundBlurShape(std::move(shape));
     };
     m_window->setContentView(std::move(view));
     // Transparent: until the wallpaper decodes, the dimmer darkens what is

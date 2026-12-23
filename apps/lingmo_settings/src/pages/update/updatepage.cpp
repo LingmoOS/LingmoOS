@@ -19,6 +19,7 @@
 #include "ui/button.h"
 #include "ui/color_provider.h"
 #include "ui/keys.h"
+#include "ui/icon.h"
 #include "ui/label.h"
 #include "ui/layout.h"
 #include "ui/cell_layout.h"
@@ -53,9 +54,9 @@ constexpr Color kUpdateOrange = Color::rgb(0xFF9500);
 constexpr Color kUpdateGray = Color::rgb(0x8E8E93);
 
 std::string updateGlyph() { return dataPath("images/sidebar/dark/update.svg"); }
-std::string checkGlyph() { return dataPath("images/update/check.svg"); }
-std::string closeGlyph() { return dataPath("images/update/close.svg"); }
-std::string packagesGlyph() { return dataPath("images/update/packages.svg"); }
+std::string checkGlyph() { return updateGlyph(); }
+std::string closeGlyph() { return updateGlyph(); }
+std::string packagesGlyph() { return updateGlyph(); }
 
 std::string channelName(update::Channel channel)
 {
@@ -249,6 +250,8 @@ public:
     StateEmblem()
     {
         setLayoutHints({.preferredWidth = kSize, .preferredHeight = kSize});
+        m_icon = addChild<Icon>(std::string(), 0);
+        m_icon->setColor(Color::rgb(0xFFFFFF));
         setTone(kUpdateBlue, updateGlyph());
     }
 
@@ -258,6 +261,11 @@ public:
             return;
         m_tone = tone;
         m_glyph = std::move(glyph);
+        const bool svg = m_glyph.ends_with(".svg");
+        m_icon->setVisible(!svg);
+        if (!svg)
+            m_icon->setIconName(m_glyph);
+        requestLayout();
         requestPaint();
     }
 
@@ -272,20 +280,28 @@ protected:
                                 m_tone.withAlpha(theme.darkMode ? 0.18 : 0.10));
         const RectF tile = bounds.shrunk({6, 6, 6, 6});
         const double radius = tile.width * 0.30;
-        painter.fillRoundedRect(tile, radius,
-                                LinearGradient::vertical(tile, m_tone.lighter(1.16), m_tone));
-        painter.strokeRoundedRect(tile.adjusted(0.5, 0.5, -0.5, -0.5), radius - 0.5,
-                                  Color::rgb(0xFFFFFF).withAlpha(0.22), painter.borderWidth(1));
+        painter.fillRoundedRect(tile, radius, m_tone);
         const double glyph = tile.width * 0.52;
         const RectF glyphRect{tile.x + rounding::centeredStart(tile.width, glyph),
                               tile.y + rounding::centeredStart(tile.height, glyph),
                               glyph, glyph};
-        painter.drawSvg(m_glyph, glyphRect, Color::rgb(0xFFFFFF));
+        if (m_glyph.ends_with(".svg"))
+            painter.drawSvg(m_glyph, glyphRect, Color::rgb(0xFFFFFF));
+    }
+
+    void layout() override
+    {
+        const RectF bounds = localRect();
+        const RectF tile = bounds.shrunk({6, 6, 6, 6});
+        const double glyph = tile.width * 0.52;
+        m_icon->setGeometry({tile.x + rounding::centeredStart(tile.width, glyph),
+                             tile.y + rounding::centeredStart(tile.height, glyph), glyph, glyph});
     }
 
 private:
     Color m_tone = kUpdateBlue;
     std::string m_glyph;
+    Icon* m_icon = nullptr;
 };
 
 // A small tinted glyph tile for the overview cards.
@@ -296,28 +312,41 @@ public:
         : m_glyph(std::move(glyph))
         , m_tone(tone)
     {
+        const bool svg = m_glyph.ends_with(".svg");
+        m_icon = addChild<Icon>(std::string(), 0);
+        m_icon->setColor(Color::rgb(0xFFFFFF));
+        m_icon->setVisible(!svg);
+        if (!svg)
+            m_icon->setIconName(m_glyph);
     }
 
     SizeF sizeHint() const override { return {32, 32}; }
 
 protected:
+    void layout() override
+    {
+        const double glyph = geometry().width * 0.60;
+        m_icon->setGeometry({rounding::centeredStart(geometry().width, glyph),
+                             rounding::centeredStart(geometry().height, glyph), glyph, glyph});
+    }
+
     void paint(Painter& painter) override
     {
         const RectF bounds = localRect();
         const double radius = bounds.width * 0.28;
-        painter.fillRoundedRect(bounds, radius,
-                                LinearGradient::vertical(bounds, m_tone.lighter(1.18), m_tone));
-        painter.strokeRoundedRect(bounds.adjusted(0.5, 0.5, -0.5, -0.5), radius - 0.5,
-                                  Color::rgb(0xFFFFFF).withAlpha(0.18), painter.borderWidth(1));
-        const double glyph = bounds.width * 0.60;
-        const RectF glyphRect{rounding::centeredStart(bounds.width, glyph),
-                              rounding::centeredStart(bounds.height, glyph), glyph, glyph};
-        painter.drawSvg(m_glyph, glyphRect, Color::rgb(0xFFFFFF));
+        painter.fillRoundedRect(bounds, radius, m_tone);
+        if (m_glyph.ends_with(".svg")) {
+            const double glyph = bounds.width * 0.60;
+            const RectF glyphRect{rounding::centeredStart(bounds.width, glyph),
+                                  rounding::centeredStart(bounds.height, glyph), glyph, glyph};
+            painter.drawSvg(m_glyph, glyphRect, Color::rgb(0xFFFFFF));
+        }
     }
 
 private:
     std::string m_glyph;
     Color m_tone;
+    Icon* m_icon = nullptr;
 };
 
 // The primary action of the update hero, drawn in the accent colour.

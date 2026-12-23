@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <functional>
 #include <string>
 
 #include "base/geometry.h"
@@ -40,6 +41,12 @@ public:
     void setSink(render::CursorSink *sink);
     void setScale(double scale);
     void setTheme(const std::string &theme, int size);
+    // The theme and size in effect, with the same validation setTheme applies.
+    // XWayland and the X11 clients get their cursor from these.
+    const std::string &theme() const { return m_theme; }
+    int size() const { return m_size; }
+    // Called after a theme or size change, so the X11 side can follow it.
+    std::function<void()> onThemeChanged;
     void setShakeToLocate(bool enabled);
     bool shakeToLocate() const { return m_shakeEnabled; }
     double locatorScale() const { return m_locatorScale; }
@@ -82,6 +89,8 @@ private:
     bool m_hardware = false;
     bool m_held = false;
     double m_scale = 1;
+    std::string m_theme = "default";
+    int m_size = 24;
     class ImageNode;
     input::Seat &m_seat;
     scene::Node &m_container;

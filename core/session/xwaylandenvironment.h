@@ -21,6 +21,9 @@ public:
 
     QString readinessFile() const;
     void waitForReady(int timeoutMs = 12000);
+    // Forgets the last resolution, as when the compositor that published it
+    // is being replaced: the stale file must not read as a new display.
+    void reset();
 
     std::function<void(bool available)> onResolved;
     std::function<void()> onLost;

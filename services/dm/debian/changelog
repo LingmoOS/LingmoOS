@@ -1,3 +1,31 @@
+lingmo-dm (5.1.3+lingmo5u1) unstable; urgency=medium
+
+  * Check system integrity at boot before the login screen starts: require
+    that /vendor and /system are directories and /usr/bin/lingmo-aurora is
+    present and executable. Any failure immediately shows the blue crash
+    screen with the failed checks and the automatic repair results.
+  * Automatically repair failures as root: recreate missing or invalid
+    /vendor and /system directories with their standard subdirectories
+    (moving invalid entries to /var/lib/lingmo-integrity/backup), and
+    restore /usr/bin/lingmo-aurora from the packaged recovery copy at
+    /usr/share/lingmo-aurora/lingmo-aurora.recovery, or restore its execute
+    permission. Unresolved problems keep the blue screen up and retry.
+  * Add tests for the integrity checks, repairs and crash-screen flow.
+
+ -- Lingmo OS Team <team@lingmo.org>  Thu, 24 Dec 2026 03:40:00 +0800
+
+lingmo-dm (5.1.2+lingmo5u1) unstable; urgency=medium
+
+  * Do not drop the active VT to text mode when a session ends or when the
+    greeter is replaced while the login screen is starting. The old VT keeps
+    its last frame until the greeter VT takes over, so a session that ends
+    (for example after a compositor crash) no longer flashes or falls back
+    to a TTY console.
+  * Keep the greeter VT in graphics mode while it is restarted with backoff,
+    and release the session VT only once it is no longer in front.
+
+ -- Lingmo OS Team <team@lingmo.org>  Thu, 24 Dec 2026 03:00:00 +0800
+
 lingmo-dm (5.1.1+lingmo5u1) unstable; urgency=medium
 
   * Bump version for the coordinated workspace release.

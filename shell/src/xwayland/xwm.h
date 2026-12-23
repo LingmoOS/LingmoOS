@@ -55,6 +55,10 @@ public:
     // X11 pixels per logical unit. Xwayland draws at device resolution, so
     // every coordinate crossing between X11 and the window manager is scaled.
     void setScale(double scale);
+    // The cursor theme and size X11 clients rasterise their cursors from.
+    // Published as Xcursor.theme and Xcursor.size in the root resources, which
+    // libXcursor reads before falling back to its 24px default.
+    void setCursorStyle(const std::string &theme, int size);
     // How long a client has to answer _NET_WM_PING.
     void setPingTimeout(int milliseconds) { m_pingTimeoutMs = milliseconds; }
     void setWindowLimit(size_t limit) { m_windowLimit = limit; }
@@ -142,6 +146,8 @@ private:
     xcb_void_cookie_t m_redirection {};
     base::Rect m_lastOutput, m_lastWorkArea;
     double m_scale = 1;
+    std::string m_cursorTheme = "default";
+    int m_cursorSize = 24;
     bool m_xsettings = false;
     uint32_t m_xsettingsSerial = 0;
     int m_pingTimeoutMs = 5000;
