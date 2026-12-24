@@ -4,6 +4,7 @@
 
 #include "shell/shell.h"
 #include "shell/theme_follower.h"
+#include "shell/about_dialog.h"
 
 #include <malloc.h>
 
@@ -161,6 +162,13 @@ void Shell::openSettings(const std::vector<std::string> &arguments)
     ApplicationLauncher::startDetached("lingmo-settings", arguments,
                                        token.empty() ? std::vector<std::string>()
                                                      : std::vector<std::string> {"XDG_ACTIVATION_TOKEN=" + token});
+}
+
+void Shell::showAboutDialog()
+{
+    if (!m_aboutDialog)
+        m_aboutDialog = std::make_unique<AboutDialog>(this);
+    m_aboutDialog->show();
 }
 
 void Shell::setApplications(std::unique_ptr<Applications> applications)

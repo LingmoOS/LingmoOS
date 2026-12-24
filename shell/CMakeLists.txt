@@ -923,7 +923,9 @@ add_library(lingmo-shell STATIC
     src/shell/shell_style.cpp src/shell/shell_style.h
     src/shell/shell_text_input.cpp src/shell/shell_text_input.h
     src/shell/shell_window.cpp src/shell/shell_window.h
-    src/shell/window_renderer.cpp src/shell/window_renderer.h)
+    src/shell/window_renderer.cpp src/shell/window_renderer.h
+    src/shell/about_dialog.cpp src/shell/about_dialog.h
+    src/shell/about_card.h)
 target_include_directories(lingmo-shell PUBLIC src)
 target_link_libraries(lingmo-shell PUBLIC ${CMAKE_DL_LIBS} lingmo-wm lingmo-input lingmo-display
     lingmo-decoration lingmo-sdk-host lingmo-shell-common PRIVATE lingmo-wayland-shell)

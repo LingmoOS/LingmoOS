@@ -46,6 +46,7 @@ namespace Lingmo::Shell {
 class ApplicationBadges;
 class ApplicationLauncher;
 class Applications;
+class AboutDialog;
 class ShellHost;
 class ShellInput;
 class TaskManager;
@@ -140,6 +141,8 @@ public:
     // Starts Settings with `arguments`, such as {"-m", "sound"}, and brings a
     // running Settings forward, minimized or hidden as it may be.
     void openSettings(const std::vector<std::string> &arguments = {});
+    // Opens the macOS-style "About this computer" card over the desktop.
+    void showAboutDialog();
     // A token for a program the shell starts on the user's input; empty when
     // there is none, as in tests.
     std::string activationToken() const;
@@ -183,6 +186,7 @@ private:
     std::unique_ptr<TaskManager> m_tasks;
     std::unique_ptr<ApplicationLauncher> m_launcher;
     std::unique_ptr<ApplicationBadges> m_badges;
+    std::unique_ptr<AboutDialog> m_aboutDialog;
     base::Subscription m_outputsChanged;
     base::Subscription m_languageChanged;
     base::Timer m_trimTimer;

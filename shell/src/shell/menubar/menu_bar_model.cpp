@@ -98,7 +98,7 @@ void MenuBarModel::buildUserMenu()
 {
     ui::Menu &menu = *m_userMenu;
     Shell *shell = m_shell;
-    menu.addItem(tr("About"), [shell] { shell->openSettings({"-m", "about"}); });
+    menu.addItem(tr("About"), [shell] { shell->showAboutDialog(); });
     menu.addItem(tr("Settings"), [shell] { shell->openSettings(); });
     menu.addSeparator();
     PowerActions *power = m_power;
