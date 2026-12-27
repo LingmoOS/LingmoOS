@@ -193,18 +193,20 @@ TEST_F(WidgetLayerTest, CardsDragAndSnapToTheGrid)
     fm::DesktopWidget* card = layer->widgets().front();
     const fm::WidgetPlacement before = card->placement();
 
+    // Drag far enough to cross into the next grid cell (192 px pitch).
     const ui::PointF press = card->mapToWindow({40, 12});
     ui::TestInput::press(window, press);
-    ui::TestInput::movePointer(window, {press.x + 64, press.y + 40});
-    ui::TestInput::release(window, {press.x + 64, press.y + 40});
+    ui::TestInput::movePointer(window, {press.x + 200, press.y + 200});
+    ui::TestInput::release(window, {press.x + 200, press.y + 200});
     window.grab();
 
     const fm::WidgetPlacement after = card->placement();
     EXPECT_NE(after.x, before.x);
     EXPECT_NE(after.y, before.y);
-    // Released, a card sits on the 8 px grid.
-    EXPECT_DOUBLE_EQ(std::fmod(after.x, 8.0), 0.0);
-    EXPECT_DOUBLE_EQ(std::fmod(after.y, 8.0), 0.0);
+    // Released, a card sits centred on its cell: workArea origin + 8, then
+    // whole 192 px cells. The work area starts at y=32 here.
+    EXPECT_DOUBLE_EQ(std::fmod(after.x - 8.0, 192.0), 0.0);
+    EXPECT_DOUBLE_EQ(std::fmod(after.y - 40.0, 192.0), 0.0);
 }
 
 TEST_F(WidgetLayerTest, TheGalleryDrawsOverTheDesktop)
@@ -220,5 +222,27 @@ TEST_F(WidgetLayerTest, TheGalleryDrawsOverTheDesktop)
     // gallery is open.
     layer->addWidget(fm::WidgetKind::System);
     EXPECT_EQ(layer->widgets().size(), 1u);
+    window.grab();
+}
+
+TEST_F(WidgetLayerTest, ConfigureOpensTheSettingsDialog)
+{
+    layer->addWidget(fm::WidgetKind::Launcher);
+    ASSERT_EQ(layer->widgets().size(), 1u);
+    auto* widget = layer->widgets().front();
+    EXPECT_TRUE(widget->configurable());
+    widget->configure();
+    window.grab();
+}
+
+TEST_F(WidgetLayerTest, ConfigureDoesNotCrashAfterRemoval)
+{
+    layer->addWidget(fm::WidgetKind::Launcher);
+    ASSERT_EQ(layer->widgets().size(), 1u);
+    auto* widget = layer->widgets().front();
+    widget->configure();
+    // The card goes away while its settings dialog is open; the deferred
+    // Save must not touch the dead card.
+    layer->removeWidget(widget);
     window.grab();
 }

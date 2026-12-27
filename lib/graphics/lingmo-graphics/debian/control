@@ -1,0 +1,56 @@
+Source: lingmo-graphics
+Section: libs
+Priority: optional
+Maintainer: Lingmo OS Team <team@lingmo.org>
+Build-Depends: cmake,
+               debhelper-compat (= 13),
+               ninja-build,
+               pkg-config,
+               libfreetype-dev,
+               libpng-dev
+Standards-Version: 4.7.2
+Homepage: https://github.com/lingmoos/lingmo-graphics
+Rules-Requires-Root: no
+
+Package: lingmo-graphics
+Architecture: any
+Depends: ${misc:Depends},
+         ${shlibs:Depends}
+Description: CSS-style theming engine for LingmoOS
+ A small, dependency-free style engine that parses a defined subset of CSS,
+ resolves selectors and custom properties, and produces typed computed styles
+ and theme variables. It is independent of the Lingmo SDK and of any toolkit.
+ .
+ This package contains the shared libraries.
+
+Package: lingmo-graphics-dev
+Section: libdevel
+Architecture: any
+Depends: lingmo-graphics (= ${binary:Version}),
+         ${misc:Depends},
+         libfreetype-dev,
+         libpng-dev
+Description: CSS-style theming engine - development files
+ Headers, CMake package files and pkg-config metadata for building
+ applications against lingmo-graphics. The reference widget layer needs
+ FreeType and libpng.
+
+Package: lingmo-graphics-demo
+Section: graphics
+Architecture: any
+Depends: lingmo-graphics (= ${binary:Version}),
+         ${misc:Depends},
+         ${shlibs:Depends}
+Description: CSS-style theming engine - demo
+ A software-rendered demo that draws reference widgets with a light and a
+ dark theme, writing one PNG per theme.
+
+Package: lingmo-graphics-tools
+Section: utils
+Architecture: any
+Depends: lingmo-graphics (= ${binary:Version}),
+         ${misc:Depends},
+         ${shlibs:Depends}
+Description: CSS-style theming engine - tools
+ Command line tools, including lingmo-graphics-validate for checking theme
+ files.

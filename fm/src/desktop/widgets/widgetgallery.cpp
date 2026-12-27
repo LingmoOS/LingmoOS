@@ -117,6 +117,9 @@ public:
     PreviewCard(WidgetKind kind,WidgetSize size):m_size(size){setName(std::string("widget-preview:")+widgetSizeKey(size));setCursorShape(ui::CursorShape::Pointer);setClipsChildren(true);setChildClipRadius(24);setKind(kind);}
     std::function<void()> onClicked;
     std::function<void(ui::PointF,bool)> onDrag;
+    // Fired once, with the pointer in window coordinates, when the press
+    // becomes a drag: the host starts a real DnD drag and hides the gallery.
+    std::function<void(ui::PointF)> onStartDrag;
     bool acceptsPointer()const override{return true;}
     bool acceptsFocus()const override{return true;}
     void cancelInteraction() { m_pressed=false; m_dragging=false; }
@@ -251,9 +254,8 @@ protected:
     void pointerLeave()override{m_hovered=false;requestPaint();}
     void pointerPress(const ui::PointerEvent& e)override{m_pressed=e.button==ui::MouseButton::Left;m_dragging=false;m_start=mapToWindow(e.position);}
     void pointerMove(const ui::PointerEvent& e)override {
-        if(!m_pressed)return;const auto p=mapToWindow(e.position);const auto delta=p-m_start;
-        if(std::abs(delta.x)>6||std::abs(delta.y)>6)m_dragging=true;
-        if(m_dragging&&onDrag)onDrag(p,false);
+        if(!m_pressed||m_dragging)return;const auto p=mapToWindow(e.position);const auto delta=p-m_start;
+        if(std::abs(delta.x)>6||std::abs(delta.y)>6){m_dragging=true;if(onStartDrag)onStartDrag(p);}
     }
     void pointerRelease(const ui::PointerEvent& e)override {
         if(!m_pressed||e.button!=ui::MouseButton::Left)return;m_pressed=false;
@@ -287,6 +289,10 @@ WidgetGallery::WidgetGallery() {
     m_empty=label(m_panel,"",17,500);m_empty->setTextAlignment(ui::Label::TextAlignment::Center);m_empty->setWrap(true);
     for(auto size:{WidgetSize::Small,WidgetSize::Medium,WidgetSize::Large}) {
         auto* preview=m_panel->addChild<PreviewCard>(m_selected,size);preview->onClicked=[this,size]{add(m_selected,size);};
+        preview->onStartDrag=[this,size](ui::PointF point){
+            if(m_notificationTarget)return;
+            beginDrag(m_selected,size,point);
+        };
         preview->onDrag=[this,size](ui::PointF point,bool finished){
             if(m_notificationTarget)return;
             const auto local=mapFromWindow(point);const auto spec=widgetSizeSpec(size);
@@ -303,6 +309,22 @@ WidgetGallery::WidgetGallery() {
 }
 WidgetGallery::~WidgetGallery()=default;
 void WidgetGallery::add(WidgetKind kind,WidgetSize size){if(onAddSized)onAddSized(kind,size);else if(onAdd)onAdd(kind);}
+void WidgetGallery::beginDrag(WidgetKind kind, WidgetSize size, ui::PointF windowPosition)
+{
+    auto* payload = new WidgetDragPayload {kind, size};
+    ui::DragSource source;
+    source.mimeTypes = {kWidgetDragMime};
+    source.actions = ui::CopyAction;
+    source.context = payload;
+    source.onEnded = [this, payload](ui::DropAction, bool) {
+        delete payload;
+        if (onDragEnded)
+            onDragEnded();
+    };
+    if (onDragStarted)
+        onDragStarted();
+    startDrag(std::move(source));
+}
 void WidgetGallery::focusSearch(){for(auto* preview:m_previews)preview->cancelInteraction();m_drag->setVisible(false);m_search->setFocus(ui::FocusReason::Other);}
 void WidgetGallery::selectKind(WidgetKind kind) {
     m_selected=kind;m_title->setText(title(kind));for(auto* row:m_rows){row->selected=row->kind==kind;row->requestLayout();row->requestPaint();}
@@ -331,7 +353,7 @@ void WidgetGallery::retranslate() {
     const std::array<std::string,3> sizes{tr("Small"),tr("Medium"),tr("Large")};for(size_t i=0;i<3;++i)m_captions[i]->setText(sizes[i]+"  +");
     for(auto* row:m_rows)row->retranslate();selectKind(m_selected);filter();setNotificationTarget(m_notificationTarget);
 }
-void WidgetGallery::paint(ui::Painter& p){p.fillRect(localRect(),ui::Color{0,0,0,48});}
+void WidgetGallery::paint(ui::Painter& p){(void)p;}
 void WidgetGallery::layout() {
     const auto area=localRect();const double width=std::min(1000.0,std::max(0.0,area.width-48));const double height=std::min(600.0,std::max(0.0,area.height-48));
     m_panel->setGeometry({(area.width-width)/2,(area.height-height)/2,width,height});

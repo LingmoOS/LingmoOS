@@ -4,6 +4,7 @@
 #include "desktop/widgets/widget.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -29,6 +30,7 @@
 #include "desktop/widgets/systemwidget.h"
 #include "desktop/widgets/worldclockwidget.h"
 #include "desktop/widgets/countdownwidget.h"
+#include "desktop/widgets/countdown_config.h"
 #include "desktop/widgets/networkspeedwidget.h"
 #include "desktop/widgets/todowidget.h"
 #include "desktop/widgets/launcherwidget.h"
@@ -102,7 +104,16 @@ DesktopWidget::DesktopWidget(WidgetLayer& layer, WidgetKind kind, WidgetSize siz
     }
 }
 
-DesktopWidget::~DesktopWidget() = default;
+DesktopWidget::~DesktopWidget()
+{
+    // Guard every deferred callback against a widget that has gone away: the
+    // settings dialog's Save runs after the card can be removed, and it must
+    // not touch a dead card. Closing the dialog here also routes its window
+    // through the deferred release, never a raw delete of a shown window.
+    *m_alive = false;
+    if (m_configDialog)
+        m_configDialog->close();
+}
 
 bool DesktopWidget::configurable() const
 {
@@ -113,35 +124,63 @@ void DesktopWidget::configure()
     auto tr=[](const char* text){return Lingmo::I18n::dtr("lingmo-filemanager",text);};
     if(!window() || !configurable())return;
     if(m_configDialog && m_configDialog->window()){m_configDialog->show();return;}
-    m_configDialog=std::make_unique<ui::DialogWindow>(window(),tr("Widget Settings"),420);
+    // The desktop is a trusted window on its own Wayland connection: it cannot
+    // be the transient parent of a dialog on the application's connection, so
+    // the dialog opens parentless, like the desktop's delete/empty-trash
+    // confirmations (which also pass a null parent).
+    m_configDialog=std::make_unique<ui::DialogWindow>(nullptr,tr("Widget Settings"),420);
     auto* column=m_configDialog->setContent<ui::Column>();column->setMargins({16,16,16,16});column->setSpacing(10);
     base::Settings settings(fm::settingsFile());
-    std::vector<std::pair<std::string,ui::TextField*>> fields;
-    auto field=[&](const std::string& key,const std::string& label,const std::string& fallback){
-        column->addChild<ui::Label>(label);
-        auto* entry=column->addChild<ui::TextField>(settings.stringValue(key,fallback));entry->setLayoutHints({.fillWidth=true});
-        fields.emplace_back(key,entry);
-    };
-    if(m_kind==WidgetKind::WorldClock){
-        const char* defaults[]={"America/New_York","Europe/London","Asia/Shanghai","Asia/Tokyo"};
-        for(int i=0;i<4;++i)field("WorldClock/Zone"+std::to_string(i+1),std::string(tr("Time zone"))+" "+std::to_string(i+1),defaults[i]);
-        auto* note=column->addChild<ui::Label>(tr("Use IANA names such as Asia/Shanghai. Leave a field empty to hide that city."));note->setWrap(true);note->setLayoutHints({.fillWidth=true});
-    } else if(m_kind==WidgetKind::Countdown){
-        field("Countdown/Name",tr("Event name"),tr("Event"));field("Countdown/TargetDate",tr("Target date (YYYY-MM-DD)"),"");
-    } else field("Launcher/Pins",tr("Application IDs, separated by commas"),"lingmo-filemanager,lingmo-settings,lingmo-terminal");
     auto* error=column->addChild<ui::Label>();error->setWrap(true);error->setLayoutHints({.fillWidth=true});error->setColor(ui::accent::red);
     auto* save=column->addChild<ui::DialogButton>(tr("Save"),true);
-    save->onClicked=[this,fields,error]{
-        if(m_kind==WidgetKind::WorldClock)for(const auto& [key,field]:fields)if(!field->text().empty()&&!worldClockTime(field->text(),std::time(nullptr)).valid){error->setText(Lingmo::I18n::tr("Enter a valid IANA time zone."));return;}
-        if(m_kind==WidgetKind::Countdown){
-            const auto value=fields[1].second->text();int year=0,month=0,day=0;char extra;
-            if(std::sscanf(value.c_str(),"%d-%d-%d%c",&year,&month,&day,&extra)!=3 || !std::chrono::year_month_day{std::chrono::year{year},std::chrono::month{unsigned(month)},std::chrono::day{unsigned(day)}}.ok()){
-                error->setText(Lingmo::I18n::tr("Enter a valid date in YYYY-MM-DD format."));return;
-            }
-        }
-        base::Settings settings(fm::settingsFile());for(const auto& [key,field]:fields)settings.setValue(key,field->text());settings.sync();
-        m_layer.retranslate();m_configDialog->close();
-    };
+    auto alive=m_alive;
+
+    if(m_kind==WidgetKind::Countdown){
+        // Each card keeps its own event, target time and accent colour, under
+        // Countdown/<instanceId>/, falling back to the legacy shared keys.
+        const std::string prefix=m_id.empty()?std::string("Countdown/"):"Countdown/"+m_id+"/";
+        const std::string nameKey=prefix+"Name",targetKey=prefix+"Target",accentKey=prefix+"Accent";
+        column->addChild<ui::Label>(tr("Event name"));
+        auto* name=column->addChild<ui::TextField>(settings.stringValue(nameKey,settings.stringValue("Countdown/Name",std::string())));
+        name->setLayoutHints({.fillWidth=true});
+        column->addChild<ui::Label>(tr("Target date and time"));
+        auto* date=column->addChild<DateField>();date->setLayoutHints({.fillWidth=true});
+        date->setValue(settings.stringValue(targetKey,settings.stringValue("Countdown/TargetDate",std::string())));
+        column->addChild<ui::Label>(tr("Accent colour"));
+        auto* accent=column->addChild<AccentPicker>();accent->setLayoutHints({.fillWidth=true});
+        const std::string accentStr=settings.stringValue(accentKey,std::string());
+        if(accentStr.size()==6&&std::all_of(accentStr.begin(),accentStr.end(),[](char c){return std::isxdigit(static_cast<unsigned char>(c));}))
+            accent->setAccent(ui::Color::rgb(std::stoul(accentStr,nullptr,16)));
+        save->onClicked=[this,alive,error,name,date,accent,nameKey,targetKey,accentKey]{
+            if(!*alive)return;
+            (void)error;
+            base::Settings s(fm::settingsFile());
+            s.setValue(nameKey,name->text());
+            s.setValue(targetKey,date->value());
+            const std::string hex=accent->accentHex();
+            if(hex.empty())s.remove(accentKey);else s.setValue(accentKey,hex);
+            s.sync();
+            m_layer.retranslate();m_configDialog->close();
+        };
+    } else {
+        std::vector<std::pair<std::string,ui::TextField*>> fields;
+        auto field=[&](const std::string& key,const std::string& label,const std::string& fallback){
+            column->addChild<ui::Label>(label);
+            auto* entry=column->addChild<ui::TextField>(settings.stringValue(key,fallback));entry->setLayoutHints({.fillWidth=true});
+            fields.emplace_back(key,entry);
+        };
+        if(m_kind==WidgetKind::WorldClock){
+            const char* defaults[]={"America/New_York","Europe/London","Asia/Shanghai","Asia/Tokyo"};
+            for(int i=0;i<4;++i)field("WorldClock/Zone"+std::to_string(i+1),std::string(tr("Time zone"))+" "+std::to_string(i+1),defaults[i]);
+            auto* note=column->addChild<ui::Label>(tr("Use IANA names such as Asia/Shanghai. Leave a field empty to hide that city."));note->setWrap(true);note->setLayoutHints({.fillWidth=true});
+        } else field("Launcher/Pins",tr("Application IDs, separated by commas"),"lingmo-filemanager,lingmo-settings,lingmo-terminal");
+        save->onClicked=[this,alive,fields,error]{
+            if(!*alive)return;
+            if(m_kind==WidgetKind::WorldClock)for(const auto& [key,field]:fields)if(!field->text().empty()&&!worldClockTime(field->text(),std::time(nullptr)).valid){error->setText(Lingmo::I18n::tr("Enter a valid IANA time zone."));return;}
+            base::Settings settings(fm::settingsFile());for(const auto& [key,field]:fields)settings.setValue(key,field->text());settings.sync();
+            m_layer.retranslate();m_configDialog->close();
+        };
+    }
     m_configDialog->show();
 }
 

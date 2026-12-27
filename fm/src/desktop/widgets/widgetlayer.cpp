@@ -27,8 +27,13 @@ namespace fm {
 
 namespace {
 
-constexpr double kSnap = 8;
-constexpr double kMargin = 8;
+// The widget grid is the widgets' own, not the desktop icons'. A card's
+// smallest edge is 176 (Small); a Medium/Large edge is 368 = 2 × 176 + 16.
+// So a cell of 176 + kWidgetGap (16) = 192 makes every size a whole number of
+// cells minus one gap, and aligning a card's top-left to cell×N + 8 keeps it
+// centred in its cells with a uniform 16 px gap to its neighbours.
+constexpr double kWidgetCell = 176 + 16;
+constexpr double kWidgetInset = 8; // (kWidgetCell - 176) / 2
 
 void refreshAppearance(ui::View* view)
 {
@@ -87,11 +92,6 @@ void WidgetLayer::setWorkArea(const ui::RectF& area)
     updateBlur();
 }
 
-void WidgetLayer::setGridProvider(std::function<WidgetGrid()> provider)
-{
-    m_gridProvider = std::move(provider);
-}
-
 void WidgetLayer::setEditing(bool editing)
 {
     if (m_editing == editing)
@@ -115,16 +115,12 @@ ui::PointF WidgetLayer::clamped(ui::PointF position, ui::SizeF size) const
 
 ui::PointF WidgetLayer::snapped(ui::PointF position) const
 {
-    if (m_gridProvider) {
-        const WidgetGrid grid = m_gridProvider();
-        if (grid.rect.width > 0 && grid.cellWidth > 0 && grid.cellHeight > 0) {
-            return {grid.rect.x
-                            + std::round((position.x - grid.rect.x) / grid.cellWidth) * grid.cellWidth,
-                    grid.rect.y
-                            + std::round((position.y - grid.rect.y) / grid.cellHeight) * grid.cellHeight};
-        }
-    }
-    return {std::round(position.x / kSnap) * kSnap, std::round(position.y / kSnap) * kSnap};
+    // Snap the card's top-left to the widgets' own grid, centred in its cells.
+    const ui::RectF area = m_workArea.width > 0 ? m_workArea : localRect();
+    const double ox = area.x;
+    const double oy = area.y;
+    return {ox + std::round((position.x - ox - kWidgetInset) / kWidgetCell) * kWidgetCell + kWidgetInset,
+            oy + std::round((position.y - oy - kWidgetInset) / kWidgetCell) * kWidgetCell + kWidgetInset};
 }
 
 bool WidgetLayer::overlaps(const ui::RectF& rect) const
@@ -139,22 +135,24 @@ bool WidgetLayer::overlaps(const ui::RectF& rect) const
 ui::PointF WidgetLayer::freePosition(ui::SizeF size) const
 {
     const ui::RectF area = m_workArea.width > 0 ? m_workArea : localRect();
-    const double x = area.x + kMargin;
-    const double y = area.y + kMargin;
-    const double usableWidth = std::max(size.width, area.width - kMargin * 2);
-    const int columns = std::max(1, int((usableWidth + kWidgetGap) / (size.width + kWidgetGap)));
-    const int rows = std::max(1, int((std::max(size.height, area.height - kMargin * 2) + kWidgetGap)
-                                     / (size.height + kWidgetGap)));
+    // Walk the shared widget grid in row-major order and take the first cell
+    // whose card fits inside the work area without touching another card. The
+    // cell pitch is the same for every size, so neighbours keep a uniform gap.
+    const int columns = std::max(1, int((area.width - kWidgetInset * 2) / kWidgetCell));
+    const int rows = std::max(1, int((area.height - kWidgetInset * 2) / kWidgetCell));
     for (int row = 0; row < rows; ++row) {
         for (int column = 0; column < columns; ++column) {
-            const ui::RectF candidate {x + column * (size.width + kWidgetGap),
-                                       y + row * (size.height + kWidgetGap), size.width, size.height};
+            const ui::PointF topLeft {area.x + kWidgetInset + column * kWidgetCell,
+                                      area.y + kWidgetInset + row * kWidgetCell};
+            const ui::RectF candidate {topLeft.x, topLeft.y, size.width, size.height};
+            if (candidate.right() > area.right() + 0.5 || candidate.bottom() > area.bottom() + 0.5)
+                continue;
             if (!overlaps(candidate))
-                return candidate.topLeft();
+                return topLeft;
         }
     }
     // Every slot is taken: let the cards overlap rather than not appear.
-    return {x, y};
+    return {area.x + kWidgetInset, area.y + kWidgetInset};
 }
 
 DesktopWidget* WidgetLayer::create(const WidgetPlacement& placement)
@@ -310,32 +308,45 @@ void WidgetLayer::layout()
 
 void WidgetLayer::paint(ui::Painter& painter)
 {
-    if (!m_dragWidget || m_flow)
+    if ((!m_dragWidget && !m_dropHover) || m_flow)
         return;
     const ui::RectF area = m_workArea.width > 0 ? m_workArea : localRect();
     if (area.width <= 0 || area.height <= 0)
         return;
 
-    WidgetGrid grid;
-    if (m_gridProvider)
-        grid = m_gridProvider();
-    const bool useGrid = grid.rect.width > 0 && grid.cellWidth > 0 && grid.cellHeight > 0;
-    const double stepX = useGrid ? grid.cellWidth : 16.0;
-    const double stepY = useGrid ? grid.cellHeight : 16.0;
-    const double originX = useGrid ? grid.rect.x : area.x;
-    const double originY = useGrid ? grid.rect.y : area.y;
-
-    // A faint grid of the desktop's own cells, drawn only while a card is in
-    // hand so the resting desktop stays clean.
     const ui::Theme& theme = widgetTheme(this);
-    const ui::Color line = theme.text.withAlpha(theme.darkMode ? 0.10 : 0.06);
-    if (stepX > 0 && stepY > 0) {
-        const double firstX = originX + std::ceil((area.x - originX) / stepX) * stepX;
-        const double firstY = originY + std::ceil((area.y - originY) / stepY) * stepY;
-        for (double x = firstX; x <= area.right() + 0.5; x += stepX)
-            painter.drawVerticalLine(x, area.y, area.height, line, 1);
-        for (double y = firstY; y <= area.bottom() + 0.5; y += stepY)
-            painter.drawHorizontalLine(area.x, y, area.width, line, 1);
+
+    // A focus grid drawn only while a card is in hand. Its lines sit where a
+    // card's edges may settle — at kWidgetInset plus whole cells — so each
+    // line marks a real landing column or row. Lines near the dragged card
+    // glow brighter and fade to nothing farther away, giving the resting
+    // desktop a clean look and the drag a clear "focus" pull.
+    const ui::RectF focus = m_dragPreview.width > 0 ? m_dragPreview : ui::RectF {0, 0, 1, 1};
+    const double cx = focus.x + focus.width / 2;
+    const double cy = focus.y + focus.height / 2;
+    // Distance at which a line becomes essentially invisible (~0.25 alpha).
+    const double reach = kWidgetCell * 1.35;
+    const double maxAlpha = theme.darkMode ? 0.55 : 0.42;
+    auto fade = [&](double distance) -> double {
+        if (distance >= reach)
+            return 0.0;
+        return maxAlpha * std::exp(-(distance * distance) / (2.0 * reach * reach / 9.0));
+    };
+
+    const ui::Color ink = theme.highlight;
+    const double firstX = area.x + kWidgetInset;
+    const double firstY = area.y + kWidgetInset;
+    for (double x = firstX; x <= area.right() + 0.5; x += kWidgetCell) {
+        const double alpha = fade(std::abs(x - cx));
+        if (alpha <= 0.01)
+            continue;
+        painter.drawVerticalLine(x, area.y, area.height, ink.withAlpha(alpha), 1);
+    }
+    for (double y = firstY; y <= area.bottom() + 0.5; y += kWidgetCell) {
+        const double alpha = fade(std::abs(y - cy));
+        if (alpha <= 0.01)
+            continue;
+        painter.drawHorizontalLine(area.x, y, area.width, ink.withAlpha(alpha), 1);
     }
 
     // The outline just outside the card marks the cell it will settle into.
@@ -370,11 +381,78 @@ void WidgetLayer::moveWidget(DesktopWidget* widget,ui::PointF position,bool fini
     // the desktop grid behind it so the alignment is visible.
     const ui::PointF where = clamped(snapped(position), card.size());
     widget->setGeometry({where.x, where.y, card.width, card.height});
+    if (!finished && !m_dragWidget && onCardDragStarted)
+        onCardDragStarted();
+    const bool wasDragging = m_dragWidget != nullptr;
     m_dragWidget = finished ? nullptr : widget;
     m_dragPreview = finished ? ui::RectF() : ui::RectF {where.x, where.y, card.width, card.height};
+    if (finished && wasDragging && onCardDragEnded)
+        onCardDragEnded();
     updateBlur();
     if (finished && onChanged) onChanged();
     requestPaint();
+}
+
+namespace {
+const WidgetDragPayload* dragPayload(const ui::DropOffer& offer)
+{
+    const ui::DragSource* source = offer.localSource();
+    if (!source || !source->context)
+        return nullptr;
+    return static_cast<const WidgetDragPayload*>(source->context);
+}
+} // namespace
+
+bool WidgetLayer::canDrop(const ui::DropOffer& offer) const
+{
+    return dragPayload(offer) != nullptr;
+}
+
+void WidgetLayer::dragEnter(const ui::DragEvent& event)
+{
+    dragUpdate(event);
+}
+
+uint32_t WidgetLayer::dragUpdate(const ui::DragEvent& event)
+{
+    const WidgetDragPayload* payload = dragPayload(*event.offer);
+    if (!payload)
+        return ui::NoAction;
+    const ui::SizeF spec = widgetSizeSpec(payload->size);
+    const ui::PointF where = clamped(snapped({event.position.x - spec.width / 2,
+                                              event.position.y - spec.height / 2}), spec);
+    m_dropHover = true;
+    m_dragPreview = ui::RectF {where.x, where.y, spec.width, spec.height};
+    requestPaint();
+    return ui::CopyAction;
+}
+
+void WidgetLayer::dragLeave()
+{
+    m_dropHover = false;
+    m_dragPreview = {};
+    requestPaint();
+}
+
+uint32_t WidgetLayer::drop(const ui::DragEvent& event)
+{
+    const WidgetDragPayload* payload = dragPayload(*event.offer);
+    m_dropHover = false;
+    m_dragPreview = {};
+    requestPaint();
+    if (!payload)
+        return ui::NoAction;
+    const ui::SizeF spec = widgetSizeSpec(payload->size);
+    const ui::PointF where = clamped(snapped({event.position.x - spec.width / 2,
+                                              event.position.y - spec.height / 2}), spec);
+    DesktopWidget* widget = create({payload->kind, payload->size, where.x, where.y});
+    if (!widget)
+        return ui::NoAction;
+    widget->setEditing(m_editing);
+    updateBlur();
+    if (onChanged)
+        onChanged();
+    return ui::CopyAction;
 }
 
 void WidgetLayer::showWidgetMenu(DesktopWidget* widget,ui::PointF windowPosition)
@@ -382,7 +460,10 @@ void WidgetLayer::showWidgetMenu(DesktopWidget* widget,ui::PointF windowPosition
     if(!m_window)return;
     m_menu=std::make_unique<ui::Menu>();auto* menu=m_menu.get();
     menu->addItem(tr("Remove Widget"),[this,widget]{removeWidgetDeferred(widget);});
-    if(widget->configurable())menu->addItem(tr("Widget Settings…"),[widget]{widget->configure();});
+    if(widget->configurable()){
+        auto alive=widget->alive();
+        menu->addItem(tr("Widget Settings…"),[widget,alive]{if(*alive)widget->configure();});
+    }
     auto* sizes=menu->addSubmenu(tr("Widget Size"));
     for(auto size:{WidgetSize::Small,WidgetSize::Medium,WidgetSize::Large}){
         const char* label=size==WidgetSize::Small?tr("Small"):size==WidgetSize::Medium?tr("Medium"):tr("Large");

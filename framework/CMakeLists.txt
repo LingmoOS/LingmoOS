@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(LingmoFramework
-    VERSION 1.0.2
+    VERSION 1.1.0
     LANGUAGES CXX
 )
 
@@ -16,5 +16,6 @@ include(LingmoFrameworkHelpers)
 
 add_subdirectory(clients)
 add_subdirectory(files)
+add_subdirectory(pdf)
 
-lingmo_add_translations(lingmo-framework SOURCES clients common files)
+lingmo_add_translations(lingmo-framework SOURCES clients common files pdf)

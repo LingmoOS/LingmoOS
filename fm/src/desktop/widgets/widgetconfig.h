@@ -57,6 +57,18 @@ bool widgetSizeFromKey(std::string_view key, WidgetSize& size);
 // The card's size in logical pixels. Medium is a wide card, Large a square.
 ui::SizeF widgetSizeSpec(WidgetSize size);
 
+// The MIME type a gallery drag offers; its payload is a WidgetDragPayload
+// whose kind and size name the card the pointer is carrying.
+inline constexpr const char* kWidgetDragMime = "application/x-lingmo-widget";
+
+// What a widget catalogue drag carries, shared through DropOffer::localSource()
+// between the catalogue window and the desktop window in the same process.
+struct WidgetDragPayload
+{
+    WidgetKind kind = WidgetKind::Clock;
+    WidgetSize size = WidgetSize::Medium;
+};
+
 // A JSON array of placements, as the desktop's settings store it.
 std::string serializeWidgets(const std::vector<WidgetPlacement>& placements);
 // Every placement in the array that names a known kind and size; empty when

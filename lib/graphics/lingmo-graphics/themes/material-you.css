@@ -1,0 +1,498 @@
+/* SPDX-FileCopyrightText: 2026 LingmoOS Contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Material Design 3 (Material You) theme for the lingmo-graphics reference
+ * widgets. Token values follow BeerCSS (MIT), which mirrors the Material 3
+ * baseline palette. https://github.com/beercss/beercss
+ */
+
+:root {
+    --primary: #6750a4;
+    --on-primary: #ffffff;
+    --primary-container: #e9ddff;
+    --on-primary-container: #22005d;
+    --secondary: #625b71;
+    --on-secondary: #ffffff;
+    --secondary-container: #e8def8;
+    --on-secondary-container: #1e192b;
+    --error: #ba1a1a;
+    --on-error: #ffffff;
+    --error-container: #ffdad6;
+    --on-error-container: #410002;
+
+    --background: #fffbff;
+    --on-background: #1c1b1e;
+    --surface: #fdf8fd;
+    --on-surface: #1c1b1e;
+    --surface-variant: #e7e0eb;
+    --on-surface-variant: #49454e;
+    --outline: #7a757f;
+    --outline-variant: #cac4cf;
+    --surface-container-lowest: #ffffff;
+    --surface-container-low: #f7f2f7;
+    --surface-container: #f2ecf1;
+    --surface-container-high: #ece7eb;
+    --surface-container-highest: #e6e1e6;
+
+    /* State layers, precomputed from the baseline palette. */
+    --primary-hover: #735eab;
+    --primary-pressed: #7965af;
+    --outline-hover: #f3edf8;
+    --secondary-container-hover: #ded2ef;
+    --disabled-background: #e4e0e4;
+    --disabled-foreground: #a9a6aa;
+
+    /* Inverse surfaces used by tooltips and snackbars. */
+    --inverse-surface: #313033;
+    --inverse-on-surface: #f4eff4;
+
+    /* BeerCSS elevation levels. */
+    --elevate1: 0 1px 2px rgba(0, 0, 0, 0.15);
+    --elevate2: 0 2px 6px rgba(0, 0, 0, 0.15);
+    --elevate3: 0 4px 12px rgba(0, 0, 0, 0.16);
+
+    /* BeerCSS motion durations. */
+    --speed1: 100ms;
+    --speed2: 200ms;
+    --speed3: 300ms;
+    --speed4: 400ms;
+
+    --panel: var(--surface-container-low);
+    --text: var(--on-background);
+    --muted: var(--on-surface-variant);
+    --disabled-text: var(--disabled-foreground);
+    --highlight: var(--primary);
+    --highlighted-text: var(--on-primary);
+    --button-background: var(--primary);
+    --button-hover: var(--primary-hover);
+    --field-background: var(--surface-container-highest);
+    --border: var(--outline-variant);
+    --placeholder-text: var(--on-surface-variant);
+    --switch-track: var(--surface-container-highest);
+    --switch-handle: var(--outline);
+    --switch-handle-on: var(--on-primary);
+    --switch-icon: var(--surface-variant);
+    --switch-icon-on: var(--primary);
+    /* BeerCSS state-layer colour used for hover halos. */
+    --active: rgba(128, 128, 128, 0.192);
+    --radius-small: 8px;
+    --radius-medium: 12px;
+    --radius-large: 16px;
+    --font-size: 14px;
+    --checkbox-size: 18px;
+    --switch-track-width: 52px;
+    --switch-track-height: 32px;
+    --switch-thumb-size: 24px;
+    --field-padding: 15px;
+
+    --colorStrokeFocus1: var(--background);
+    --colorStrokeFocus2: var(--primary);
+}
+
+:root.dark {
+    --primary: #cfbcff;
+    --on-primary: #381e72;
+    --primary-container: #4f378a;
+    --on-primary-container: #e9ddff;
+    --secondary: #cbc2db;
+    --on-secondary: #332d41;
+    --secondary-container: #4a4458;
+    --on-secondary-container: #e8def8;
+    --error: #ffb4ab;
+    --on-error: #690005;
+    --error-container: #93000a;
+    --on-error-container: #ffb4ab;
+
+    --background: #1c1b1e;
+    --on-background: #e6e1e6;
+    --surface: #141316;
+    --on-surface: #e6e1e6;
+    --surface-variant: #49454e;
+    --on-surface-variant: #cac4cf;
+    --outline: #948f99;
+    --outline-variant: #49454e;
+    --surface-container-lowest: #0f0e11;
+    --surface-container-low: #1c1b1e;
+    --surface-container: #201f22;
+    --surface-container-high: #2b292d;
+    --surface-container-highest: #363438;
+
+    --primary-hover: #c3aff4;
+    --primary-pressed: #bda9ee;
+    --outline-hover: #2a2830;
+    --secondary-container-hover: #564f66;
+    --disabled-background: #343336;
+    --disabled-foreground: #69666a;
+
+    --inverse-surface: #e6e1e6;
+    --inverse-on-surface: #313033;
+
+    --switch-handle: var(--outline);
+    --switch-handle-on: var(--on-primary);
+}
+
+Label.title {
+    color: var(--on-background);
+    font-size: 24px;
+    font-weight: 500;
+}
+
+Label.muted {
+    color: var(--on-surface-variant);
+    font-size: 13px;
+}
+
+/* BeerCSS button base plus its size and shape modifiers. */
+Button {
+    background-color: var(--primary);
+    color: var(--on-primary);
+    border-color: transparent;
+    border-width: 0;
+    border-radius: 20px;
+    padding: 0 16px;
+    font-size: 14px;
+    font-weight: 500;
+    transition: background-color var(--speed2) ease, color var(--speed2) ease, border-color var(--speed2) ease,
+        border-width var(--speed2) ease, border-radius var(--speed2) ease, transform var(--speed3) ease;
+}
+
+Button.small {
+    border-radius: 16px;
+    padding: 0 12px;
+}
+
+Button.large {
+    border-radius: 24px;
+    padding: 0 20px;
+}
+
+Button.extra {
+    border-radius: 28px;
+    padding: 0 24px;
+    font-size: 16px;
+}
+
+/* Square and circle need a host-sized box to read as their name suggests. */
+Button.square {
+    border-radius: 8px;
+}
+
+Button.circle {
+    border-radius: 50%;
+}
+
+Button:hover {
+    background-color: var(--primary-hover);
+}
+
+Button:active {
+    background-color: var(--primary-pressed);
+}
+
+/* BeerCSS presses the corners to 8 px; chips keep their own radius. */
+Button:not(.chip):active,
+Button:not(.chip).active {
+    border-radius: 8px;
+}
+
+Button:disabled {
+    background-color: var(--disabled-background);
+    color: var(--disabled-foreground);
+    opacity: 1;
+}
+
+/* Filled button: the primary colour with a top inset highlight. */
+Button.primary {
+    background-color: var(--primary);
+    border-color: transparent;
+    color: var(--on-primary);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+Button.primary:hover {
+    background-color: var(--primary-hover);
+    /* The same function list keeps the hover-to-press interpolation smooth. */
+    transform: translateY(-1px) scale(1);
+}
+
+Button.primary:active {
+    background-color: var(--primary-pressed);
+    transform: translateY(0) scale(0.98);
+}
+
+/* Selected state from BeerCSS; declared after the variants so it wins. */
+Button.active {
+    background-color: var(--primary-container);
+    color: var(--on-primary-container);
+}
+
+/* Tonal button (BeerCSS `fill`). */
+Button.fill {
+    background-color: var(--secondary-container);
+    border-width: 0;
+    color: var(--on-secondary-container);
+}
+
+Button.fill:hover {
+    background-color: var(--secondary-container-hover);
+}
+
+Button.fill:active {
+    background-color: var(--secondary);
+    color: var(--on-secondary);
+}
+
+Button.fill.active {
+    background-color: var(--secondary);
+    color: var(--on-secondary);
+}
+
+/* Outlined button (BeerCSS `border`; `outline`/`secondary` kept as aliases). */
+Button.border {
+    background-color: transparent;
+    border-color: var(--outline-variant);
+    border-width: 1px;
+    color: var(--primary);
+}
+
+Button.outline,
+Button.secondary {
+    background-color: transparent;
+    border-color: var(--outline);
+    border-width: 1px;
+    color: var(--primary);
+}
+
+Button.border:hover,
+Button.outline:hover,
+Button.secondary:hover {
+    background-color: var(--outline-hover);
+}
+
+Button.border:active,
+Button.outline:active,
+Button.secondary:active,
+Button.border.active {
+    background-color: var(--inverse-surface);
+    color: var(--inverse-on-surface);
+    border-color: var(--inverse-surface);
+}
+
+/* Text button. */
+Button.subtle,
+Button.text {
+    background-color: transparent;
+    border-width: 0;
+    color: var(--primary);
+}
+
+Button.subtle:hover,
+Button.text:hover {
+    background-color: var(--outline-hover);
+}
+
+/* Chips: outlined, tonal and selected variants from BeerCSS. */
+Button.chip {
+    background-color: transparent;
+    border-color: var(--outline-variant);
+    border-width: 1px;
+    border-radius: 8px;
+    padding: 0 12px;
+    color: var(--on-surface-variant);
+    font-size: 14px;
+    font-weight: 500;
+    transition: background-color var(--speed2) ease, color var(--speed2) ease, border-color var(--speed2) ease,
+        border-radius var(--speed3) ease, transform var(--speed3) ease;
+}
+
+Button.chip:hover {
+    background-color: var(--outline-hover);
+}
+
+/* BeerCSS sizes chips through block-size; the host sets the bounds here. */
+Button.chip.medium {
+    padding: 0 16px;
+}
+
+Button.chip.large {
+    padding: 0 20px;
+}
+
+Button.chip.fill {
+    background-color: var(--secondary-container);
+    border-width: 0;
+    color: var(--on-secondary-container);
+}
+
+Button.chip.fill:hover {
+    background-color: var(--secondary-container-hover);
+}
+
+Button.chip.active {
+    background-color: var(--primary-container);
+    border-color: transparent;
+    color: var(--on-primary-container);
+}
+
+/* Badges: a small error-coloured pill sized by the host. */
+Button.badge {
+    background-color: var(--error);
+    color: var(--on-error);
+    border-width: 0;
+    border-radius: 16px;
+    padding: 0 4px;
+    font-size: 11px;
+    font-weight: 500;
+}
+
+Button.badge.border {
+    background-color: var(--surface);
+    border-color: var(--error);
+    border-width: 1px;
+    color: var(--error);
+}
+
+Button.badge.square {
+    border-radius: 2px;
+}
+
+/* Cards, menus, snackbars and tooltips reuse Label or Button surfaces. */
+Label.card {
+    background-color: var(--surface-container-low);
+    color: var(--on-surface);
+    border-radius: 12px;
+    padding: 16px;
+    box-shadow: var(--elevate1);
+    transition: border-radius var(--speed3) ease, transform var(--speed3) ease;
+}
+
+Label.card.border {
+    box-shadow: none;
+    border-color: var(--outline-variant);
+    border-width: 1px;
+}
+
+Label.card.fill {
+    background-color: var(--surface-variant);
+}
+
+Label.divider {
+    background-color: var(--outline-variant);
+}
+
+Label.menu {
+    background-color: var(--surface-container);
+    color: var(--on-surface);
+    border-radius: 16px;
+    padding: 6px 8px;
+    box-shadow: var(--elevate2);
+    font-size: 14px;
+}
+
+Label.snackbar {
+    background-color: var(--inverse-surface);
+    color: var(--inverse-on-surface);
+    border-radius: 4px;
+    padding: 16px;
+    box-shadow: var(--elevate2);
+    font-size: 14px;
+}
+
+Label.item {
+    background-color: transparent;
+    color: var(--on-surface);
+    padding: 8px 16px;
+    font-size: 14px;
+}
+
+Label.item:hover {
+    background-color: var(--surface-container-high);
+}
+
+Button.tooltip {
+    background-color: var(--inverse-surface);
+    color: var(--inverse-on-surface);
+    border-radius: 4px;
+    padding: 0 8px;
+    box-shadow: var(--elevate2);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+/* Text fields follow BeerCSS: a transparent field with a bottom indicator,
+   an outlined variant, a filled variant and a raised pill. */
+TextField {
+    background-color: transparent;
+    border-color: transparent;
+    border-width: 0;
+    border-radius: 4px;
+    color: var(--on-surface);
+    font-size: 14px;
+    transition: background-color 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
+}
+
+TextField:focus {
+    border-color: transparent;
+    border-width: 0;
+}
+
+TextField.fill {
+    background-color: var(--surface-container-highest);
+    border-width: 0;
+    border-radius: 4px;
+}
+
+TextField.fill:focus {
+    border-width: 0;
+}
+
+TextField.border {
+    background-color: transparent;
+    border-color: var(--outline);
+    border-width: 1px;
+    border-radius: 4px;
+}
+
+TextField.border:focus {
+    border-color: var(--primary);
+    border-width: 2px;
+}
+
+TextField.round {
+    background-color: var(--surface-container-high);
+    border-width: 0;
+    border-radius: 24px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+}
+
+TextField.round:focus {
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.20);
+}
+
+TextField.small {
+    font-size: 13px;
+}
+
+TextField.large {
+    font-size: 16px;
+}
+
+/* Checkbox and switch keep the reference controls' shape; modifiers such as
+   `.small`/`.large` need host sizing because the engine has no inline layout. */
+CheckBox {
+    color: var(--on-surface);
+    font-size: 14px;
+    background-color: var(--surface-container-lowest);
+    border-color: var(--outline);
+    border-width: 2px;
+    border-radius: 2px;
+    transition: background-color 200ms ease, border-color 200ms ease;
+}
+
+CheckBox:disabled {
+    color: var(--disabled-foreground);
+}
+
+Switch {
+    transition: background-color 200ms ease, color 200ms ease;
+}

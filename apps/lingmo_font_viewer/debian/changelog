@@ -1,0 +1,113 @@
+lingmo-font-viewer (1.2.2+lingmo5u1) unstable; urgency=medium
+
+  * Bump version for the coordinated workspace release.
+
+ -- Lingmo OS Team <team@lingmo.org>  Wed, 16 Dec 2026 04:49:54 +0800
+
+lingmo-font-viewer (1.2.1+lingmo5u1) unstable; urgency=medium
+
+  * Refresh the Chinese desktop description and keywords.
+  * Add the translation template extracted from the current sources.
+
+ -- Lingmo OS Team <team@lingmo.org>  Wed, 16 Dec 2026 03:40:00 +0800
+
+lingmo-font-viewer (1.2.0+lingmo5u1) unstable; urgency=medium
+
+  * Workspace version rotation: lingmo-installer-config is at PATCH 18, so
+    every non-SDK package moves to MINOR+1 and PATCH 0.
+
+ -- Lingmo OS Team <team@lingmo.org>  Tue, 09 Dec 2026 17:30:00 +0800
+
+lingmo-font-viewer (1.1.1+lingmo5u1) unstable; urgency=medium
+
+  * Name the application menu "File" like the other Lingmo applications,
+    instead of repeating the application name in the shell's menu bar.
+  * Pass the menu object path to com.canonical.AppMenu.Registrar with the
+    object-path type its interface declares.
+  * Load a per-user translation catalogue from XDG_DATA_HOME when one is
+    installed, so a local install is translated too.
+  * Complete the Chinese catalogue, including the desktop file's name.
+  * Add a D-Bus integration test that registers a stand-in registrar and
+    checks the exported File/View/Help layout, actions, disabled states and
+    unregistration.
+
+ -- Lingmo OS Team <team@lingmo.org>  Mon, 08 Dec 2026 17:40:00 +0800
+
+lingmo-font-viewer (1.1.0+lingmo5u1) unstable; urgency=medium
+
+  * Preview fonts that are not installed yet in their real typeface by
+    registering the opened file with the application's font configuration.
+  * Read collection fonts at the selected face index, and release the
+    FreeType library and face when a file is closed.
+  * Run one window per session: a second launch sends its font file and
+    activation token to the running window over D-Bus.
+  * Validate font files before installing, copy them atomically, give a
+    different font with an existing file name a free name, and localise the
+    failure messages.
+  * Ask for confirmation before removing a user font, refuse paths outside
+    the user font directory, and warn when a collection file holds several
+    styles.
+  * Move through the family list with Up and Down, clear the search with
+    Escape, and filter after a short pause instead of on every keystroke.
+  * Show the Chinese sample only for faces that carry the glyphs; list the
+    file's version, vendor and copyright under the samples and label the
+    drawn size truthfully.
+  * Restore the category and folded families on the next launch and drop
+    favorites whose families are no longer present.
+
+ -- Lingmo OS Team <team@lingmo.org>  Mon, 08 Dec 2026 17:10:00 +0800
+
+lingmo-font-viewer (1.0.4+lingmo5u1) unstable; urgency=medium
+
+  * Fill the window with the three columns: the sidebar, the family list and
+    the preview now cover the whole content area, removing the blank strip at
+    the bottom.
+  * Use outline symbolic icons for the All Fonts, Computer and User category
+    rows.
+  * Draw the preview as a rounded card with a soft shadow and roomier
+    padding inside it.
+  * Move the application name into the window header and start the category
+    list right below it, so the title bar no longer reads as a blank strip;
+    the header band takes each column's background colour.
+  * Animate the interface: hover and selection fades on the category and
+    font rows, a fade-in for the rebuilt family list and a cross-fade on the
+    preview when the selected face changes.
+
+ -- Lingmo OS Team <team@lingmo.org>  Mon, 08 Dec 2026 15:45:00 +0800
+
+lingmo-font-viewer (1.0.3+lingmo5u1) unstable; urgency=medium
+
+  * Show the application name above the category sidebar.
+  * Complete the global menu: an application menu, a View menu with the
+    seven categories as radio items, and Help; install and remove reflect
+    whether the selected face is an opened file or a user font.
+  * Always show the preview action: Install for an opened font file,
+    Installed (disabled) for a font that is already installed.
+
+ -- Lingmo OS Team <team@lingmo.org>  Mon, 08 Dec 2026 15:10:00 +0800
+
+lingmo-font-viewer (1.0.2+lingmo5u1) unstable; urgency=medium
+
+  * Install a font opened from disk from the preview's Install button, the
+    sidebar menu and the global menu.
+  * Register every common font MIME type so double-clicking a font file in the
+    file manager opens the manager and offers to install it.
+  * Add the install path to the headless library test.
+
+ -- Lingmo OS Team <team@lingmo.org>  Mon, 08 Dec 2026 14:20:00 +0800
+
+lingmo-font-viewer (1.0.1+lingmo5u1) unstable; urgency=medium
+
+  * Redesign the window as a font manager: a category sidebar, the families
+    grouped by style in the middle and a live preview on the right.
+  * Add search, favorites, Chinese, monospaced and variable categories.
+  * Add and remove user fonts from the sidebar toolbar; add Simplified
+    Chinese translations and a headless library test.
+
+ -- Lingmo OS Team <team@lingmo.org>  Mon, 08 Dec 2026 12:05:00 +0800
+
+lingmo-font-viewer (1.0.0) unstable; urgency=medium
+
+  * Initial release: preview and install fonts with a live glyph sampler.
+
+ -- Lingmo OS Team <team@lingmo.org>  Tue, 01 Dec 2026 23:40:00 +0800

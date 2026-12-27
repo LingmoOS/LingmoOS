@@ -5,15 +5,68 @@
 #include "testutil.h"
 
 #include "preview/imageinfo.h"
+#include "preview/pdfpreview.h"
 #include "preview/previewcontroller.h"
+#include "preview/previewwindow.h"
 
 #include "base/url.h"
+#include "ui/application.h"
+#include "ui/keys.h"
+#include "ui/view.h"
+#include "ui/window.h"
 
 #include <gtest/gtest.h>
 #include <unicode/ucnv.h>
 
+#include <memory>
+#include <vector>
+
 using fm::PreviewFile;
 using fmtest::TemporaryDir;
+
+extern Lingmo::ui::Application* s_app;
+
+namespace {
+
+std::string pdfStream(const std::string& contents)
+{
+    return "<< /Length " + std::to_string(contents.size()) + " >>\nstream\n" + contents + "\nendstream";
+}
+
+// A PDF of these objects, numbered from 1, the first the catalog.
+std::string pdfOf(const std::vector<std::string>& objects)
+{
+    std::string out = "%PDF-1.7\n";
+    std::vector<size_t> offsets;
+    for (size_t i = 0; i < objects.size(); ++i) {
+        offsets.push_back(out.size());
+        out += std::to_string(i + 1) + " 0 obj\n" + objects[i] + "\nendobj\n";
+    }
+    const size_t xref = out.size();
+    out += "xref\n0 " + std::to_string(objects.size() + 1) + "\n0000000000 65535 f \n";
+    for (const size_t offset : offsets) {
+        char line[21];
+        std::snprintf(line, sizeof(line), "%010zu 00000 n \n", offset);
+        out += line;
+    }
+    out += "trailer\n<< /Size " + std::to_string(objects.size() + 1) + " /Root 1 0 R >>\nstartxref\n"
+            + std::to_string(xref) + "\n%%EOF\n";
+    return out;
+}
+
+// Two pages: 300 x 200, then 200 x 400 turned a quarter.
+std::string twoPagePdf()
+{
+    return pdfOf({
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 5 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 400] /Rotate 90 /Contents 5 0 R >>",
+            pdfStream("1 0 0 rg 0 0 300 200 re f"),
+    });
+}
+
+} // namespace
 
 static PreviewFile describe(const TemporaryDir& directory, const std::string& name, const std::string& contents)
 {
@@ -141,4 +194,91 @@ TEST(PreviewTest, ImageHeadersGiveSizeAndMotion)
     EXPECT_EQ(info.width, 5);
     EXPECT_EQ(info.height, 4);
     EXPECT_TRUE(info.animated);
+}
+
+TEST(PreviewTest, PdfPagesAreDescribed)
+{
+    TemporaryDir directory;
+    const PreviewFile file = describe(directory, "report.pdf", twoPagePdf());
+    EXPECT_EQ(file.kind, PreviewFile::Kind::Pdf);
+    EXPECT_EQ(file.pageCount, 2);
+    ASSERT_EQ(file.pageSizes.size(), 2u);
+    EXPECT_DOUBLE_EQ(file.pageSizes[0].width, 300);
+    EXPECT_DOUBLE_EQ(file.pageSizes[0].height, 200);
+    // The rotation is applied to the size the page is shown at.
+    EXPECT_DOUBLE_EQ(file.pageSizes[1].width, 400);
+    EXPECT_DOUBLE_EQ(file.pageSizes[1].height, 200);
+    EXPECT_TRUE(file.message.empty());
+}
+
+TEST(PreviewTest, BrokenPdfSaysWhy)
+{
+    TemporaryDir directory;
+    const PreviewFile file = describe(directory, "broken.pdf", "%PDF-1.7\nnot really a pdf\n");
+    EXPECT_EQ(file.kind, PreviewFile::Kind::Generic);
+    EXPECT_FALSE(file.message.empty());
+}
+
+TEST(PreviewTest, PdfPreviewRendersPagesOnAWorker)
+{
+    Lingmo::base::EventLoop& loop = s_app->loop();
+    TemporaryDir directory;
+    const std::string path = directory.filePath("report.pdf");
+    fmtest::writeFile(path, twoPagePdf());
+    const PreviewFile file = fm::describeFile(Lingmo::base::url::fromLocalFile(path));
+    ASSERT_EQ(file.kind, PreviewFile::Kind::Pdf);
+
+    auto window = std::make_unique<Lingmo::ui::Window>();
+    window->resize({400, 320});
+    auto root = std::make_unique<Lingmo::ui::View>();
+    auto* viewer = root->addChild<fm::PdfPreview>();
+    window->setContentView(std::move(root));
+    window->show();
+    viewer->setGeometry({0, 0, 400, 320});
+
+    int notifications = 0;
+    viewer->onStatusChanged = [&] { ++notifications; };
+    viewer->setFile(file, 1);
+    window->grab();
+    ASSERT_TRUE(fmtest::runUntil(loop, [&] { return notifications >= 2 && !viewer->isLoading(); }, 5000));
+    EXPECT_FALSE(viewer->hasFailed());
+    EXPECT_EQ(viewer->pageCount(), 2);
+    EXPECT_EQ(viewer->page(), 0);
+
+    int pageChanges = 0;
+    viewer->onPageChanged = [&] { ++pageChanges; };
+    viewer->nextPage();
+    EXPECT_EQ(viewer->page(), 1);
+    EXPECT_EQ(pageChanges, 1);
+    window->grab();
+    ASSERT_TRUE(fmtest::runUntil(loop, [&] { return !viewer->isLoading() && !viewer->hasFailed(); }, 5000));
+}
+
+TEST(PreviewTest, PdfOpensInTheQuickLookWindow)
+{
+    Lingmo::base::EventLoop& loop = s_app->loop();
+    TemporaryDir directory;
+    const std::string path = directory.filePath("report.pdf");
+    fmtest::writeFile(path, twoPagePdf());
+    const std::string url = Lingmo::base::url::fromLocalFile(path);
+
+    fm::PreviewController controller;
+    fm::PreviewWindow preview(controller);
+    controller.present({{url, "report.pdf", "", ""}}, 0, true, 1);
+    ASSERT_TRUE(fmtest::runUntil(loop, [&] { return preview.isShown() && !controller.isLoading(); }, 5000));
+    EXPECT_EQ(controller.file().kind, PreviewFile::Kind::Pdf);
+    EXPECT_EQ(controller.file().pageCount, 2);
+
+    Lingmo::ui::Window* shown = nullptr;
+    for (Lingmo::ui::Window* window : s_app->windows()) {
+        if (window->title() == "report.pdf")
+            shown = window;
+    }
+    ASSERT_NE(shown, nullptr);
+    // The first page's 300 x 200, its margins and the header, at least the minimum width.
+    EXPECT_DOUBLE_EQ(shown->size().width, 400);
+    EXPECT_DOUBLE_EQ(shown->size().height, 200 + 2 * fm::PdfPreview::kMargin + 40);
+
+    preview.sendKey(Lingmo::ui::key::Escape, Lingmo::ui::NoModifier);
+    EXPECT_FALSE(preview.isShown());
 }

@@ -297,10 +297,9 @@ TEST_F(LauncherWindowTest, EfficientModeOpensACompactPanelBesideTheTaskbar)
     EXPECT_EQ(4, m.rows);
     EXPECT_EQ(2, view()->pageTotal());
     EXPECT_EQ(2, int(view()->indicatorDots().size()));
-    // The panel wears the taskbar's frost, so the desktop shows through it.
-    const base::Rect panelGeometry = launcherWindow->window()->geometry();
-    EXPECT_EQ(base::Rect(0, 0, panelGeometry.width(), panelGeometry.height()),
-              launcherWindow->window()->surface()->backgroundBlurRect());
+    // The panel paints its own opaque frosted surface; no surface blur is
+    // set, as glass behind it would only redraw the desktop each frame.
+    EXPECT_EQ(base::Rect(), launcherWindow->window()->surface()->backgroundBlurRect());
     // The search field spans the panel.
     EXPECT_EQ(m.content.width(), int(std::lround(view()->searchField()->geometry().width)));
 
@@ -461,6 +460,102 @@ TEST_F(LauncherWindowTest, DismissingAFolderRestoresItsLauncherCell)
     EXPECT_GE(model().findById(folderId), 0);
 }
 
+TEST_F(LauncherWindowTest, AShortFolderMemberDragKeepsTheMemberInTheFolder)
+{
+    open();
+    launcher().show();
+    frame();
+    ASSERT_TRUE(model().makeFolder("app00", "app01"));
+    const auto folder = std::find_if(model().rows().begin(), model().rows().end(),
+                                     [](const shell::LauncherItem &item) { return item.folder; });
+    ASSERT_NE(model().rows().end(), folder);
+    const std::string folderId = folder->id;
+    ASSERT_TRUE(test::runUntil([this, &folderId] { return view()->cell(folderId) != nullptr; }));
+    test::runFor(std::chrono::milliseconds(500));
+    frame();
+    const ui::RectF folderIcon = view()->cell(folderId)->iconRect();
+    const ui::PointF icon = view()->cell(folderId)->mapToWindow(
+            {folderIcon.x + folderIcon.width / 2, folderIcon.y + folderIcon.height / 2});
+    click(icon.x, icon.y);
+    ASSERT_TRUE(view()->folderView()->isOpen());
+    ASSERT_TRUE(test::runUntil([this] { return view()->folderView()->cell("app00") != nullptr; }));
+    for (int i = 0; i < 40; ++i) {
+        test::runFor(std::chrono::milliseconds(10));
+        frame();
+    }
+
+    // A drag that stays inside the folder must not drop the member out of it,
+    // and must not leave its cell hidden after the release.
+    shell::LauncherCell *member = view()->folderView()->cell("app00");
+    const ui::RectF memberIcon = member->iconRect();
+    const ui::PointF from = member->mapToWindow(
+            {memberIcon.x + memberIcon.width / 2, memberIcon.y + memberIcon.height / 2});
+    move(from.x, from.y);
+    input.onPointerButton(at(clock), BTN_LEFT, true);
+    move(from.x + 15, from.y);
+    test::processPendingEvents();
+    input.onPointerButton(at(clock), BTN_LEFT, false);
+    clock += 10;
+    ASSERT_TRUE(test::runUntil([this] { return view()->draggedId().empty(); }));
+
+    EXPECT_TRUE(view()->folderView()->isOpen());
+    const auto members = model().folderItems(folderId);
+    EXPECT_NE(std::find_if(members.begin(), members.end(), [](const shell::LauncherItem &item) {
+                  return item.id == "app00";
+              }),
+              members.end());
+}
+
+TEST_F(LauncherWindowTest, DraggingAFolderMemberOutMovesItToTheLauncher)
+{
+    open();
+    launcher().show();
+    frame();
+    ASSERT_TRUE(model().makeFolder("app00", "app01"));
+    const auto folder = std::find_if(model().rows().begin(), model().rows().end(),
+                                     [](const shell::LauncherItem &item) { return item.folder; });
+    ASSERT_NE(model().rows().end(), folder);
+    const std::string folderId = folder->id;
+    ASSERT_TRUE(test::runUntil([this, &folderId] { return view()->cell(folderId) != nullptr; }));
+    test::runFor(std::chrono::milliseconds(500));
+    frame();
+    const ui::RectF folderIcon = view()->cell(folderId)->iconRect();
+    const ui::PointF icon = view()->cell(folderId)->mapToWindow(
+            {folderIcon.x + folderIcon.width / 2, folderIcon.y + folderIcon.height / 2});
+    click(icon.x, icon.y);
+    ASSERT_TRUE(view()->folderView()->isOpen());
+    ASSERT_TRUE(test::runUntil([this] { return view()->folderView()->cell("app00") != nullptr; }));
+    for (int i = 0; i < 40; ++i) {
+        test::runFor(std::chrono::milliseconds(10));
+        frame();
+    }
+
+    // Drag the member past the folder panel and drop it on the launcher grid.
+    shell::LauncherCell *member = view()->folderView()->cell("app00");
+    const ui::RectF memberIcon = member->iconRect();
+    const ui::PointF from = member->mapToWindow(
+            {memberIcon.x + memberIcon.width / 2, memberIcon.y + memberIcon.height / 2});
+    const ui::PointF to = iconCentre(2);
+    ASSERT_FALSE(view()->folderView()->panelRect().contains(to));
+    move(from.x, from.y);
+    input.onPointerButton(at(clock), BTN_LEFT, true);
+    move(from.x + 15, from.y);
+    test::processPendingEvents();
+    move(to.x, to.y);
+    input.onPointerButton(at(clock), BTN_LEFT, false);
+    clock += 10;
+    ASSERT_TRUE(test::runUntil([this] { return view()->draggedId().empty(); }));
+    test::runFor(shell::LauncherModel::kSaveDelay + std::chrono::milliseconds(200));
+
+    // The member left the folder and is a top-level application again.
+    const auto members = model().folderItems(folderId);
+    EXPECT_EQ(std::find_if(members.begin(), members.end(), [](const shell::LauncherItem &item) {
+                  return item.id == "app00";
+              }),
+              members.end());
+    EXPECT_GE(model().findById("app00"), 0);
+}
+
 TEST_F(LauncherWindowTest, LaunchesAnApplicationFromAnOpenFolder)
 {
     open();
@@ -591,7 +686,11 @@ TEST_F(LauncherWindowTest, ACancelledDragPutsTheOrderBackUnsaved)
     const std::vector<std::string> before = order();
     ASSERT_EQ("app00", before.front());
     const ui::PointF from = iconCentre(0);
-    const ui::PointF to = iconCentre(3);
+    // The label area of the fourth slot: over the icon itself the dwell
+    // starts a folder preview instead of the reorder this test exercises.
+    const ui::RectF targetCell = view()->cellRect(3);
+    const ui::PointF to {targetCell.x + targetCell.width / 2,
+                         targetCell.y + targetCell.height * 0.75};
     const auto dragToFourth = [&] {
         move(from.x, from.y);
         input.onPointerButton(at(clock), BTN_LEFT, true);
@@ -770,24 +869,19 @@ TEST_F(LauncherWindowTest, TheFolderOverlayShowsOnlyWhileAFolderIsOpen)
     }
     EXPECT_TRUE(view()->folderView()->panelOpaque());
     EXPECT_DOUBLE_EQ(1.0, view()->folderView()->opacity());
-    // The panel is a hole in the launcher's own surface, cut so the compositor
-    // can blur the desktop behind it. The app grid has to step aside while it
-    // is opaque, or its cells show through the hole and the panel's edges cut
-    // them into stray labels and half icons.
+    // The panel is drawn over the launcher's own blurred wallpaper, not cut as
+    // a hole for the compositor to blur the desktop behind it. The app grid
+    // still steps aside while the panel is opaque so its cells do not crowd
+    // the card.
     EXPECT_FALSE(view()->pagesVisible());
-    // The blur follows the panel, rounded to whole pixels.
-    const ui::RectF panel = view()->folderView()->panelRect();
-    const base::Rect blur = launcherWindow->window()->surface()->backgroundBlurRect();
-    EXPECT_EQ(int(std::lround(panel.x)), blur.x());
-    EXPECT_EQ(int(std::lround(panel.y)), blur.y());
-    EXPECT_EQ(int(std::lround(panel.width)), blur.width());
-    EXPECT_EQ(int(std::lround(panel.height)), blur.height());
+    // No window background blur is set: the frost is painted by the overlay.
+    EXPECT_EQ(base::Rect(), launcherWindow->window()->surface()->backgroundBlurRect());
 
-    // Once opaque, the overlay leaves the panel transparent so the compositor's
-    // blur shows through, and the card paints its own translucent themed
-    // surface over that hole. Sample the panel's right padding — away from the
-    // cells and the rounded corner — where only the card remains: it must not
-    // be the opaque wallpaper the overlay used to draw.
+    // Once opaque, the overlay paints its own frosted surface over the panel,
+    // clipped to the card's rounded outline, so the desktop never shows
+    // through. Sample the panel's right padding — away from the cells and the
+    // rounded corner — where only the card remains: it must be opaque.
+    const ui::RectF panel = view()->folderView()->panelRect();
     const ui::RectF firstCell = view()->folderView()->cellRect(0);
     const double pad = firstCell.x - panel.x;
     const ui::Image opened = launcherWindow->window()->window()->grab();
@@ -798,7 +892,7 @@ TEST_F(LauncherWindowTest, TheFolderOverlayShowsOnlyWhileAFolderIsOpen)
     }
     const int veilX = int(std::lround(panel.x + panel.width - pad / 2));
     const int veilY = int(std::lround(panel.y + panel.height / 2));
-    EXPECT_LT(int(opened.pixel(veilX, veilY).a), 255);
+    EXPECT_EQ(255, int(opened.pixel(veilX, veilY).a));
 
     // Closing leaves neither the panel nor its blur on the launcher.
     click(20, 900);
@@ -820,11 +914,11 @@ TEST_F(LauncherWindowTest, TheFolderOverlayShowsOnlyWhileAFolderIsOpen)
     EXPECT_EQ(255, int(after.a));
 }
 
-TEST_F(LauncherWindowTest, FolderPanelIsOpaqueInEfficientMode)
+TEST_F(LauncherWindowTest, FolderPanelKeepsTheCompactPanelBehindIt)
 {
     // Efficient mode disables the wallpaper blur, so the folder overlay must
-    // not punch a hole for it: the panel has to fall back to an opaque themed
-    // surface instead of leaving the desktop showing through.
+    // not punch a hole for it: the launcher's own opaque frosted panel shows
+    // behind the folder, and no surface blur is set.
     createDock();
     dock->dock().settings().setEfficientMode(true);
     open();
@@ -852,13 +946,11 @@ TEST_F(LauncherWindowTest, FolderPanelIsOpaqueInEfficientMode)
     }
     ASSERT_TRUE(view()->folderView()->panelOpaque());
 
-    // The panel's own frost stays behind the folder in efficient mode.
-    const base::Rect panelGeometry = launcherWindow->window()->geometry();
-    EXPECT_EQ(base::Rect(0, 0, panelGeometry.width(), panelGeometry.height()),
-              launcherWindow->window()->surface()->backgroundBlurRect());
+    // The panel's frost is the launcher's own paint, not a surface blur.
+    EXPECT_EQ(base::Rect(), launcherWindow->window()->surface()->backgroundBlurRect());
 
-    // The panel's padding is the opaque themed surface the efficient-mode
-    // launcher draws, not a transparent hole: its alpha stays fully opaque.
+    // The panel's padding shows the opaque frosted launcher surface, not a
+    // transparent hole: its alpha stays fully opaque.
     const ui::RectF panel = view()->folderView()->panelRect();
     const ui::RectF firstCell = view()->folderView()->cellRect(0);
     const double pad = firstCell.x - panel.x;
@@ -873,11 +965,12 @@ TEST_F(LauncherWindowTest, FolderPanelIsOpaqueInEfficientMode)
     EXPECT_EQ(255, int(opened.pixel(veilX, veilY).a));
 }
 
-TEST_F(LauncherWindowTest, FolderPanelIsOpaqueInNormalMode)
+TEST_F(LauncherWindowTest, FolderPanelFrostsOverTheLauncherNotTheDesktop)
 {
-    // The normal launcher cuts a blur hole for the folder, but the folder card
-    // itself must stay opaque: content behind the launcher (for example the
-    // initial-setup page) must not show through the folder background.
+    // The folder frosts over the launcher's own blurred wallpaper, so it
+    // never sets a window background blur and never punches a hole through
+    // the launcher surface: the panel stays opaque, showing the launcher
+    // behind it, not the desktop below the launcher.
     createDock();
     dock->dock().settings().setEfficientMode(false);
     open();
@@ -905,6 +998,11 @@ TEST_F(LauncherWindowTest, FolderPanelIsOpaqueInNormalMode)
     }
     ASSERT_TRUE(view()->folderView()->panelOpaque());
 
+    // No window background blur: the folder does not sample the desktop.
+    EXPECT_EQ(base::Rect(), launcherWindow->window()->surface()->backgroundBlurRect());
+
+    // The panel paints its own opaque frost, so it never leaves a hole: its
+    // pixels are opaque, whatever the launcher surface holds behind them.
     const ui::RectF panel = view()->folderView()->panelRect();
     const ui::RectF firstCell = view()->folderView()->cellRect(0);
     const double pad = firstCell.x - panel.x;

@@ -13,6 +13,7 @@
 #include "base/locale.h"
 #include "base/mime_database.h"
 #include "base/url.h"
+#include "lingmo/pdf/document.h"
 
 #include <dirent.h>
 #include <fstream>
@@ -216,6 +217,20 @@ PreviewFile describeFile(const std::string& url)
             result.height = info.height;
             result.vector = info.vector;
             result.animated = info.animated;
+        }
+    } else if (mime == "application/pdf" || base::mime::inherits(mime, "application/pdf")) {
+        const Lingmo::Pdf::Document::Opening opening = Lingmo::Pdf::Document::open(path);
+        if (opening.status == Lingmo::Pdf::Document::Status::Opened && opening.document
+            && opening.document->pageCount() > 0) {
+            result.kind = PreviewFile::Kind::Pdf;
+            result.pageCount = opening.document->pageCount();
+            for (const base::SizeF& size : opening.document->pageSizes())
+                result.pageSizes.push_back({size.width(), size.height()});
+        } else if (opening.status == Lingmo::Pdf::Document::Status::PasswordRequired
+                   || opening.status == Lingmo::Pdf::Document::Status::PasswordWrong) {
+            result.message = tr("This PDF is password protected.");
+        } else {
+            result.message = tr("This PDF could not be opened.");
         }
     } else if (base::mime::inherits(mime, "text/plain")) {
         bool truncated = false;

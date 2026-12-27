@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 LingmoOS Contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+if (@LINGMO_GRAPHICS_BUILD_REFERENCE@)
+    find_dependency(Freetype)
+    find_dependency(PNG)
+endif ()
+
+include("${CMAKE_CURRENT_LIST_DIR}/LingmoGraphicsTargets.cmake")
+
+check_required_components(LingmoGraphics)

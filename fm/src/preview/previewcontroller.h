@@ -10,6 +10,7 @@
 #include "base/signal.h"
 #include "base/thread_pool.h"
 #include "base/timer.h"
+#include "ui/geometry.h"
 
 #include <atomic>
 #include <cstdint>
@@ -39,6 +40,7 @@ struct PreviewFile
         Image,
         Text,
         Font,
+        Pdf,
     };
 
     std::string url;
@@ -63,6 +65,9 @@ struct PreviewFile
     // Font: the family and style, for the preview header.
     std::string fontFamily;
     std::string fontStyle;
+    // PDF: the pages' sizes in points, after their rotation.
+    int pageCount = 0;
+    std::vector<ui::SizeF> pageSizes;
     // The "Open with" button's application.
     std::optional<launcher::Application> application;
 

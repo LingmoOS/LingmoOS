@@ -4,6 +4,7 @@
 #include "desktop/widgets/countdownwidget.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -96,25 +97,56 @@ std::string CountdownWidget::settingsFile()
     return fm::settingsFile();
 }
 
+std::string CountdownWidget::configPrefix() const
+{
+    const std::string& id = instanceId();
+    return id.empty() ? std::string() : "Countdown/" + id + "/";
+}
+
+void CountdownWidget::instanceIdChanged()
+{
+    loadConfig();
+    refresh();
+}
+
 void CountdownWidget::loadConfig()
 {
     const base::Settings settings(settingsFile());
-    m_eventName = settings.stringValue("Countdown/Name");
+    const std::string prefix = configPrefix();
+
+    // A card saved before per-instance settings had its name and date in the
+    // shared keys; fall back to those when the card has no own entry.
+    m_eventName = settings.stringValue(prefix + "Name",
+                                       settings.stringValue("Countdown/Name", std::string()));
     if (m_eventName.empty())
         m_eventName = tr("Event");
-
     m_eventLabel->setText(m_eventName);
-    const std::string dateStr = settings.stringValue("Countdown/TargetDate");
+
+    // Accent colour, RRGGBB, optional.
+    m_accent.reset();
+    const std::string accentStr = settings.stringValue(prefix + "Accent", std::string());
+    if (accentStr.size() == 6 && std::all_of(accentStr.begin(), accentStr.end(),
+                                             [](char c) { return std::isxdigit(static_cast<unsigned char>(c)); })) {
+        const uint32_t value = std::stoul(accentStr, nullptr, 16);
+        m_accent = ui::Color::rgb(value);
+    }
+
+    // Target date and time. "YYYY-MM-DD HH:MM" or "YYYY-MM-DD"; the legacy
+    // shared key holds "YYYY-MM-DD" only.
+    const std::string targetStr = settings.stringValue(prefix + "Target",
+                                                       settings.stringValue("Countdown/TargetDate", std::string()));
     bool parsed = false;
-    if (!dateStr.empty()) {
+    if (!targetStr.empty()) {
         std::tm tm = {};
-        int y = 0, mo = 0, d = 0;
-        if (std::sscanf(dateStr.c_str(), "%d-%d-%d", &y, &mo, &d) == 3) {
+        int y = 0, mo = 0, d = 0, h = 0, mi = 0;
+        char extra = 0;
+        const int n = std::sscanf(targetStr.c_str(), "%d-%d-%d %d:%d%c", &y, &mo, &d, &h, &mi, &extra);
+        if (n == 3 || n == 5) {
             tm.tm_year  = y - 1900;
             tm.tm_mon   = mo - 1;
             tm.tm_mday  = d;
-            tm.tm_hour  = 0;
-            tm.tm_min   = 0;
+            tm.tm_hour  = (n == 5) ? h : 0;
+            tm.tm_min   = (n == 5) ? mi : 0;
             tm.tm_sec   = 0;
             tm.tm_isdst = -1;
             const std::time_t t = std::mktime(&tm);
@@ -163,7 +195,11 @@ void CountdownWidget::refresh()
 
 void CountdownWidget::layoutContent()
 {
-    m_expired->setColor(widgetTheme(this).highlight);
+    // The accent: the card's chosen colour, else the warm default that has
+    // always named the event.
+    const ui::Color accent = m_accent.value_or(
+            widgetTheme(this).darkMode ? ui::Color {240, 170, 110, 255} : ui::Color {166, 94, 46, 255});
+    m_expired->setColor(accent);
     const ui::RectF content = contentRect();
     if (content.width <= 0 || content.height <= 0)
         return;
@@ -187,10 +223,7 @@ void CountdownWidget::layoutContent()
         // Event label at top.
         m_eventLabel->setFontSize(widgetstyle::kCaption);
         m_eventLabel->setWeight(700);
-        m_eventLabel->setColor(widgetMonochrome(this) ? widgetTheme(this).text
-                                                      : widgetTheme(this).darkMode
-                                                              ? ui::Color {240, 170, 110, 255}
-                                                              : ui::Color {166, 94, 46, 255});
+        m_eventLabel->setColor(widgetMonochrome(this) ? widgetTheme(this).text : accent);
         const double evH = std::max(14.0, m_eventLabel->sizeHint().height);
         m_eventLabel->setGeometry({content.x, content.y, content.width, evH});
 
@@ -221,10 +254,7 @@ void CountdownWidget::layoutContent()
             // Name the event at every size rather than presenting anonymous digits.
             m_eventLabel->setFontSize(12);
             m_eventLabel->setWeight(700);
-            m_eventLabel->setColor(widgetMonochrome(this) ? widgetTheme(this).text
-                                                          : widgetTheme(this).darkMode
-                                                                  ? ui::Color {240, 170, 110, 255}
-                                                                  : ui::Color {166, 94, 46, 255});
+            m_eventLabel->setColor(widgetMonochrome(this) ? widgetTheme(this).text : accent);
             const double evH = std::max(16.0, m_eventLabel->sizeHint().height);
             m_eventLabel->setGeometry({content.x, content.y, content.width, evH});
             stripY      = content.y + evH + 10;

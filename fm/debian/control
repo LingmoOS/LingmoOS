@@ -1,14 +1,17 @@
 Source: lingmo-filemanager
-Section: devel
+Section: utils
 Priority: optional
 Maintainer: Lingmo OS Team <team@lingmo.org>
 Build-Depends: cmake,
                debhelper-compat (= 13),
-               lingmo-sdk-dev (>= 5.1.6+lingmo5u1),
+               gettext,
                lingmo-framework,
+               lingmo-sdk-dev (>= 5.5.8+lingmo5u1),
                libarchive-dev,
                libbz2-dev,
                libcurl4-openssl-dev,
+               libfontconfig-dev,
+               libfreetype-dev,
                libfuse3-dev,
                libicu-dev,
                liblzfse-dev,
@@ -21,15 +24,19 @@ Build-Depends: cmake,
                pkg-config,
                zlib1g-dev
 Standards-Version: 4.7.2
-Homepage: https://github.com/lingmoos/filemanager
+Rules-Requires-Root: no
+Homepage: https://github.com/LingmoOS/lingmo-filemanager
 
 Package: lingmo-filemanager
 Architecture: any
 Depends: udisks2,
          fuse3,
          ca-certificates,
-         lingmo-sdk-dev (>= 5.1.6+lingmo5u1),
          lingmo-framework,
+         lingmo-sdk (>= 5.5.8+lingmo5u1),
          ${misc:Depends},
          ${shlibs:Depends}
-Description: Lingmo OS File Manager
+Description: Lingmo OS file manager
+ A native file manager for the Lingmo desktop with tabs, list and grid
+ views, archive browsing, network and phone mounts, desktop widgets and a
+ built-in preview of images, fonts and PDF documents.

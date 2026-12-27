@@ -17,6 +17,7 @@ include(CTest)
 
 find_package(LingmoSDK REQUIRED)
 find_package(LingmoFiles REQUIRED)
+find_package(LingmoPdf REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(ICU REQUIRED IMPORTED_TARGET icu-uc icu-i18n)
 pkg_check_modules(FREETYPE REQUIRED IMPORTED_TARGET freetype2)
@@ -181,6 +182,7 @@ add_library(fm-ui STATIC
     src/desktop/widgets/systemwidget.cpp
     src/desktop/widgets/worldclockwidget.cpp
     src/desktop/widgets/countdownwidget.cpp
+    src/desktop/widgets/countdown_config.cpp
     src/desktop/widgets/networkspeedwidget.cpp
     src/desktop/widgets/todowidget.cpp
     src/desktop/widgets/launcherwidget.cpp
@@ -192,10 +194,11 @@ add_library(fm-ui STATIC
     src/preview/imageinfo.cpp
     src/preview/imagepreview.cpp
     src/preview/fontpreview.cpp
+    src/preview/pdfpreview.cpp
     src/preview/previewcontroller.cpp
     src/preview/previewwindow.cpp
 )
-target_link_libraries(fm-ui PUBLIC fm-core PkgConfig::ICU PkgConfig::LibCurl PkgConfig::FREETYPE PkgConfig::FONTCONFIG)
+target_link_libraries(fm-ui PUBLIC fm-core PkgConfig::ICU PkgConfig::LibCurl PkgConfig::FREETYPE PkgConfig::FONTCONFIG Lingmo::Pdf)
 
 add_executable(lingmo-filemanager
     src/app/application.cpp

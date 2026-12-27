@@ -14,7 +14,6 @@
 #include "shell/launcher/launcher_folder_view.h"
 #include "shell/launcher/launcher_search_field.h"
 #include "shell/launcher/launcher_wallpaper.h"
-#include "shell/shell_data.h"
 #include "shell/shell_window.h"
 #include "ui/embedded_window.h"
 #include "ui/theme.h"
@@ -38,24 +37,16 @@ LauncherWindow::LauncherWindow(Shell *shell, std::unique_ptr<Launcher> launcher,
     auto view = std::make_unique<LauncherView>(*m_launcher, *m_wallpaper, shell->badges());
     m_view = view.get();
     m_view->folderBlurChanged = [this](ui::RectF panel, double radius, ui::Path shape, bool active) {
-        // The folder is rendered by LauncherView on this surface.  Keep the
-        // blur on that same surface so the desktop remains visible through
-        // the transparent card instead of relying on a full-screen popup.
-        // In efficient mode the whole panel is already frosted; a folder must
-        // not take that frost away.
-        if (m_dock && m_dock->settings().efficientMode())
-            return;
-        ui::Window *window = m_window->window();
-        if (!window)
-            return;
-        if (!active) {
-            window->setBackgroundBlur({}, 0);
-            window->setBackgroundBlurShape({});
-            return;
-        }
-        // Blur mask and card share one rounded outline, so the corners match.
-        window->setBackgroundBlur(panel, int(std::lround(radius)));
-        window->setBackgroundBlurShape(std::move(shape));
+        // The folder panel frosts over the launcher's own background — the
+        // provider's already-blurred wallpaper — painted by LauncherFolderView
+        // itself, so no window background blur is set here. Leaving the
+        // launcher surface fully opaque keeps the desktop from showing through
+        // the panel; the previous hole-and-window-blur approach sampled the
+        // desktop below the launcher instead of the launcher's wallpaper.
+        (void)panel;
+        (void)radius;
+        (void)shape;
+        (void)active;
     };
     m_window->setContentView(std::move(view));
     // Transparent: until the wallpaper decodes, the dimmer darkens what is

@@ -21,7 +21,6 @@
 #include "ui/cell_layout.h"
 #include "ui/clipboard.h"
 #include "ui/dialog_window.h"
-#include "ui/icon.h"
 #include "ui/image_view.h"
 #include "ui/color_mixer.h"
 #include "ui/keys.h"
@@ -479,8 +478,8 @@ public:
         // The grid has equal columns; a cell fills what the grid gives it.
         setLayoutHints({.fillWidth = true, .preferredWidth = 1});
         if (!icon.empty()) {
-            m_icon = addChild<ThemeIcon>(std::move(icon), kIconSize);
-            m_icon->setColor(withAlpha(ColorId::Text, 0.72));
+            m_icon = addChild<Picture>(std::move(icon));
+            m_icon->setTint(withAlpha(ColorId::Text, 0.72));
         }
         m_key = addChild<Label>(std::move(key));
         m_key->setColor(ColorId::Text);
@@ -520,7 +519,7 @@ protected:
 private:
     static constexpr double kIconSize = 20;
 
-    ThemeIcon* m_icon = nullptr;
+    Picture* m_icon = nullptr;
     Label* m_key;
     Label* m_value;
 };
@@ -970,11 +969,11 @@ private:
         };
         std::vector<Cell> hardware;
         if (!about::processor().empty())
-            hardware.push_back({tr("CPU"), about::processor(), "cpu"});
+            hardware.push_back({tr("CPU"), about::processor(), dataPath("images/info/cpu.svg")});
         if (!about::memorySize().empty())
-            hardware.push_back({tr("RAM"), about::memorySize(), "memory"});
+            hardware.push_back({tr("RAM"), about::memorySize(), dataPath("images/info/memory.svg")});
         if (!about::internalStorage().empty())
-            hardware.push_back({tr("Disk"), about::internalStorage(), "drive-harddisk"});
+            hardware.push_back({tr("Disk"), about::internalStorage(), dataPath("images/info/disk.svg")});
         if (!hardware.empty()) {
             GridLayout* grid = groups->addChild<GridLayout>(int(hardware.size()));
             grid->setName("about:hardware-grid");
@@ -997,9 +996,9 @@ private:
         software->setColumnSpacing(metrics::l);
         software->setRowSpacing(metrics::l);
         if (!architecture.empty())
-            software->addChild<InfoCell>(tr("System Type"), architecture, "computer");
+            software->addChild<InfoCell>(tr("System Type"), architecture, dataPath("images/info/system.svg"));
         if (!kernelBuild.empty())
-            software->addChild<InfoCell>(tr("Kernel Build"), kernelBuild, "application-x-executable");
+            software->addChild<InfoCell>(tr("Kernel Build"), kernelBuild, dataPath("images/info/kernel.svg"));
 
         TextLink* more = section->addChild<TextLink>(tr("More system information"));
         more->setName("about:more-info");

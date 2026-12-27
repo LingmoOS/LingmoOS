@@ -34,6 +34,9 @@ public:
     ~DesktopWidget() override;
     bool configurable() const;
     void configure();
+    // Shared guard, false once the card is destroyed: lets the layer's menu
+    // callbacks drop actions on a card that has gone away.
+    std::shared_ptr<bool> alive() const { return m_alive; }
 
     WidgetKind kind() const { return m_kind; }
     WidgetSize size() const { return m_size; }
@@ -86,6 +89,7 @@ private:
     WidgetKind m_kind;
     WidgetSize m_size;
     std::string m_id;
+    std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
     bool m_editing = false;
     bool m_hovered = false;
     bool m_pressed = false;

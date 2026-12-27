@@ -70,8 +70,6 @@ protected:
             m_desktop->m_view->setGeometry(localRect());
         if (m_desktop->m_widgets)
             m_desktop->m_widgets->setGeometry(localRect());
-        if (m_desktop->m_gallery)
-            m_desktop->m_gallery->setGeometry(localRect());
     }
 
 private:
@@ -103,12 +101,12 @@ DesktopWindow::DesktopWindow(ui::TrustedConnection* connection, FileManagerHost&
     auto widgets = std::make_unique<WidgetLayer>();
     m_widgets = widgets.get();
     widgets->setDesktopWindow(m_window.get());
-    // The cards align to the same cells the desktop icons use.
-    widgets->setGridProvider([this] {
-        return WidgetGrid {m_view->gridRect(), m_view->cellWidth(), m_view->cellHeight()};
-    });
     widgets->onChanged = [this] { m_saveWidgets.start(); };
     widgets->onEditWidgets = [this] { editWidgets(); };
+    // Editing a card on the desktop also hides the open catalogue while the
+    // card is in hand, mirroring dragging a preview out of the catalogue.
+    widgets->onCardDragStarted = [this] { if (m_galleryWindow) m_galleryWindow->hide(); };
+    widgets->onCardDragEnded = [this] { if (m_galleryWindow) m_galleryWindow->show(); };
     m_root->addChild(std::move(widgets));
 
     auto gallery = std::make_unique<WidgetGallery>();
@@ -137,9 +135,23 @@ DesktopWindow::DesktopWindow(ui::TrustedConnection* connection, FileManagerHost&
         m_widgets->addWidgetAt(kind, size, position);
         m_saveWidgets.start();
     };
-    gallery->onSidebarGeometry = [this](ui::RectF rect) { m_widgets->setGalleryBlurRect(rect); };
     gallery->onDone = [this] { closeWidgetGallery(); };
-    m_root->addChild(std::move(gallery));
+    // A preview drag hides the catalogue so the desktop shows through behind
+    // the drop grid; it returns once the card is dropped or the drag cancels.
+    gallery->onDragStarted = [this] { if (m_galleryWindow) m_galleryWindow->hide(); };
+    gallery->onDragEnded = [this] { if (m_galleryWindow) m_galleryWindow->show(); };
+
+    // The catalogue is its own ordinary window: it moves, minimises and sits
+    // in the layer like any other window, kept out of the taskbar and the
+    // window switcher as a tool window.
+    m_galleryWindow = std::make_unique<ui::Window>();
+    m_galleryWindow->setTitle(tr("Widgets"));
+    m_galleryWindow->setSkipTaskbar(true);
+    m_galleryWindow->setBackgroundColor(ui::Color {0, 0, 0, 0});
+    m_galleryWindow->setContentView(std::move(gallery));
+    m_galleryWindow->resize({1048, 648});
+    // The window button closes the catalogue and leaves edit mode, like Done.
+    m_galleryWindow->onCloseRequested = [this] { closeWidgetGallery(); };
 
     base::Settings settings(settingsPath());
     m_view->setMaximumIconSize(double(settings.intValue("Desktop/maximumIconSize", 256)));
@@ -448,27 +460,25 @@ void DesktopWindow::refreshWidgetAppearance()
 
 void DesktopWindow::openWidgetGallery()
 {
-    if (!m_gallery || !m_widgets)
+    if (!m_gallery || !m_galleryWindow || !m_widgets)
         return;
     refreshWidgetAppearance();
-    m_gallery->setGeometry(m_root->localRect());
     m_gallery->setNotificationTarget(m_notificationTarget);
     m_gallery->retranslate();
-    m_gallery->setVisible(true);
     m_gallery->focusSearch();
     m_widgets->setEditing(true);
+    m_galleryWindow->show();
 }
 
 void DesktopWindow::closeWidgetGallery()
 {
-    if (!m_gallery)
+    if (!m_galleryWindow)
         return;
-    m_gallery->setVisible(false);
-    if (m_widgets) {
+    m_galleryWindow->hide();
+    if (m_widgets)
         m_widgets->setEditing(false);
-        m_widgets->setGalleryBlurRect({});
-    }
-    m_view->contentView()->setFocus();
+    if (m_view)
+        m_view->contentView()->setFocus();
 }
 
 void DesktopWindow::saveLayout()

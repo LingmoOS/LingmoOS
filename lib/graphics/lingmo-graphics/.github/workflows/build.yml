@@ -1,0 +1,104 @@
+# SPDX-FileCopyrightText: 2026 LingmoOS Contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [g++, clang++]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build pkg-config \
+            libfreetype-dev libpng-dev libgtest-dev
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_CXX_COMPILER=${{ matrix.compiler }}
+          -DCMAKE_CXX_FLAGS="-Wall -Wextra -Werror"
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Install
+        run: cmake --install build --prefix "$PWD/install"
+      - name: Check installed package
+        run: |
+          find install -name LingmoGraphicsConfig.cmake | grep -q .
+          find install -name 'lingmo-graphics.pc' | grep -q .
+          find install -name 'fluent.css' | grep -q .
+          test -x install/bin/lingmo-graphics-validate
+
+  sanitizers:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build pkg-config \
+            libfreetype-dev libpng-dev libgtest-dev
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+          -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address,undefined"
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: |
+          ASAN_OPTIONS=verify_asan_link_order=0:detect_leaks=1 \
+            ctest --test-dir build --output-on-failure
+
+  fuzz:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build clang libclang-rt-18-dev libgtest-dev
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DLINGMO_GRAPHICS_BUILD_TESTS=ON \
+            -DLINGMO_GRAPHICS_BUILD_FUZZER=ON \
+            -DLINGMO_GRAPHICS_BUILD_REFERENCE=OFF \
+            -DLINGMO_GRAPHICS_BUILD_DEMO=OFF \
+            -DLINGMO_GRAPHICS_BUILD_TOOLS=OFF \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          cmake --build build
+      - name: Fuzz for 30 seconds
+        run: |
+          mkdir -p corpus
+          ./build/tests/lingmo-graphics-fuzz-parser corpus -max_total_time=30 -rss_limit_mb=2048
+
+  formatting:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang-format
+        run: |
+          python3 -m venv /tmp/clang-format
+          /tmp/clang-format/bin/pip install -q clang-format==23.1.5
+      - name: Check formatting
+        run: |
+          find include src tests tools examples -type f \( -name '*.h' -o -name '*.cpp' \) \
+            -print0 | xargs -0 /tmp/clang-format/bin/clang-format --dry-run --Werror

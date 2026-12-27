@@ -1,6 +1,7 @@
 name: Upload to OBS
 
-permissions: write-all
+permissions:
+  contents: read
 
 on:
   push:
@@ -25,6 +26,15 @@ jobs:
       - name: Checkout Source
         uses: actions/checkout@v4
 
+      - name: Fetch PDFium
+        run: |
+          bash scripts/fetch-pdfium.sh
+          # dpkg-source follows .gitignore; remove the exclusion so the PDFium
+          # sources land in the source tarball for the OBS build.
+          sed -i '\|^/third_party/|d' .gitignore
+          # The cloned .git inside pdfium must not be packed either.
+          rm -rf third_party/pdfium/.git
+
       - name: Build source package
         run: |
           dpkg-buildpackage -S -us -uc -d
@@ -34,7 +44,15 @@ jobs:
           mkdir -p src-tar-output
           mv ../*.dsc ../*.tar.* src-tar-output/
 
+      - name: Retain source package
+        uses: actions/upload-artifact@v4
+        with:
+          name: lingmo-framework-source
+          path: src-tar-output/
+          if-no-files-found: error
+
       - name: Upload
+        if: github.event_name == 'push'
         uses: LingmoOS/action-upload-to-obs@0.0.4
         with:
           remove-old-sources: true

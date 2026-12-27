@@ -24,6 +24,9 @@ public:
   void setCurrent(bool current);
   // Show or hide the coloured tile behind the icon.
   void setIconBackgroundVisible(bool visible);
+  // Narrow-window mode: hide the title (surfaced as a tooltip) and centre the
+  // icon in the row.
+  void setCollapsed(bool collapsed);
 
   SizeF sizeHint() const override { return {0, 40}; }
   bool acceptsPointer() const override { return true; }
@@ -48,6 +51,7 @@ private:
   bool m_current = false;
   bool m_pressed = false;
   bool m_iconBackgroundVisible = true;
+  bool m_collapsed = false;
 };
 
 // A simple navigation list. Applications own page routing and provide stable
@@ -58,14 +62,25 @@ public:
     std::string id;
     std::string title;
     std::string icon;
+    // When non-empty, a group heading is rendered above this entry. Entries
+    // sharing the same heading are grouped together; only the first entry of a
+    // group carries the heading. An empty heading means "same group as above".
+    std::string section;
   };
 
   explicit SidebarList(std::vector<Entry> entries = {});
   void setEntries(std::vector<Entry> entries);
   void setCurrent(const std::string &id);
   const std::string &current() const { return m_current; }
+  // The number of selectable rows (group headings excluded).
   int count() const { return int(m_items.size()); }
   RectF itemRect(int index) const;
+
+  // Narrow-window mode: only the icons are shown, their titles hidden, and a
+  // group heading collapses to a hairline separator. Tooltips keep the labels
+  // discoverable.
+  void setCollapsed(bool collapsed);
+  bool isCollapsed() const { return m_collapsed; }
 
   SizeF sizeHint() const override;
   double heightForWidth(double width) const override;
@@ -75,10 +90,20 @@ protected:
   void layout() override;
 
 private:
+  struct Row {
+    bool heading = false;
+    View *view = nullptr; // SectionHeading when heading, else the SidebarItem.
+    SidebarItem *item = nullptr;
+  };
+
+  void rebuild();
   void moveFocus(int index, int delta);
 
+  std::vector<Entry> m_entries;
   std::vector<SidebarItem *> m_items;
+  std::vector<Row> m_rows;
   std::string m_current;
+  bool m_collapsed = false;
 };
 
 } // namespace Lingmo::ui

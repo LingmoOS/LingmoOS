@@ -5,6 +5,7 @@
 #include "preview/previewwindow.h"
 #include "preview/fontpreview.h"
 #include "preview/imagepreview.h"
+#include "preview/pdfpreview.h"
 #include "views/style.h"
 
 #include "base/event_loop.h"
@@ -147,6 +148,7 @@ public:
         next->setGlyph("chevron-right", 16);
         next->onClicked = [this] { m_controller.step(1); };
         position = addChild<ui::Label>();
+        pageLabel = addChild<ui::Label>();
         title = addChild<ui::Label>();
         title->setWeight(700);
         title->setElide(ui::Label::Elide::Middle);
@@ -154,7 +156,7 @@ public:
         open->onClicked = [this] { m_controller.openCurrent(); };
     }
 
-    void update(const PreviewFile& shown, bool pageMode, bool active)
+    void update(const PreviewFile& shown, bool pageMode, bool active, int currentPage = 0, int pageTotal = 0)
     {
         const bool multiple = m_controller.items().size() > 1;
         m_multiple = multiple;
@@ -167,6 +169,13 @@ public:
         position->setText(format(tr("{index} of {count}"), {{"index", std::to_string(m_controller.currentIndex() + 1)},
                                                             {"count", std::to_string(m_controller.items().size())}}));
         position->setColor(ui::ColorId::Text);
+        pageLabel->setVisible(pageMode && pageTotal > 1);
+        if (pageTotal > 1) {
+            // TRANSLATORS: a PDF's current page among its pages, such as "Page 2 of 10".
+            pageLabel->setText(format(tr("Page {page} of {pages}"),
+                                      {{"page", std::to_string(currentPage + 1)}, {"pages", std::to_string(pageTotal)}}));
+        }
+        pageLabel->setColor(ui::ColorId::Text);
         title->setVisible(pageMode);
         title->setText(shown.name);
         title->setColor(ui::ColorId::Text);
@@ -181,6 +190,7 @@ public:
     ui::HeaderButton* previous;
     ui::HeaderButton* next;
     ui::Label* position;
+    ui::Label* pageLabel;
     ui::Label* title;
     OpenButton* open;
 
@@ -205,8 +215,15 @@ protected:
             right -= hint.width;
         }
         const double left = m_multiple ? x + 8 : 12;
+        double titleLeft = left;
+        if (pageLabel->isVisible()) {
+            const ui::SizeF pageHint = pageLabel->sizeHint();
+            pageLabel->setGeometry({titleLeft, centeredStart(height, pageHint.height), pageHint.width, pageHint.height});
+            titleLeft += pageHint.width + 8;
+        }
         const ui::SizeF hint = title->sizeHint();
-        title->setGeometry({left, centeredStart(height, hint.height), std::max(0.0, right - 8 - left), hint.height});
+        title->setGeometry({titleLeft, centeredStart(height, hint.height), std::max(0.0, right - 8 - titleLeft),
+                            hint.height});
     }
 
 private:
@@ -534,6 +551,72 @@ private:
     bool m_wasLoading = false;
 };
 
+// The PDF page: the viewer, the busy indicator for a slow render, and the
+// failure notice.
+class PreviewPdfPage : public ui::View
+{
+public:
+    PreviewPdfPage()
+    {
+        viewer = addChild<PdfPreview>();
+        busy = addChild<ui::BusyIndicator>();
+        busy->setVisible(false);
+        failed = addChild<ui::Label>(tr("This PDF could not be displayed."));
+        failed->setVisible(false);
+        viewer->onStatusChanged = [this] { updateStatus(); };
+        m_busyDelay.setSingleShot(true);
+        m_busyDelay.setInterval(std::chrono::milliseconds(300));
+        m_busyDelay.onTimeout = [this] {
+            m_elapsed = true;
+            updateStatus();
+        };
+    }
+
+    void setFile(const PreviewFile& file, double ratio)
+    {
+        viewer->setFile(file, ratio);
+        updateStatus();
+    }
+
+    void retranslate() { failed->setText(tr("This PDF could not be displayed.")); }
+
+    PdfPreview* viewer;
+    ui::BusyIndicator* busy;
+    ui::Label* failed;
+
+protected:
+    void layout() override
+    {
+        viewer->setGeometry(localRect());
+        const ui::RectF rect = localRect();
+        busy->setGeometry({centeredStart(rect.width, 22), centeredStart(rect.height, 22), 22, 22});
+        const ui::SizeF hint = failed->sizeHint();
+        failed->setColor(ui::Theme::current().text);
+        failed->setGeometry({centeredStart(rect.width, hint.width), centeredStart(rect.height, hint.height), hint.width,
+                             hint.height});
+    }
+
+private:
+    void updateStatus()
+    {
+        const bool loading = viewer->isLoading();
+        if (loading && !m_wasLoading) {
+            m_elapsed = false;
+            m_busyDelay.start();
+        }
+        if (!loading)
+            m_busyDelay.stop();
+        m_wasLoading = loading;
+        busy->setVisible(loading && m_elapsed);
+        busy->setRunning(loading && m_elapsed);
+        failed->setVisible(viewer->hasFailed());
+    }
+
+    base::Timer m_busyDelay;
+    bool m_elapsed = false;
+    bool m_wasLoading = false;
+};
+
 // The window's content: the renderer under the header, which runs over it.
 class PreviewRoot : public ui::View
 {
@@ -543,6 +626,7 @@ public:
     {
         card = addChild<PreviewCard>();
         image = addChild<PreviewImagePage>();
+        pdf = addChild<PreviewPdfPage>();
         text = addChild<PreviewTextPage>();
         text->textArea()->isWindowKey = [this](const ui::KeyEvent& event) {
             return isWindowKey(event.key, event.modifiers, m_preview->multiple());
@@ -557,6 +641,7 @@ public:
         header->setButtonMargin(4);
         header->setButtonsCentered(true);
         row = header->setContent<PreviewHeaderRow>(preview->m_controller);
+        pdf->viewer->onPageChanged = [this] { updateHeader(); };
         preloader = addChild<ui::ImageView>();
         preloader->setFillMode(ui::ImageView::FillMode::PreserveAspectFit);
         preloader->setAutoTransform(true);
@@ -568,15 +653,21 @@ public:
         const bool imageMode = file.kind == PreviewFile::Kind::Image;
         const bool textMode = file.kind == PreviewFile::Kind::Text;
         const bool fontMode = file.kind == PreviewFile::Kind::Font;
-        m_pageMode = imageMode || textMode || fontMode;
+        const bool pdfMode = file.kind == PreviewFile::Kind::Pdf;
+        m_pageMode = imageMode || textMode || fontMode || pdfMode;
         card->setVisible(!m_pageMode);
         image->setVisible(imageMode);
+        pdf->setVisible(pdfMode);
         text->setVisible(textMode);
         font->setVisible(fontMode);
         if (imageMode)
             image->setImage(file, prepared, m_preview->displayRatio());
         else
             image->setImage(PreviewFile(), {}, 1);
+        if (pdfMode)
+            pdf->setFile(file, m_preview->displayRatio());
+        else
+            pdf->setFile(PreviewFile(), 1);
         if (textMode)
             text->setFile(file);
         if (fontMode)
@@ -591,12 +682,19 @@ public:
 
     void updateHeader()
     {
-        row->update(m_preview->m_shown, m_pageMode, window() && window()->isActive());
+        int currentPage = 0;
+        int pageTotal = 0;
+        if (pdf->isVisible()) {
+            currentPage = pdf->viewer->page();
+            pageTotal = pdf->viewer->pageCount();
+        }
+        row->update(m_preview->m_shown, m_pageMode, window() && window()->isActive(), currentPage, pageTotal);
     }
 
     void retranslate()
     {
         image->failed->setText(tr("This image could not be displayed."));
+        pdf->retranslate();
         text->retranslate();
         updateHeader();
         requestLayout();
@@ -607,6 +705,7 @@ public:
 
     PreviewCard* card;
     PreviewImagePage* image;
+    PreviewPdfPage* pdf;
     PreviewTextPage* text;
     PreviewFontPage* font;
     ui::Label* message;
@@ -631,6 +730,7 @@ protected:
                                  std::max(0.0, rect.height - top - bottom)};
         card->setGeometry(content);
         image->setGeometry(content);
+        pdf->setGeometry(content);
         text->setGeometry(content);
         font->setGeometry(content);
         header->setGeometry({0, 0, rect.width, kHeaderHeight});
@@ -662,6 +762,45 @@ protected:
             if (event.key == ui::key::letter('9')) {
                 viewer->zoomToActualSize();
                 return true;
+            }
+        }
+        if (pdf->isVisible()) {
+            PdfPreview* viewer = pdf->viewer;
+            if (event.modifiers & ui::ControlModifier) {
+                const ui::PointF center = viewer->center();
+                if (event.key == ui::key::letter('=') || event.key == ui::key::letter('+')) {
+                    viewer->zoomBy(1.5, center, true);
+                    return true;
+                }
+                if (event.key == ui::key::letter('-')) {
+                    viewer->zoomBy(1 / 1.5, center, true);
+                    return true;
+                }
+                if (event.key == ui::key::letter('0')) {
+                    viewer->zoomToFit();
+                    return true;
+                }
+                if (event.key == ui::key::letter('9')) {
+                    viewer->zoomToActualSize();
+                    return true;
+                }
+            } else if (event.modifiers == ui::NoModifier) {
+                if (event.key == ui::key::PageDown) {
+                    viewer->nextPage();
+                    return true;
+                }
+                if (event.key == ui::key::PageUp) {
+                    viewer->previousPage();
+                    return true;
+                }
+                if (event.key == ui::key::Home) {
+                    viewer->setPage(0);
+                    return true;
+                }
+                if (event.key == ui::key::End) {
+                    viewer->setPage(viewer->pageCount() - 1);
+                    return true;
+                }
             }
         }
         if (text->isVisible() && event.modifiers == ui::ControlModifier && event.key == ui::key::letter('c')) {
@@ -766,6 +905,13 @@ ui::SizeF PreviewWindow::sizeFor(const PreviewFile& file) const
         return {textPageWidth(), std::floor(screen.height * 0.8)};
     if (file.kind == PreviewFile::Kind::Font)
         return {480, 320};
+    if (file.kind == PreviewFile::Kind::Pdf) {
+        const ui::SizeF page = file.pageSizes.empty() ? ui::SizeF {595, 842} : file.pageSizes.front();
+        const double width = std::min(page.width + 2 * PdfPreview::kMargin, std::floor(screen.width * 0.75));
+        const double height = std::min(page.height + 2 * PdfPreview::kMargin, std::floor(screen.height * 0.8) - kHeaderHeight);
+        return {std::max(kMinimumImageWidth, std::round(width)),
+                std::max(kMinimumImageHeight, std::round(height)) + kHeaderHeight};
+    }
     if (file.kind != PreviewFile::Kind::Image)
         return {480, multiple() ? 168.0 : 144.0};
     if (!file.isImage())

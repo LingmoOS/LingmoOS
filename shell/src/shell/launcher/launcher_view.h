@@ -231,6 +231,13 @@ private:
 
     // A drag out of a cell, and the reorder it may ask for.
     std::string m_draggedId;
+    // When the drag started on a folder member, the folder it came from; the
+    // member leaves the folder once it is dragged past the folder panel, and
+    // lands on the launcher grid like any other application.
+    std::string m_dragFolderOrigin;
+    // Whether a folder-origin drag has left the folder panel and is now over
+    // the launcher grid.
+    bool m_dragLeftFolder = false;
     std::string m_hoveredId;
     FolderDropState m_folderDropState = FolderDropState::Normal;
     bool m_folderPreviewEligible = false;

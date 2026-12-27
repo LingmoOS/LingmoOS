@@ -4,6 +4,7 @@
 #include <functional>
 #include <vector>
 #include "desktop/widgets/widgetconfig.h"
+#include "ui/drag.h"
 #include "ui/view.h"
 namespace Lingmo::ui { class Button; class Label; class TextField; class ScrollView; class Column; }
 namespace fm {
@@ -19,6 +20,10 @@ public:
     std::function<void()> onDone;
     std::function<void(ui::RectF)> onSidebarGeometry;
     std::function<void(bool)> onTargetChanged;
+    // A preview drag started or ended: the host hides the gallery window
+    // while a card is in hand so the desktop shows through behind the grid.
+    std::function<void()> onDragStarted;
+    std::function<void()> onDragEnded;
     void setNotificationTarget(bool notifications);
     void retranslate();
     void selectKind(WidgetKind kind);
@@ -36,6 +41,8 @@ private:
     class DragPreview;
     void filter();
     void add(WidgetKind kind, WidgetSize size);
+    // Starts a real DnD drag carrying kind/size; the desktop window drops it.
+    void beginDrag(WidgetKind kind, WidgetSize size, ui::PointF windowPosition);
     PanelView* m_panel = nullptr;
     ui::TextField* m_search = nullptr;
     ui::ScrollView* m_categories = nullptr;

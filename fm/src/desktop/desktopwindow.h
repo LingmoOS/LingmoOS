@@ -96,6 +96,7 @@ private:
     DesktopGridView* m_view = nullptr;
     WidgetLayer* m_widgets = nullptr;
     WidgetGallery* m_gallery = nullptr;
+    std::unique_ptr<ui::Window> m_galleryWindow;
     std::unique_ptr<PreviewClient> m_preview;
     std::unique_ptr<ui::Menu> m_menu;
     std::unique_ptr<DesktopMenuExporter> m_menuExporter;

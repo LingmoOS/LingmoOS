@@ -525,7 +525,6 @@ void LauncherView::paint(ui::Painter &painter)
     // it: the hole is for the compositor's blur, and the overlay fades in, so
     // cutting it earlier would show the desktop through a translucent panel.
     const bool folderOpen = m_folderView && m_folderView->isOpen() && m_folderView->panelOpaque();
-    const ui::RectF panel = folderOpen ? m_folderView->panelRect() : ui::RectF();
     const auto drawBackground = [this, &painter, &bounds](const ui::RectF &clip) {
         painter.save();
         painter.clip(clip);
@@ -543,18 +542,11 @@ void LauncherView::paint(ui::Painter &painter)
         }
         painter.restore();
     };
-    if (!folderOpen) {
-        drawBackground(bounds);
-        return;
-    }
-    // Leave the folder panel transparent so the compositor's local blur can
-    // sample the desktop below this launcher surface.
-    const double right = panel.right();
-    const double bottom = panel.bottom();
-    drawBackground({0, 0, bounds.width, std::max(0.0, panel.y)});
-    drawBackground({0, bottom, bounds.width, std::max(0.0, bounds.height - bottom)});
-    drawBackground({0, panel.y, std::max(0.0, panel.x), panel.height});
-    drawBackground({right, panel.y, std::max(0.0, bounds.width - right), panel.height});
+    // The folder overlay paints its own frosted backdrop over the panel, so
+    // this surface just draws the whole background; the overlay's clip keeps
+    // the corners.
+    (void)folderOpen;
+    drawBackground(bounds);
 }
 
 void LauncherView::updateBackdrop()
@@ -1198,6 +1190,13 @@ void LauncherView::openMenu(LauncherCell *cell, ui::PointF windowPosition)
         const bool pinned = m_launcher.isPinnedInDock(id);
         menu->setItemVisible(sendToDock, !pinned);
         menu->setItemVisible(removeFromDock, pinned);
+        // A folder member's menu also offers taking it out of the folder.
+        if (m_folderView && m_folderView->isOpen() && m_folderView->cell(id)) {
+            const std::string folderId = m_folderView->folder();
+            menu->addItem(tr("Remove from folder"), [&launcher, folderId, id] {
+                launcher.applications().removeFromFolder(folderId, id);
+            });
+        }
     }
     std::weak_ptr<bool> alive = m_alive;
     menu->onClosed = [this, alive, id] {
@@ -1249,6 +1248,13 @@ bool LauncherView::startCellDrag(LauncherCell *cell, ui::View *icon)
     m_launcher.applications().beginReorder();
     m_draggedId = cell->id();
     m_folderDropState = FolderDropState::Dragging;
+    // A drag that starts on a folder member remembers its folder so a drop
+    // on the launcher grid removes it from there and places it on the grid.
+    if (m_folderView && m_folderView->isOpen() && m_folderView->cell(cell->id()))
+        m_dragFolderOrigin = m_folderView->folder();
+    else
+        m_dragFolderOrigin.clear();
+    m_dragLeftFolder = false;
     cell->setDragging(true);
     // Losing the activation to the drag must not hide the launcher.
     m_launcher.setDragging(true);
@@ -1268,11 +1274,18 @@ void LauncherView::endDrag()
     m_reorderPending = false;
     m_folderPreviewEligible = false;
     m_folderDropState = FolderDropState::Normal;
+    m_dragFolderOrigin.clear();
+    m_dragLeftFolder = false;
     if (m_draggedId.empty())
         return;
     const std::string id = std::exchange(m_draggedId, {});
-    if (LauncherCell *cell = this->cell(id))
+    if (LauncherCell *cell = this->cell(id)) {
         cell->setDragging(false);
+    } else if (m_folderView) {
+        // The drag began on a folder member: its cell lives in the folder's
+        // grid, not this view's. Re-syncing restores the icon the drag hid.
+        m_folderView->sync();
+    }
     m_launcher.setDragging(false);
 }
 
@@ -1343,6 +1356,24 @@ void LauncherView::dragLeave()
 uint32_t LauncherView::drop(const ui::DragEvent &event)
 {
     updateDragTarget(event.position);
+
+    // A folder member dropped after being dragged out of the folder leaves
+    // the folder and lands on the launcher grid like any other application.
+    // Capture the target slot before the removal shifts the grid, then move
+    // the member there; a drop over nothing just leaves it next to the folder.
+    if (!m_dragFolderOrigin.empty() && m_dragLeftFolder) {
+        int targetSlot = -1;
+        if (const LauncherCell *hovered = cell(m_hoveredId))
+            targetSlot = hovered->page() * m_metrics.pageCount + hovered->index();
+        const std::string folderId = std::exchange(m_dragFolderOrigin, {});
+        const std::string memberId = m_draggedId;
+        m_launcher.applications().removeFromFolder(folderId, memberId);
+        if (targetSlot >= 0)
+            requestMove(targetSlot);
+        m_reorderPending = false;
+        m_hoveredId.clear();
+    }
+
     LauncherCell *source = cell(m_draggedId);
     LauncherCell *target = cell(m_hoveredId);
     const bool previewCommit = m_folderDropState == FolderDropState::FolderPreview && source && target
@@ -1399,6 +1430,16 @@ uint32_t LauncherView::drop(const ui::DragEvent &event)
 
 void LauncherView::updateDragTarget(ui::PointF position)
 {
+    // A folder member dragged past the folder panel leaves the folder: the
+    // overlay closes back to the launcher grid while the icon keeps following
+    // the pointer, and the drop below then places it like any application.
+    if (!m_dragFolderOrigin.empty() && !m_dragLeftFolder && m_folderView && m_folderView->isOpen()
+        && !m_folderView->panelRect().contains(position)) {
+        m_dragLeftFolder = true;
+        m_folderView->dismiss();
+        m_reorderPending = false;
+    }
+
     // The edge areas, above the cells, page every 600 ms while the drag
     // rests in them.
     int edge = 0;
