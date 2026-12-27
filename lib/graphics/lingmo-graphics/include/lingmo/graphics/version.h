@@ -5,9 +5,9 @@
 
 // The ABI follows the major version. Minor releases only add API.
 #define LINGMO_GRAPHICS_VERSION_MAJOR 0
-#define LINGMO_GRAPHICS_VERSION_MINOR 4
-#define LINGMO_GRAPHICS_VERSION_PATCH 1
-#define LINGMO_GRAPHICS_VERSION_STRING "0.4.1"
+#define LINGMO_GRAPHICS_VERSION_MINOR 5
+#define LINGMO_GRAPHICS_VERSION_PATCH 0
+#define LINGMO_GRAPHICS_VERSION_STRING "0.5.0"
 
 namespace Lingmo::render
 {

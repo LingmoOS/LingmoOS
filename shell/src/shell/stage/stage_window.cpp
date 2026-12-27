@@ -205,72 +205,25 @@ public:
         const double H = source.height();
         const double inset = 4 * scale;
 
-        // Perspective approximation using N horizontal slices, each given a
-        // slightly different horizontal shear. This avoids needing a
-        // non-affine API: each slice is a thin affine-sheared strip.
+        // One projective mapping for the whole face: the left edge stays
+        // upright and the right edge leans toward the vanishing point at the
+        // strip's left centre — a card above the centre has its right-top
+        // corner pulled in and right-bottom pushed out, one below the centre
+        // the other way, and the card at the centre stays a rectangle.
         //
-        // m_dyNorm: signed normalised distance of card centre from strip
-        // centre (-1 = top of strip, +1 = bottom). At the centre the card
-        // is rectangular. The right edge leans based on position.
-        //
-        // For a card above the strip centre (dyNorm < 0):
-        //   right-top corner leans outward (+x), right-bottom inward.
-        // For a card below the strip centre (dyNorm > 0): reversed.
-        //
-        // kMaxShrink: max physical pixel shift of the right edge extreme.
+        // kMaxShrink: the greatest right-edge shift, in logical pixels.
         constexpr double kMaxShrink = 14.0;
-        constexpr int kSlices = 16;
+        const double lean = kMaxShrink * scale * m_dyNorm;
 
         ui::BitmapPainter painter(tilted);
         painter.setAntialiasing(true);
-
-        const double sliceH = (H - 2 * inset) / kSlices;
-        for (int s = 0; s < kSlices; ++s) {
-            const double vTop = double(s)       / kSlices;  // 0..1 within content area
-            const double vBot = double(s + 1)   / kSlices;
-            const double vMid = (vTop + vBot) / 2.0;
-
-            // dy for this slice within the card: maps 0..1 → -0.5..+0.5
-            // then scaled by m_dyNorm to get the signed influence.
-            const double localDy = vMid - 0.5;  // -0.5 at top, +0.5 at bottom
-
-            // Combined: strip-level position (m_dyNorm) modulates how much
-            // the within-card gradient tilts. At strip centre dyNorm≈0 the
-            // card is flat; at extremes the right edge tilts more.
-            const double shearFactor = m_dyNorm * localDy;  // positive → right leans right
-            const double xShift = -kMaxShrink * scale * shearFactor;
-
-            const double srcY0 = inset + vTop * (H - 2 * inset);
-            const double srcY1 = inset + vBot * (H - 2 * inset);
-            const double srcX0 = inset;
-            const double srcX1 = W - inset;
-
-            // Apply a horizontal shear: left column stays at srcX0,
-            // right column shifts by xShift (varying per slice).
-            // This is an affine shear: for a point (x, y) in the source,
-            //   x' = x + xShift * (x - srcX0) / (srcX1 - srcX0)
-            // which equals an AffineTransform with m21 = xShift / (srcX1-srcX0).
-            const double shearPerUnit = xShift / (srcX1 - srcX0);
-            // Translate so origin is at srcX0, apply shear, translate back.
-            base::AffineTransform t;
-            t.translate(srcX0, srcY0);
-            // m11=1 m12=0 m21=shearPerUnit m22=1 (shear x by y is m21)
-            // But we want shear x by x-offset, so it's a column-independent
-            // horizontal stretch + shift. Simpler: just translate the source
-            // rect to shift the right side.
-            // We use a plain translate with scale:
-            // For each slice, the left x stays, the right x shifts by xShift.
-            // Map source rect to slightly widened/shifted dest rect.
-            const double destX0 = srcX0;
-            const double destX1 = srcX1 + xShift;
-            const double scaleX = (destX1 - destX0) / (srcX1 - srcX0);
-            // x' = destX0 + (x - srcX0) * scaleX = x * scaleX + (destX0 - srcX0*scaleX)
-            t = base::AffineTransform(scaleX, 0, 0, 1,
-                                      destX0 - srcX0 * scaleX,
-                                      0);
-            painter.setTransform(t);
-            painter.drawBitmap({srcX0, srcY0, srcX1 - srcX0, srcY1 - srcY0}, source, true);
-        }
+        const ui::BitmapPainter::Quad quad {
+                {inset, inset},
+                {W - inset + lean * 0.5, inset},
+                {inset, H - inset},
+                {W - inset - lean * 0.5, H - inset},
+        };
+        painter.drawBitmapQuad({inset, inset, W - 2 * inset, H - 2 * inset}, source, quad);
 
         m_raster->setPixels(tilted.width(), tilted.height(),
                             reinterpret_cast<const uint32_t *>(tilted.constBits()),

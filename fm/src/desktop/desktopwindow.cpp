@@ -465,6 +465,10 @@ void DesktopWindow::openWidgetGallery()
     refreshWidgetAppearance();
     m_gallery->setNotificationTarget(m_notificationTarget);
     m_gallery->retranslate();
+    // The gallery view starts hidden (it used to be an embedded desktop
+    // child); its own window shows and hides it now, so bring the view back
+    // before the window appears or nothing paints inside it.
+    m_gallery->setVisible(true);
     m_gallery->focusSearch();
     m_widgets->setEditing(true);
     m_galleryWindow->show();
@@ -475,6 +479,8 @@ void DesktopWindow::closeWidgetGallery()
     if (!m_galleryWindow)
         return;
     m_galleryWindow->hide();
+    if (m_gallery)
+        m_gallery->setVisible(false);
     if (m_widgets)
         m_widgets->setEditing(false);
     if (m_view)
