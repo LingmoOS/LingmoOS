@@ -60,6 +60,7 @@ public:
     ~AuthUi() override;
     void onSessionStateChanged(session::SessionState state) override;
     void onSessionOutputsChanged() override;
+    void onSessionSleepingChanged(bool sleeping) override;
     bool onKey(input::Timestamp, uint32_t code, bool pressed) override;
     bool onPointerMotion(input::Timestamp, const base::PointF &position) override;
     bool onPointerButton(input::Timestamp, const base::PointF &position, uint32_t button,

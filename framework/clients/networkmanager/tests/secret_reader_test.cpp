@@ -19,7 +19,7 @@
 
 using namespace std::chrono_literals;
 using namespace Lingmo::Base;
-using Lingmo::networkmanager::SecretReader;
+using Lingmo::Networkmanager::SecretReader;
 
 using Paths = std::vector<dbus::ObjectPath>;
 

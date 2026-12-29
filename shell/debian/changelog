@@ -1,3 +1,21 @@
+lingmo-aurora (5.6.0+lingmo5u1) unstable; urgency=medium
+
+  * Fingerprint unlock on the lock screen (cutefish-compositor 9db7b55,
+    8b9ad2f, 9c7abd7, d1f9cf0, 17cecd8, b478719, bee91ce, 214020c, 8942794):
+    the auth helper gains a --fingerprint mode running pam_fprintd alone
+    through the new lingmo-auth-fingerprint PAM service; PamBackend starts
+    that attempt beside the password path when the panel appears, passes
+    reader messages to a hint under the field, and drops it when a password
+    is submitted. The password placeholder collapses and can be revealed on
+    input; a misread finger asks for the password and five failures end the
+    reader; sleeping stops the reader until the system wakes. No reader or
+    no enrolled finger falls back to the password alone.
+  * Tests: auth_controller_test 20/20 (8 new fingerprint cases);
+    auth_ui_test 26/27 with the existing StatusIconsSitInTheTopRightCorner
+    failure from the test host having no network glyph.
+
+ -- Lingmo OS Team <team@lingmo.org>  Tue, 29 Dec 2026 11:35:00 +0800
+
 lingmo-aurora (5.5.0+lingmo5u1) unstable; urgency=medium
 
   * Touch: route touchscreen gestures through shell controls (cutefish-compositor

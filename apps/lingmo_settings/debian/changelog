@@ -1,3 +1,39 @@
+lingmo-settings (5.5.0+lingmo5u1) unstable; urgency=medium
+
+  * Battery: pick between several batteries when the machine reports more
+    than one (cutefish-settings 654fa2c). The new Lingmo::UPowerClient lists
+    every battery, shows a Main/Extra (or Battery N) picker above the history,
+    and keeps the charge limit on every battery that supports one. The last
+    charged row moves out of the picked battery's Health card. Adds
+    --mock-batteries for sample data.
+  * About: add the Open-Source Licenses page (f72b810) with the Lingmo and
+    Compositor licence rows and the APSL-2.0 source notice, reached from a
+    row on the About page.
+  * Default applications: add the text editor, music player and image viewer
+    kinds (d70c2ef, 6b5b9d0). The text editor gets every plain-text type the
+    installed editors list, except documents of another kind and types
+    another application has taken.
+  * Translations: pot/zh_CN entries for the new strings.
+  * Tests: two-battery picker, About licence link and licence rows.
+
+ -- Lingmo OS Team <team@lingmo.org>  Tue, 29 Dec 2026 12:40:00 +0800
+
+lingmo-settings (5.4.0+lingmo5u1) unstable; urgency=medium
+
+  * Add the Fingerprint page (cutefish-settings 9b695ca, 2784a50, cfe672c):
+    it appears in System while fprintd has a reader, lists the stored
+    fingerprints in a fixed finger order, lets up to five be added or deleted
+    and shows the empty state when there are none. Adding opens a dialog with
+    a dashed-ridge print that fills in with each scan, grips guidance from the
+    second half of the stages, scan hints, failure messages with Try Again,
+    and closes without a dialog when polkit is refused. Deleting asks first.
+    The page uses the new Lingmo::FprintClient (lingmo-framework >= 5.4.0).
+  * Translations: pot strings and zh_CN entries for the page.
+  * Tests: six finger-order/step logic cases and five page cases against a
+    fake net.reactivated.Fprint on the session bus (11/11).
+
+ -- Lingmo OS Team <team@lingmo.org>  Tue, 29 Dec 2026 12:00:00 +0800
+
 lingmo-settings (5.3.0+lingmo5u1) unstable; urgency=medium
 
   * Workspace version rotation: lingmo-aurora is at PATCH 18, so every

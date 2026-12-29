@@ -35,6 +35,9 @@ public:
 
     // The outputs the lock covers were added, removed, moved or rescaled.
     virtual void onSessionOutputsChanged() { }
+
+    // The machine is preparing to sleep, or has just woken.
+    virtual void onSessionSleepingChanged(bool) { }
 };
 
 } // namespace Lingmo::Session

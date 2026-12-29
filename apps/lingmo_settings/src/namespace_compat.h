@@ -16,6 +16,7 @@ namespace Audio {}
 namespace bluez {}
 namespace Display {}
 namespace Files {}
+namespace fprint {}
 namespace Networkmanager {}
 namespace powerprofiles {}
 namespace timedate {}
@@ -29,6 +30,7 @@ namespace bluez = Lingmo::bluez;
 namespace bluetooth = Lingmo::bluez;
 namespace display = Lingmo::Display;
 namespace files = Lingmo::Files;
+namespace fprint = Lingmo::fprint;
 namespace networkmanager = Lingmo::Networkmanager;
 namespace powerprofiles = Lingmo::powerprofiles;
 namespace timedate = Lingmo::timedate;

@@ -25,7 +25,7 @@ using Lingmo::Base::dbus::Message;
 using Lingmo::Base::dbus::ObjectPath;
 using Lingmo::Base::dbus::Variant;
 using Lingmo::Base::dbus::VariantMap;
-using Lingmo::networkmanager::Settings;
+using Lingmo::Networkmanager::Settings;
 using Interfaces = std::map<std::string, VariantMap>;
 
 inline const std::string managerPath = "/org/freedesktop/NetworkManager";
@@ -373,7 +373,7 @@ private:
     void appendPath(const std::string& owner, const std::string& interface, const std::string& name,
                     const std::string& objectPath, bool announce)
     {
-        std::vector<std::string> list = Lingmo::networkmanager::variants::toStringList(objects[owner][interface][name]);
+        std::vector<std::string> list = Lingmo::Networkmanager::variants::toStringList(objects[owner][interface][name]);
         list.push_back(objectPath);
         if (announce)
             set(owner, interface, name, paths(list));
@@ -384,7 +384,7 @@ private:
     void removePath(const std::string& owner, const std::string& interface, const std::string& name,
                     const std::string& objectPath)
     {
-        std::vector<std::string> list = Lingmo::networkmanager::variants::toStringList(objects[owner][interface][name]);
+        std::vector<std::string> list = Lingmo::Networkmanager::variants::toStringList(objects[owner][interface][name]);
         if (std::erase(list, objectPath))
             set(owner, interface, name, paths(list));
     }

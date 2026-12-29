@@ -54,6 +54,9 @@ public:
 
     bool isBlocked() const { return isSessionBlocked(m_state); }
 
+    bool isSleeping() const { return m_sleeping; }
+    void setSleeping(bool sleeping);
+
     SecureContainer *secureContainer() const { return m_secure; }
 
     bool requestLock();
@@ -97,6 +100,7 @@ private:
     std::set<std::string, std::less<>> m_presentedOutputs;
     SessionState m_state = SessionState::Active;
     SessionState m_unlockingFrom = SessionState::Locked;
+    bool m_sleeping = false;
 };
 
 } // namespace Lingmo::Session

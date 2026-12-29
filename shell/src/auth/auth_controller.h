@@ -70,25 +70,49 @@ public:
 
     void setUserName(const std::string &name);
 
+    // The panel is prepared ahead of the lock; this asks then what the lock
+    // screen should lead with, so it opens on the right prompt.
+    void prepare();
     void start();
     // Wipes the password it is given once it holds it as a Secret.
     void authenticate(std::string password);
     // Back to Idle: clears the error. Called when the user
     // starts typing again after a rejection.
     void reset();
+    // Someone is at the lock screen: the reader, which stops after a while
+    // without a finger, is offered again.
+    void userActive();
+    // Suspends fingerprint verification while the machine is going to sleep
+    // and resumes it once awake.
+    void setSleeping(bool sleeping);
+
+    // Lock only, for a user with an enrolled finger: the screen then leads with
+    // the reader and keeps the password field until it is asked for.
+    bool fingerprintOffered() const;
+    // Too many fingers that did not match: only the password unlocks now.
+    bool fingerprintLockedOut() const { return m_fingerprintFailures >= kFingerprintAttempts; }
+
+    static constexpr int kFingerprintAttempts = 5;
 
     base::Signal<> stateChanged;
     base::Signal<> userChanged;
     base::Signal<> sessionChanged;
     base::Signal<> sessionsChanged;
     base::Signal<> usersChanged;
+    base::Signal<> fingerprintChanged;
+    // A finger did not match.
+    base::Signal<> passwordAsked;
     // The credential was rejected. The view shakes and clears its field; it
     // does not decide anything about the session.
     base::Signal<> authenticationFailed;
     // The backend confirmed, and has been told to proceed. Emitted once.
     base::Signal<> authenticationSucceeded;
+    // The machine woke from sleep. Timers run on the monotonic clock, which
+    // stood still while it slept, so anything showing the wall clock is stale.
+    base::Signal<> systemWoke;
 
 private:
+    void startFingerprint();
     void setState(State state, const std::string &errorMessage = {});
     void resolveUser();
     void selectSessionFor(const std::string &userName);
@@ -100,6 +124,9 @@ private:
     std::string m_displayName;
     std::string m_iconSource;
     std::string m_errorMessage;
+    int m_fingerprintFailures = 0;
+    bool m_started = false;
+    bool m_sleeping = false;
     std::vector<std::string> m_users;
     std::vector<LoginSession> m_sessions;
     int m_sessionIndex = -1;

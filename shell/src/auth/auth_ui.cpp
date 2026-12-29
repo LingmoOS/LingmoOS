@@ -219,6 +219,12 @@ void AuthUi::onSessionOutputsChanged()
     scheduleRefresh();
 }
 
+void AuthUi::onSessionSleepingChanged(bool sleeping)
+{
+    if (m_controller)
+        m_controller->setSleeping(sleeping);
+}
+
 void AuthUi::scheduleRefresh()
 {
     if (!m_refresh.isActive())
@@ -282,6 +288,8 @@ void AuthUi::refresh()
         m_controller = std::make_unique<AuthController>(
                 login ? AuthController::Login : AuthController::Lock,
                 m_injectedBackend ? m_injectedBackend : m_backend.get());
+        m_controller->setSleeping(m_session->isSleeping());
+        m_controller->prepare();
         m_controllerSubscriptions.push_back(
                 m_controller->stateChanged.connect([this] { m_repeatTimer.stop(); }));
         // The login screen shows the wallpaper of the account picked.
@@ -544,6 +552,10 @@ bool AuthUi::onKey(input::Timestamp, uint32_t code, bool pressed)
         m_repeatTimer.stop();
     if (!sendKey(code, pressed, false))
         return true;
+    if (pressed) {
+        m_screen->revealPassword();
+        m_controller->userActive();
+    }
     if (pressed && m_keyRepeat.enabled && m_xkb->keyRepeats(code) && !m_controller->busy()
         && !m_controller->succeeded()) {
         m_repeatCode = code;
@@ -602,6 +614,7 @@ bool AuthUi::onPointerMotion(input::Timestamp, const base::PointF &position)
         m_window->updateLayout();
         m_window->pointerMove({local.x(), local.y()});
         updateCursor();
+        m_controller->userActive();
     }
     return true;
 }
@@ -609,7 +622,11 @@ bool AuthUi::onPointerMotion(input::Timestamp, const base::PointF &position)
 bool AuthUi::onPointerButton(input::Timestamp, const base::PointF &position, uint32_t button,
                              bool pressed)
 {
-    if (m_resetPending || button != BTN_LEFT || !m_window || !m_node->isEffectivelyVisible())
+    if (m_resetPending || !m_window || !m_node->isEffectivelyVisible())
+        return true;
+    if (pressed)
+        m_controller->userActive();
+    if (button != BTN_LEFT)
         return true;
     const base::PointF local = position - base::PointF(m_node->absolutePosition());
     m_window->updateLayout();

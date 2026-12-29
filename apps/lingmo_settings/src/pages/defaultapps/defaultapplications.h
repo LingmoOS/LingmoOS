@@ -13,17 +13,20 @@
 
 namespace settings {
 
-// The applications that can be the default web browser, mail client,
-// terminal and video player, and which ones are. The choices go to the
-// user's mimeapps.list and the terminal list.
+// The applications that can be the default web browser, mail client, text
+// editor, music player, video player, image viewer and terminal, and which
+// ones are. The choices go to the user's mimeapps.list and the terminal list.
 class DefaultApplications
 {
 public:
     enum Kind {
         Browser,
         Email,
-        Terminal,
+        TextEditor,
+        MusicPlayer,
         VideoPlayer,
+        ImageViewer,
+        Terminal,
         KindCount,
     };
 
@@ -50,9 +53,10 @@ public:
 private:
     void load();
     void watchLists();
+    std::vector<std::string> textTypes(const Application& editor) const;
 
     std::vector<Application> m_lists[KindCount];
-    int m_defaults[KindCount] = {-1, -1, -1, -1};
+    int m_defaults[KindCount] = {-1, -1, -1, -1, -1, -1, -1};
     Lingmo::base::Subscription m_registry;
     std::vector<Lingmo::base::FileWatch> m_watches;
     Lingmo::base::Timer m_reload;

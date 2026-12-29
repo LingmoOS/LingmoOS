@@ -133,7 +133,16 @@ void Handler::activateConnection(const std::string& connection, const std::strin
     const std::string accessPoint =
         m_client->remembers(specificObject) ? m_client->scannedAccessPoint(specificObject) : specificObject;
     m_client->call(managerPath, managerInterface, "ActivateConnection",
-                   {path(connection), path(device), path(accessPoint)}, &m_context, {}, Client::authorizedTimeout);
+                   {path(connection), path(device), path(accessPoint)}, &m_context,
+                   [this, connection](const Reply& reply) {
+                       // A missing plugin can fail before NetworkManager creates an active connection.
+                       if (!reply.isError() || !vpn::isVpn(*m_client, connection))
+                           return;
+                       const std::string service = toString(m_client->setting(connection, "vpn", "service-type"));
+                       if (!service.empty() && !vpn::pluginInstalled(service))
+                           m_client->changed.emit();
+                   },
+                   Client::authorizedTimeout);
 }
 
 void Handler::addAndActivateConnection(const std::string& device, const std::string& specificObject,

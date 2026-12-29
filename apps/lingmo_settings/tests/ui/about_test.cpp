@@ -52,6 +52,21 @@ TEST(AboutPage, ShowsTheSystemRows)
     EXPECT_NE(dump.find("\"about:edit-pc-name\""), std::string::npos);
 }
 
+TEST(AboutPage, LinksToTheLicenses)
+{
+    PageFixture page("about");
+    EXPECT_EQ(page.count("settings::NavigationItem"), 1);
+    EXPECT_NE(page.dump().find("\"about:licenses\""), std::string::npos);
+}
+
+TEST(LicensesPage, ListsTheCompositorNotices)
+{
+    PageFixture page("about", "licenses");
+    EXPECT_NE(page.dump().find("\"page:licenses\""), std::string::npos);
+    EXPECT_EQ(page.count("settings::InfoRow"), 4);
+    EXPECT_EQ(page.count("settings::Footnote"), 2);
+}
+
 TEST(AboutPage, HeroCyclesAutomaticallyWithFadeOutThenFadeIn)
 {
     PageFixture page("about");

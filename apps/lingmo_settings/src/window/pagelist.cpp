@@ -91,6 +91,10 @@ static std::vector<PageInfo> makePages()
     add({.id = "power", .name = "power", .title = trNoop("Power"), .icon = "power.svg",
          .iconColor = Color::rgb(0xFE8433), .category = trNoop("System"),
          .keywords = trNoop("energy, performance, power saving, sleep, turn off display")});
+    add({.id = "fingerprint", .name = "fingerprint", .title = trNoop("Fingerprint"), .icon = "fingerprint.svg",
+         .iconColor = Color::rgb(0xFF5C6D), .category = trNoop("System"),
+         .keywords = trNoop("fingerprint reader, sensor, biometrics, unlock, authenticate, scan, finger"),
+         .initiallyAvailable = false});
     add({.id = "about", .name = "about", .title = trNoop("About"), .icon = "about.svg",
          .iconColor = Color::rgb(0x24A7FD), .category = trNoop("System"),
          .keywords = trNoop("system, version, kernel, processor, memory, storage, hardware")});
@@ -125,6 +129,9 @@ static std::vector<PageInfo> makePages()
          .parentId = "dock"});
     add({.id = "shortcuts", .title = trNoop("Keyboard Shortcuts"), .icon = "keyboard.svg",
          .iconColor = Color::rgb(0x5E6AD2), .keywords = trNoop("hotkeys, key bindings"), .parentId = "keyboard"});
+    add({.id = "licenses", .name = "licenses", .title = trNoop("Open-Source Licenses"), .icon = "about.svg",
+         .iconColor = Color::rgb(0x24A7FD), .keywords = trNoop("license, copyright, source code, open source"),
+         .parentId = "about"});
     return pages;
 }
 

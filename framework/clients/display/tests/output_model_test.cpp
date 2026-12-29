@@ -307,3 +307,90 @@ TEST(OutputModelTest, RotationsMapBothWays)
     EXPECT_FALSE(model.setRotation(0, 3));
     EXPECT_FALSE(model.setScale(0, 0.5));
 }
+
+TEST(OutputModelTest, MovesAChainInOneEditRegardlessOfConnectorOrder)
+{
+    OutputModel model;
+    model.setState(extendedDisplays(3));
+    int edits = 0;
+    const auto subscription = model.dirtyChanged.connect([&] { ++edits; });
+    const auto positions = model.snapPositions({{0, 0}, {3900, 20}, {3840, 0}}, 1, 32);
+    EXPECT_EQ(positions, (std::vector<OutputModel::Point>{{0, 0}, {3840, 0}, {1920, 0}}));
+    EXPECT_EQ(edits, 0);
+    ASSERT_TRUE(model.setPositions(positions));
+    EXPECT_EQ(edits, 1);
+    EXPECT_FALSE(model.setPositions(positions));
+    const auto placements = model.placements();
+    ASSERT_EQ(placements.size(), 2u);
+    EXPECT_EQ(placements[0].displayId, "2");
+    EXPECT_EQ(placements[0].parentId, "0");
+    EXPECT_EQ(placements[1].displayId, "1");
+    EXPECT_EQ(placements[1].parentId, "2");
+    EXPECT_EQ(placements[1].edge, 1u);
+}
+
+TEST(OutputModelTest, SnapsRotatedAndScaledDisplaysOnAllFourSides)
+{
+    OutputModel model;
+    model.setState(extendedDisplays(2));
+    ASSERT_TRUE(model.setRotation(1, OutputModel::Left));
+    ASSERT_TRUE(model.setScale(1, 1.75));
+    EXPECT_EQ(model.logicalSize(1), (OutputModel::Size{618, 1098}));
+    const std::vector<OutputModel::Point> targets{{650, -1200}, {2000, -11}, {1300, 1100}, {-640, 1}};
+    const std::vector<OutputModel::Point> expected{{651, -1098}, {1920, -9}, {1302, 1080}, {-618, 0}};
+    for (size_t edge = 0; edge < targets.size(); ++edge) {
+        const auto positions = model.snapPositions({{}, targets[edge]}, 1, 10);
+        ASSERT_EQ(positions.size(), 2u);
+        EXPECT_EQ(positions[1], expected[edge]);
+        ASSERT_TRUE(model.setPositions(positions));
+        ASSERT_EQ(model.placements().size(), 1u);
+        EXPECT_EQ(model.placements().front().edge, edge);
+    }
+}
+
+TEST(OutputModelTest, DraggingThePrimaryKeepsItsOriginAndExcludesMirrorsAndDisabledScreens)
+{
+    auto state = extendedDisplays(4);
+    state.logical.resize(2);
+    state.logical[1].destinations.push_back("2");
+    OutputModel model;
+    model.setState(state);
+    const auto positions = model.snapPositions({{1920, 1110}, {1920, 0}, {}, {}}, 0, 32);
+    ASSERT_EQ(positions.size(), 4u);
+    EXPECT_EQ(positions[0], (OutputModel::Point{}));
+    EXPECT_EQ(positions[1], (OutputModel::Point{0, -1080}));
+    ASSERT_TRUE(model.setPositions(positions));
+    EXPECT_EQ(model.placements().size(), 1u);
+    EXPECT_EQ(model.mirrorGroups(), (MirrorGroups{{"1", "2"}}));
+    EXPECT_TRUE(model.snapPositions(positions, 2, 0).empty());
+    EXPECT_TRUE(model.snapPositions(positions, 3, 0).empty());
+    EXPECT_FALSE(model.setPositions({{}}));
+}
+
+TEST(OutputModelTest, MovingTheMiddleDisplayAlongItsEdgeKeepsBothNeighborsInPlace)
+{
+    OutputModel model;
+    model.setState(extendedDisplays(3));
+    const auto positions = model.snapPositions({{0, 0}, {1940, 200}, {3840, 0}}, 1, 32);
+    EXPECT_EQ(positions, (std::vector<OutputModel::Point>{{0, 0}, {1920, 200}, {3840, 0}}));
+}
+
+TEST(OutputModelTest, DirectionalMovesUseTheOuterEdgeAfterClosingTheGap)
+{
+    auto state = extendedDisplays(3);
+    std::rotate(state.physical.begin(), state.physical.begin() + 2, state.physical.end());
+    OutputModel model;
+    model.setState(state);
+    const std::vector<OutputModel::Point> initial{{3840, 0}, {0, 0}, {1920, 0}};
+    for (const auto& [direction, target] : std::vector<std::pair<OutputModel::Snap, OutputModel::Point>>{
+                 {OutputModel::Snap::Top, {0, -1080}},
+                 {OutputModel::Snap::Bottom, {0, 1080}},
+                 {OutputModel::Snap::Left, {-1920, 0}},
+                 {OutputModel::Snap::Right, {3840, 0}}}) {
+        const auto positions = model.snapPositions(initial, 2, 0, direction);
+        ASSERT_EQ(positions.size(), 3u);
+        EXPECT_EQ(positions[0], (OutputModel::Point{1920, 0}));
+        EXPECT_EQ(positions[1], (OutputModel::Point{0, 0}));
+        EXPECT_EQ(positions[2], target);
+    }
+}

@@ -8,7 +8,7 @@
 #include "lingmo/networkmanager/vpn_schema.h"
 
 using namespace Lingmo::Networkmanager;
-namespace schema = Lingmo::networkmanager::vpn::schema;
+namespace schema = Lingmo::Networkmanager::vpn::schema;
 using Strings = std::map<std::string, std::string>;
 
 static schema::FormField formItem(const std::string& kind, const Strings& data, const std::string& key)

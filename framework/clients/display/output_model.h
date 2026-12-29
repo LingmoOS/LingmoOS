@@ -41,6 +41,22 @@ public:
         bool operator==(const Point&) const = default;
     };
 
+    struct Size
+    {
+        int width = 0;
+        int height = 0;
+
+        bool operator==(const Size&) const = default;
+    };
+
+    enum class Snap {
+        Top,
+        Right,
+        Bottom,
+        Left,
+        Nearest,
+    };
+
     OutputModel();
 
     int count() const { return int(m_entries.size()); }
@@ -52,6 +68,11 @@ public:
     bool isInternal(int row) const;
     bool isPrimary(int row) const;
     Point position(int row) const;
+    Size logicalSize(int row) const;
+    // One point per physical row. Ties favor stationary displays, and
+    // the primary is at the origin in the result.
+    std::vector<Point> snapPositions(std::vector<Point> positions, int movingRow, int tolerance,
+                                     Snap snap = Snap::Nearest) const;
     // A Rotation.
     int rotation(int row) const;
     double scale(int row) const;
@@ -78,6 +99,7 @@ public:
     // A display only becomes primary; another one taking over ends it.
     bool setPrimary(int row);
     bool setPosition(int row, Point position);
+    bool setPositions(const std::vector<Point>& positions);
     bool setRotation(int row, int rotation);
     bool setScale(int row, double scale);
     bool setResolutionIndex(int row, int index);
@@ -122,6 +144,7 @@ private:
     const Mode* selectedMode(const Entry& entry) const;
     std::vector<int> resolutionModes(const Entry& entry) const;
     std::vector<int> refreshModes(const Entry& entry) const;
+    std::vector<Placement> resolve(std::vector<Point>& positions, int movingRow, int tolerance, Snap snap) const;
     void markDirty();
 
     DisplayClient::State m_applied;

@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
+#include <limits>
 #include <map>
 #include <set>
 
@@ -26,14 +27,6 @@ using Lingmo::i18n::format;
 namespace Lingmo::Display {
 
 namespace {
-
-struct Size
-{
-    int width = 0;
-    int height = 0;
-
-    bool operator==(const Size&) const = default;
-};
 
 struct Rect
 {
@@ -52,12 +45,6 @@ struct Rect
 };
 
 } // namespace
-
-// qBound's order: the minimum wins when the bounds cross.
-static int bound(int minimum, int value, int maximum)
-{
-    return std::max(minimum, std::min(maximum, value));
-}
 
 OutputModel::OutputModel() = default;
 
@@ -362,6 +349,25 @@ bool OutputModel::setPosition(int row, Point position)
     return true;
 }
 
+bool OutputModel::setPositions(const std::vector<Point>& positions)
+{
+    if (positions.size() != m_entries.size())
+        return false;
+    bool moved = false;
+    for (int row = 0; row < count(); ++row) {
+        Entry& entry = m_entries[row];
+        if (entry.enabled && entry.mirrorSource.empty() && entry.position != positions[row]) {
+            entry.position = positions[row];
+            moved = true;
+        }
+    }
+    if (!moved)
+        return false;
+    m_layoutDirty = true;
+    markDirty();
+    return true;
+}
+
 bool OutputModel::setRotation(int row, int rotation)
 {
     if (!isRow(row))
@@ -574,74 +580,154 @@ std::string OutputModel::primary() const
     return {};
 }
 
+OutputModel::Size OutputModel::logicalSize(int row) const
+{
+    if (!isRow(row))
+        return {};
+    const Entry& entry = m_entries[row];
+    const Mode* mode = selectedMode(entry);
+    if (!mode || !entry.scale120)
+        return {};
+    Size size{mode->width, mode->height};
+    if (entry.rotation % 2)
+        std::swap(size.width, size.height);
+    const int scale = int(entry.scale120);
+    return {(size.width * 120 + scale - 1) / scale, (size.height * 120 + scale - 1) / scale};
+}
+
 std::vector<Placement> OutputModel::placements() const
 {
     if (!m_layoutDirty)
         return m_applied.placements;
-    std::vector<Placement> result;
-    const std::string root = primary();
-    const Entry* parent = nullptr;
-    for (const Entry& entry : m_entries) {
-        if (entry.physical.sessionId == root)
-            parent = &entry;
+    std::vector<Point> positions;
+    for (const Entry& entry : m_entries)
+        positions.push_back(entry.position);
+    return resolve(positions, -1, 0, Snap::Nearest);
+}
+
+std::vector<OutputModel::Point> OutputModel::snapPositions(std::vector<Point> positions, int movingRow,
+                                                           int tolerance, Snap snap) const
+{
+    if (positions.size() != m_entries.size() || !isEnabled(movingRow) || !m_entries[movingRow].mirrorSource.empty())
+        return {};
+    resolve(positions, movingRow, tolerance, snap);
+    return positions;
+}
+
+static int alignedOffset(int cross, int difference, int tolerance)
+{
+    int best = cross;
+    for (int offset : {0, difference / 2, difference}) {
+        const int distance = std::abs(cross - offset);
+        if (distance <= tolerance) {
+            best = offset;
+            tolerance = distance;
+        }
     }
-    if (!parent)
-        return result;
-    std::vector<const Entry*> placed{parent};
-    const auto logicalSize = [this](const Entry& entry) {
-        const Mode* mode = selectedMode(entry);
-        if (!mode)
-            return Size{1, 1};
-        Size size{mode->width, mode->height};
-        if (entry.rotation % 2)
-            std::swap(size.width, size.height);
-        const int scale = int(entry.scale120);
-        return Size{(size.width * 120 + scale - 1) / scale, (size.height * 120 + scale - 1) / scale};
-    };
-    std::map<std::string, Rect> resolved;
-    const Size rootSize = logicalSize(*parent);
-    resolved[parent->physical.sessionId] = {parent->position.x, parent->position.y, rootSize.width, rootSize.height};
-    for (const Entry& entry : m_entries) {
-        if (!entry.enabled || entry.physical.sessionId == root || !entry.mirrorSource.empty())
+    return best;
+}
+
+static int edgeCoordinate(const Rect& bounds, OutputModel::Snap snap)
+{
+    switch (snap) {
+    case OutputModel::Snap::Top:
+        return bounds.y;
+    case OutputModel::Snap::Right:
+        return -bounds.x - bounds.width;
+    case OutputModel::Snap::Bottom:
+        return -bounds.y - bounds.height;
+    case OutputModel::Snap::Left:
+        return bounds.x;
+    case OutputModel::Snap::Nearest:
+        return 0;
+    }
+    return 0;
+}
+
+std::vector<Placement> OutputModel::resolve(std::vector<Point>& positions, int movingRow, int tolerance,
+                                            Snap snap) const
+{
+    std::vector<int> remaining;
+    std::vector<Rect> bounds(count());
+    int primaryRow = -1;
+    for (int row = 0; row < count(); ++row) {
+        if (!isEnabled(row) || !m_entries[row].mirrorSource.empty())
             continue;
-        int bestDistance = INT_MAX;
+        if (isPrimary(row))
+            primaryRow = row;
+        const Size size = logicalSize(row);
+        bounds[row] = {positions[row].x, positions[row].y, std::max(1, size.width), std::max(1, size.height)};
+        remaining.push_back(row);
+    }
+    if (primaryRow < 0 || remaining.size() < 2)
+        return {};
+    int root = primaryRow;
+    if (root == movingRow)
+        root = remaining.front() == movingRow ? remaining[1] : remaining.front();
+    std::erase(remaining, root);
+    if (movingRow >= 0) {
+        std::erase(remaining, movingRow);
+        remaining.push_back(movingRow);
+    }
+    std::vector<int> placed{root};
+    std::vector<Placement> result;
+    // A monitor further down a chain can precede its neighbor in connector order.
+    while (!remaining.empty()) {
+        double bestDistance = std::numeric_limits<double>::infinity();
         Placement best;
         Rect bestBounds;
-        const Size childSize = logicalSize(entry);
-        for (const Entry* candidate : placed) {
-            const Size parentSize = logicalSize(*candidate);
-            const Rect& parentRect = resolved[candidate->physical.sessionId];
-            const Point delta{entry.position.x - parentRect.x, entry.position.y - parentRect.y};
-            for (uint32_t edge = 0; edge < 4; ++edge) {
-                const bool horizontal = edge % 2;
-                const int childExtent = horizontal ? childSize.height : childSize.width;
-                const int parentExtent = horizontal ? parentSize.height : parentSize.width;
-                const int overlap = std::min(32, std::min(childExtent, parentExtent));
-                const int cross = horizontal ? delta.y : delta.x;
-                const int offset = bound(-childExtent + overlap, cross, parentExtent - overlap);
-                const int normal = edge == 0   ? -childSize.height
-                                   : edge == 1 ? parentSize.width
-                                   : edge == 2 ? parentSize.height
-                                               : -childSize.width;
-                const int distance = std::abs((horizontal ? delta.x : delta.y) - normal) + std::abs(cross - offset);
-                const Rect bounds{parentRect.x + (horizontal ? normal : offset),
-                                  parentRect.y + (horizontal ? offset : normal), childSize.width, childSize.height};
-                bool overlaps = false;
-                for (const auto& [id, occupied] : resolved)
-                    overlaps |= occupied.intersects(bounds);
-                if (overlaps)
-                    continue;
-                if (distance < bestDistance) {
+        int next = -1;
+        for (int row : remaining) {
+            const bool directional = row == movingRow && snap != Snap::Nearest;
+            if (directional && remaining.size() > 1)
+                continue;
+            const Rect& child = bounds[row];
+            for (int parentRow : placed) {
+                const Rect& parent = bounds[parentRow];
+                for (uint32_t edge = 0; edge < 4; ++edge) {
+                    if (directional && edge != uint32_t(snap))
+                        continue;
+                    const bool beside = edge % 2;
+                    const int childExtent = beside ? child.height : child.width;
+                    const int parentExtent = beside ? parent.height : parent.width;
+                    const int overlap = std::min({32, childExtent, parentExtent});
+                    int cross = beside ? child.y - parent.y : child.x - parent.x;
+                    if (directional)
+                        cross = (parentExtent - childExtent) / 2;
+                    else if (row == movingRow)
+                        cross = alignedOffset(cross, parentExtent - childExtent, tolerance);
+                    const int offset = std::clamp(cross, -childExtent + overlap, parentExtent - overlap);
+                    const int normal = edge == 0   ? -child.height
+                                       : edge == 1 ? parent.width
+                                       : edge == 2 ? parent.height
+                                                   : -child.width;
+                    const Rect candidate{parent.x + (beside ? normal : offset),
+                                         parent.y + (beside ? offset : normal), child.width, child.height};
+                    const double dx = double(candidate.x) - child.x;
+                    const double dy = double(candidate.y) - child.y;
+                    const double distance = directional ? edgeCoordinate(parent, snap) : dx * dx + dy * dy;
+                    if (distance >= bestDistance)
+                        continue;
+                    if (std::any_of(placed.begin(), placed.end(), [&](int other) {
+                            return candidate.intersects(bounds[other]);
+                        }))
+                        continue;
+                    next = row;
                     bestDistance = distance;
-                    best = {entry.physical.sessionId, candidate->physical.sessionId, edge, offset};
-                    bestBounds = bounds;
+                    best = {id(row), id(parentRow), edge, offset};
+                    bestBounds = candidate;
                 }
             }
+            if (bestDistance == 0)
+                break;
         }
         result.push_back(best);
-        placed.push_back(&entry);
-        resolved[entry.physical.sessionId] = bestBounds;
+        bounds[next] = bestBounds;
+        placed.push_back(next);
+        std::erase(remaining, next);
     }
+    for (int row : placed)
+        positions[row] = {bounds[row].x - bounds[primaryRow].x, bounds[row].y - bounds[primaryRow].y};
     return result;
 }
 

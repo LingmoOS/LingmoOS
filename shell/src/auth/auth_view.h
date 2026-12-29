@@ -25,6 +25,7 @@ namespace Lingmo::Auth {
 class AuthController;
 class ChoiceMenu;
 class ErrorLabel;
+class HintLabel;
 class PasswordField;
 class RaisedLabel;
 class UserGrid;
@@ -48,6 +49,9 @@ public:
     // and its caret blinks only then.
     void setKeyboardFocused(bool focused);
     void focusPassword();
+    // Brings out the password field the reader's prompt holds back; any key
+    // asks for it.
+    void revealPassword();
 
     // The password field in panel coordinates, for the blur behind it; it
     // moves with the shake.
@@ -65,6 +69,7 @@ protected:
 private:
     void tick();
     void retranslate();
+    void updateFingerprint();
     void closeMenus(ui::PointF position);
     bool canSwitchUser() const;
     void updateSwappable();
@@ -83,6 +88,8 @@ private:
     UserView *m_user = nullptr;
     UserNameField *m_userName = nullptr;
     PasswordField *m_password = nullptr;
+    HintLabel *m_fingerprint = nullptr;
+    bool m_passwordRevealed = false;
     ErrorLabel *m_error = nullptr;
     ChoiceMenu *m_sessions = nullptr;
     UserGrid *m_picker = nullptr;

@@ -887,6 +887,17 @@ add_executable(lingmo-auth-helper src/auth/auth_helper.cpp)
 target_link_libraries(lingmo-auth-helper PRIVATE ${PAM_LIBRARY})
 install(TARGETS lingmo-auth-helper RUNTIME DESTINATION ${CMAKE_INSTALL_LIBEXECDIR})
 install(FILES data/lingmo-auth DESTINATION ${CMAKE_INSTALL_FULL_SYSCONFDIR}/pam.d)
+# The fingerprint half runs beside lingmo-auth; it carries pam_fprintd alone.
+set(_lingmo_pam_fingerprint_default
+    "${CMAKE_CURRENT_SOURCE_DIR}/data/lingmo-auth-fingerprint")
+if(EXISTS "/etc/pam.d/system-auth" AND NOT EXISTS "/etc/pam.d/common-auth")
+    set(_lingmo_pam_fingerprint_default
+        "${CMAKE_CURRENT_SOURCE_DIR}/data/lingmo-auth-fingerprint-fedora")
+endif()
+set(LINGMO_PAM_FINGERPRINT_CONFIG "${_lingmo_pam_fingerprint_default}" CACHE FILEPATH
+    "PAM service file for Lingmo fingerprint unlock")
+install(FILES "${LINGMO_PAM_FINGERPRINT_CONFIG}"
+        DESTINATION ${CMAKE_INSTALL_FULL_SYSCONFDIR}/pam.d RENAME lingmo-auth-fingerprint)
 add_library(lingmo-auth STATIC
     src/auth/auth_status.cpp src/auth/auth_status.h
     src/auth/auth_ui.cpp src/auth/auth_ui.h

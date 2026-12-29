@@ -76,6 +76,16 @@ void SessionController::setState(SessionState state)
         observer->onSessionStateChanged(state);
 }
 
+void SessionController::setSleeping(bool sleeping)
+{
+    if (m_sleeping == sleeping)
+        return;
+    m_sleeping = sleeping;
+    const auto observers = m_observers;
+    for (SessionObserver *observer : observers)
+        observer->onSessionSleepingChanged(sleeping);
+}
+
 bool SessionController::requestLock()
 {
     // A lock asked for while an unlock is under way cancels it: the lock

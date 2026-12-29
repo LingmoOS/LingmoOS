@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 
+#include "base/event_loop.h"
 #include "ui/color_mixer.h"
 #include "ui/geometry.h"
 
@@ -72,5 +73,15 @@ private:
     double m_fixedHeight = 0;
     std::optional<Lingmo::ui::ColorRecipe> m_background;
 };
+
+// Drops a dialog once the event that closed it finishes.
+template<typename T>
+void disposeDialog(std::unique_ptr<T>& dialog)
+{
+    if (!dialog)
+        return;
+    std::shared_ptr<T> held = std::move(dialog);
+    Lingmo::base::EventLoop::current()->post([held] {});
+}
 
 } // namespace settings

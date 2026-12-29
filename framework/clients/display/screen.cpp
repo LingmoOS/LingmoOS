@@ -59,13 +59,16 @@ void Screen::updateState()
     if (m_client.loaded() && !m_client.available()) {
         m_busy = false;
         m_error = tr("The display service is unavailable.");
+    } else if (m_client.available() && m_instanceId.empty()) {
+        m_error.clear();
     }
     const bool topologyChanged = !m_instanceId.empty()
                                  && (m_instanceId != state.instanceId
                                      || m_topologyGeneration != state.topologyGeneration);
+    const bool discarded = topologyChanged && m_outputModel.dirty();
     if (!m_outputModel.dirty() || topologyChanged || m_busy || pendingConfirmation())
         m_outputModel.setState(state);
-    if (topologyChanged)
+    if (discarded)
         m_error = tr("Displays changed. The previous draft was discarded.");
     m_instanceId = state.instanceId;
     m_topologyGeneration = state.topologyGeneration;

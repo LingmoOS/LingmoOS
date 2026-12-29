@@ -92,6 +92,9 @@ void SleepLock::inhibit()
 void SleepLock::prepareForSleep(bool sleeping)
 {
     m_sleeping = sleeping;
+    // Mark sleeping before locking so the lock screen does not start the
+    // fingerprint reader while the system is suspending.
+    m_session->setSleeping(sleeping);
     if (!sleeping) {
         inhibit();
         return;

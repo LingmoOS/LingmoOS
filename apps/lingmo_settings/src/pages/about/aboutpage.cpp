@@ -1022,6 +1022,12 @@ private:
 
     void addActions()
     {
+        Card* licensesCard = content()->addChild<Card>(Card::Style::List);
+        licensesCard->setName("about:licenses-card");
+        NavigationItem* licenses = licensesCard->addChild<NavigationItem>(tr("Open-Source Licenses"));
+        licenses->setName("about:licenses");
+        licenses->onClicked = [this] { settingsWindow().pushPage("licenses"); };
+
         m_copy = content()->addChild<StandardButton>(tr("Copy System Information"));
         m_copy->setName("about:copy-info");
         m_copy->onClicked = [this] {
