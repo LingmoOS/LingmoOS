@@ -5,6 +5,7 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include "base/event_loop.h"
 #include "base/i18n.h"
 #include "ui/button.h"
 #include "ui/icon.h"
@@ -12,6 +13,8 @@
 #include "ui/label.h"
 #include "ui/layout.h"
 #include "ui/painter.h"
+#include "ui/path.h"
+#include "ui/popup_glass.h"
 #include "ui/scroll_view.h"
 #include "ui/text_field.h"
 #include "ui/theme.h"
@@ -60,6 +63,9 @@ ui::Label* label(ui::View* parent,std::string text,double font=13,int weight=400
     auto* result=parent->addChild<ui::Label>(std::move(text));result->setFontSize(font);result->setWeight(weight);
     result->setVerticallyCentered(true);return result;
 }
+// The gallery panel's corner radius, shared by its clip, its outline and the
+// window body shape the compositor casts the shadow from.
+constexpr double kPanelRadius = 24;
 }
 class WidgetGallery::Category final:public ui::View {
 public:
@@ -97,17 +103,18 @@ private:ui::Icon* m_icon;ui::Label* m_label;bool m_pressed=false,m_hovered=false
 class WidgetGallery::PanelView final:public ui::View {
 public:
     double sidebar=204;
-    PanelView(){setName("widget-gallery-panel");setClipsChildren(true);setChildClipRadius(24);}
+    PanelView(){setName("widget-gallery-panel");setClipsChildren(true);setChildClipRadius(kPanelRadius);}
     bool acceptsPointer()const override{return true;}
     void paint(ui::Painter& p)override {
+        // The compositor casts the window's shadow from the body shape the
+        // gallery sets on it; the panel only fills its own rounded outline.
         const auto& t=ui::Theme::current();const auto r=localRect();
-        p.drawShadow(r,24,22,{0,0,0,75},{0,8});
-        p.save();p.clipRoundedRect(r,24,ui::Corners::Continuous);
+        p.save();p.clipRoundedRect(r,kPanelRadius,ui::Corners::Continuous);
         const bool glass=window()&&window()->backgroundGlassAvailable();
         p.fillRect({0,0,sidebar,r.height},t.darkMode?ui::Color{35,35,44,uint8_t(glass?160:255)}:ui::Color{239,240,249,uint8_t(glass?160:255)});
         p.fillRect({sidebar,0,r.width-sidebar,r.height},t.darkMode?ui::Color{30,30,36,255}:ui::Color{250,250,253,255});
         p.fillRect({sidebar,0,1,r.height},t.text.withAlpha(.08));p.restore();
-        p.drawRoundedRect(r,{24,0,ui::Corners::Continuous},{0,0,0,0},1,t.text.withAlpha(.12));
+        p.drawRoundedRect(r,{kPanelRadius,0,ui::Corners::Continuous},{0,0,0,0},1,t.text.withAlpha(.12));
     }
 };
 // Sample content is deliberately independent of DesktopWidget: no timers,
@@ -281,7 +288,7 @@ public:
     void paint(ui::Painter& p)override{const auto& t=ui::Theme::current();p.fillRoundedRect(localRect(),24,t.highlight.withAlpha(.25));p.drawRoundedRect(localRect(),{24,0,ui::Corners::Continuous},{0,0,0,0},2,t.highlight);}
 };
 WidgetGallery::WidgetGallery() {
-    setName("widget-gallery");setVisible(false);setClipsChildren(false);
+    setName("widget-gallery");setClipsChildren(false);
     m_panel=addChild<PanelView>();m_search=m_panel->addChild<ui::TextField>();m_search->setName("widget-gallery:search");m_search->setFontSize(12);
     m_categories=m_panel->addChild<ui::ScrollView>();m_categories->setElastic(false);m_list=m_categories->setContent<ui::Column>();m_list->setSpacing(3);
     for(auto kind:kinds){auto* row=m_list->addChild<Category>(kind);row->setLayoutHints({.fillWidth=true});row->onClicked=[this,kind]{selectKind(kind);};m_rows.push_back(row);}
@@ -317,7 +324,14 @@ void WidgetGallery::beginDrag(WidgetKind kind, WidgetSize size, ui::PointF windo
     source.actions = ui::CopyAction;
     source.context = payload;
     source.onEnded = [this, payload](ui::DropAction, bool) {
-        delete payload;
+        // The target's drop and the source's end arrive on different Wayland
+        // connections of this application (the desktop window is on the
+        // trusted one), so the drop may still be reading the payload: free it
+        // after the events being handled now.
+        if (base::EventLoop* loop = base::EventLoop::current())
+            loop->post([payload] { delete payload; });
+        else
+            delete payload;
         if (onDragEnded)
             onDragEnded();
     };
@@ -370,6 +384,30 @@ void WidgetGallery::layout() {
     m_hint->setGeometry({contentX,height-65,std::max(0.0,contentWidth-108),44});m_done->setGeometry({width-106,height-58,82,32});
     const auto& t=ui::Theme::current();m_description->setColor(ui::ColorRecipe(t.text.withAlpha(.55)));m_hint->setColor(ui::ColorRecipe(t.text.withAlpha(.6)));
     if(onSidebarGeometry && isVisible()){const auto pos=m_panel->mapToWindow({0,0});onSidebarGeometry({pos.x,pos.y,sidebar,height});}
+    // The window is transparent around the panel: declare the panel outline
+    // as the window body, so the compositor casts the shadow from it instead
+    // of rounding and outlining the whole transparent window bounds, and blur
+    // what shows through the translucent sidebar.
+    if (ui::Window* w = window()) {
+        const ui::RectF panel = m_panel->geometry();
+        if (!m_bodyConfigured || !(panel == m_bodyRect) || m_bodyDark != t.darkMode) {
+            m_bodyConfigured = true;
+            m_bodyRect = panel;
+            m_bodyDark = t.darkMode;
+            ui::Path body;
+            body.addRoundedRect(panel, kPanelRadius, kPanelRadius);
+            w->setBodyShape(body);
+            if (w->backgroundGlassAvailable()) {
+                auto glass = ui::popupGlass(t.darkMode);
+                glass.tintAlpha = .28;
+                glass.blurSigma = 12;
+                glass.displacement = 8;
+                w->setBackgroundGlass(glass);
+                w->setBackgroundBlur(panel, kPanelRadius);
+                w->setBackgroundBlurShape(body);
+            }
+        }
+    }
 }
 bool WidgetGallery::keyPress(const ui::KeyEvent& event) {
     if(event.key==ui::key::Escape){for(auto* preview:m_previews)preview->cancelInteraction();m_drag->setVisible(false);if(onDone)onDone();return true;}return false;

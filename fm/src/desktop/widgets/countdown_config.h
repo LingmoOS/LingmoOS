@@ -16,6 +16,7 @@ namespace Lingmo::ui {
 class Button;
 class DropDownPopup;
 class Label;
+class Row;
 class TextField;
 }
 
@@ -47,6 +48,8 @@ public:
     // a bad value and returns false.
     bool setValue(const std::string& text);
 
+    ui::SizeF sizeHint() const override;
+    double heightForWidth(double width) const override;
     void layout() override;
 
 private:
@@ -57,6 +60,7 @@ private:
     int m_year = 2026, m_month = 1, m_day = 1, m_hour = 0, m_minute = 0;
     int m_viewYear = 2026, m_viewMonth = 1; // the month the calendar currently shows
 
+    ui::Row* m_row = nullptr;
     ui::Button* m_dateButton = nullptr;   // "YYYY-MM-DD HH:MM", opens the calendar
     ui::TextField* m_timeField = nullptr; // "HH:MM"
     std::unique_ptr<ui::DropDownPopup> m_calendar;
@@ -77,11 +81,14 @@ public:
     // The chosen colour as RRGGBB, or empty when none is selected.
     std::string accentHex() const;
 
+    ui::SizeF sizeHint() const override;
+    double heightForWidth(double width) const override;
     void layout() override;
 
 private:
     class Swatch;
 
+    ui::Row* m_row = nullptr;
     std::vector<Swatch*> m_swatches;
     std::optional<ui::Color> m_selected;
 };

@@ -35,6 +35,11 @@ public:
     static void scroll(Window& window, PointF position, const ScrollEvent& event);
     // Fingers coming to rest on the touchpad.
     static void hold(Window& window);
+    // A finger or two at a point, in milliseconds on a monotonic clock.
+    static void touchDown(Window& window, int32_t id, PointF position, uint32_t time = 0);
+    static void touchMotion(Window& window, int32_t id, PointF position, uint32_t time = 0);
+    static void touchUp(Window& window, int32_t id, uint32_t time = 0);
+    static void touchCancel(Window& window);
     // A configure from the compositor; a zero size leaves the choice to the window.
     static void configure(Window& window, int width, int height, const WindowStates& states);
     static void configureBounds(Window& window, int width, int height);

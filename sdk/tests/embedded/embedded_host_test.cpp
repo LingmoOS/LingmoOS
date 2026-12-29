@@ -121,7 +121,7 @@ protected:
     bool gesture(const GestureEvent& event) override
     {
         gestures.push_back(event.type);
-        return true;
+        return event.type != GestureEvent::Type::LongPress;
     }
     bool canDrop(const DropOffer& offer) const override { return !dropType.empty() && offer.hasMimeType(dropType); }
     void dragEnter(const DragEvent&) override { events.push_back("enter"); }
@@ -677,13 +677,17 @@ TEST(EmbeddedHostTest, TouchDrivesThePointer)
     window.touchCancel();
     EXPECT_EQ(clicks, 1);
 
+    probe->setTouchBehavior(TouchBehavior::Drag);
     window.touchDown(6, {150, 50});
     window.touchMotion(6, {160, 50});
     window.touchUp(6);
     EXPECT_EQ(probe->events, (std::vector<std::string>{"press", "move", "release"}));
     EXPECT_EQ(probe->devices, std::vector<PointerDevice>{PointerDevice::TouchScreen});
-    window.touchDown(7, {150, 50});
+    probe->setTouchBehavior(TouchBehavior::HoldToDrag);
+    window.touchDown(7, {150, 50}, 1000);
+    window.touchMotion(7, {170, 50}, 1600);
     window.touchCancel();
+    EXPECT_EQ(probe->gestures, std::vector<GestureEvent::Type>{GestureEvent::Type::LongPress});
     EXPECT_EQ(probe->events.back(), "release-outside");
 
     // A mouse afterwards is the usual pointer again.

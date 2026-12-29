@@ -22,6 +22,7 @@
 #include "ui/popup_glass.h"
 #include "ui/scroll_view.h"
 #include "ui/theme.h"
+#include "ui/touch.h"
 #include "ui/view.h"
 #include "ui/window.h"
 
@@ -383,6 +384,8 @@ protected:
 
     void pointerRelease(const PointerEvent& event) override
     {
+        if (event.device == PointerDevice::TouchScreen && event.button != MouseButton::Left)
+            return;
         // Choosing is on release, over the row the pointer is on then; a row
         // with a submenu only opens it.
         const int row = rowAt(event.position);
@@ -812,17 +815,49 @@ protected:
     }
 
     void pointerMove(const PointerEvent& event) override { m_rows->pointerMoved(mapToWindow(event.position)); }
-    void hoverMove(const PointerEvent& event) override { m_rows->pointerMoved(mapToWindow(event.position)); }
+    void hoverMove(const PointerEvent& event) override
+    {
+        if (event.device == PointerDevice::TouchScreen && !m_menu->m_dropDown)
+            updateEdgeScroll(event.position.y);
+        m_rows->pointerMoved(mapToWindow(event.position));
+    }
     void hoverChanged() override
     {
-        if (!isHovered())
+        if (!isHovered()) {
+            m_edgeScroll.stop();
             m_rows->pointerLeft();
+        }
     }
     bool keyPress(const KeyEvent& event) override { return m_rows->key(event); }
 
 private:
+    void updateEdgeScroll(double y)
+    {
+        const RectF viewport = m_scroll->geometry();
+        const double edge = std::min(kRowHeight / 2, viewport.height / 4);
+        m_step = y < viewport.y + edge ? -1 : y >= viewport.bottom() - edge ? 1 : 0;
+        if (!m_step || m_scroll->contentSize().height <= viewport.height) {
+            m_edgeScroll.stop();
+            return;
+        }
+        if (m_edgeScroll.isActive())
+            return;
+        m_edgeScroll.onTimeout = [this] {
+            const PointF before = m_scroll->scrollPosition();
+            m_scroll->setScrollPosition({before.x, before.y + m_step * kRowHeight / 4});
+            if (m_scroll->scrollPosition() == before)
+                m_edgeScroll.stop();
+            else if (m_edgeScroll.interval() != std::chrono::milliseconds(45))
+                m_edgeScroll.start(std::chrono::milliseconds(45));
+        };
+        // Leave time for a tap on the first or last visible row.
+        m_edgeScroll.start(std::chrono::milliseconds(220));
+    }
+
     Menu* m_menu;
     ScrollView* m_scroll;
+    base::Timer m_edgeScroll;
+    int m_step = 0;
     Rows* m_rows = nullptr;
     ScrollIndicator* m_indicator = nullptr;
     double m_arrowPosition = 0;
@@ -1048,6 +1083,8 @@ void Menu::open(Window* parent, const PopupPlacement& placement, bool fromKeyboa
         && std::none_of(m_items.begin(), m_items.end(), [](const Item& item) { return item.visible; }))
         return;
     m_window = Window::createPopup(parent, placement, grab);
+    if (!m_dropDown)
+        TouchSequence::menuOpened(m_window.get(), placement);
     auto content = std::make_unique<Surface>(this, fromKeyboard);
     Surface* surface = content.get();
     // Measured in the popup, at its scale: text measured elsewhere at scale 1
@@ -1075,6 +1112,7 @@ void Menu::close()
 {
     if (!m_window)
         return;
+    TouchSequence::menuClosed(m_window.get());
     closeSubmenu();
     if (m_submenuTimer) {
         Application::instance()->loop().stopTimer(m_submenuTimer);

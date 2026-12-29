@@ -57,6 +57,11 @@ private:
     bool m_notificationTarget = false;
     DragPreview* m_drag = nullptr;
     WidgetKind m_selected = WidgetKind::Calendar;
+    // The panel outline last handed to the window as its body shape and blur
+    // region; set again only when that outline or the colour scheme changes.
+    ui::RectF m_bodyRect;
+    bool m_bodyDark = false;
+    bool m_bodyConfigured = false;
     std::vector<Category*> m_rows;
     std::vector<PreviewCard*> m_previews;
     std::vector<ui::Button*> m_captions;

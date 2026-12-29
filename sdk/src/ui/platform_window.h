@@ -22,6 +22,7 @@ class SkCanvas;
 namespace Lingmo::ui {
 
 class Window;
+class TouchSequence;
 
 // What the bar says to a status item's window.
 class StatusItemClient
@@ -141,6 +142,11 @@ public:
     // Headless only: the glass last asked for.
     virtual std::optional<GlassMaterial> requestedGlass() const { return std::nullopt; }
 
+    std::shared_ptr<TouchSequence> touch;
+    // The compositor places a popup in the parent's logical coordinates.
+    std::optional<PointF> popupOrigin;
+    bool tracksMenu = false;
+
 protected:
     // Another window's platform side, such as a window a drag carries.
     static PlatformWindow* platformOf(Window* window);
@@ -162,9 +168,9 @@ protected:
     void notifyKeyboardLeave();
     void notifyKey(const KeyEvent& event, bool pressed);
     void notifyHold();
-    void notifyTouchDown(int32_t id, double x, double y);
-    void notifyTouchMotion(int32_t id, double x, double y);
-    void notifyTouchUp(int32_t id);
+    void notifyTouchDown(int32_t id, double x, double y, uint32_t time);
+    void notifyTouchMotion(int32_t id, double x, double y, uint32_t time);
+    void notifyTouchUp(int32_t id, uint32_t time);
     void notifyTouchCancel();
     void notifyTextInput(const TextInputEvent& event);
     uint32_t notifyDragEnter(double x, double y, DropOffer* offer, uint32_t modifiers);

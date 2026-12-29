@@ -79,6 +79,7 @@ private:
     void loadWidgetLayout();
     void saveWidgetLayout();
     std::string widgetLayoutKey() const;
+    void createWidgetGallery();
     void openWidgetGallery();
     void closeWidgetGallery();
     // Desktop view / sort options.

@@ -236,6 +236,7 @@ add_library(lingmo-sdk SHARED
     ui/toolkit_colors.cpp
     ui/thumbnail_cache.cpp
     ui/toast.cpp
+    ui/touch.cpp
     ui/trusted_connection.cpp
     ui/toggle_control.cpp
     ui/view.cpp

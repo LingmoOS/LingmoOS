@@ -365,6 +365,8 @@ bool WaylandWindow::present(SizeF size, double scale, bool opaque, const PaintFu
 
 void WaylandWindow::configure(int width, int height, const WindowStates& states)
 {
+    if (m_parent && m_shell)
+        popupOrigin = m_shell->popupOrigin();
     // A status item's width is its own.
     if (m_statusItem && width <= 0)
         width = int(std::ceil(m_window->size().width));
@@ -550,19 +552,19 @@ void WaylandWindow::pointerHold()
     notifyHold();
 }
 
-void WaylandWindow::touchDown(int32_t id, double x, double y)
+void WaylandWindow::touchDown(int32_t id, double x, double y, uint32_t time)
 {
-    notifyTouchDown(id, x, y);
+    notifyTouchDown(id, x, y, time);
 }
 
-void WaylandWindow::touchMotion(int32_t id, double x, double y)
+void WaylandWindow::touchMotion(int32_t id, double x, double y, uint32_t time)
 {
-    notifyTouchMotion(id, x, y);
+    notifyTouchMotion(id, x, y, time);
 }
 
-void WaylandWindow::touchUp(int32_t id)
+void WaylandWindow::touchUp(int32_t id, uint32_t time)
 {
-    notifyTouchUp(id);
+    notifyTouchUp(id, time);
 }
 
 void WaylandWindow::touchCancel()

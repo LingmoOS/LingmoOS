@@ -171,6 +171,22 @@ TEST_F(AppTest, ClickSelection)
     EXPECT_EQ(document.selectedText(), "alpha beta gamma\n");
 }
 
+TEST_F(AppTest, TouchSelectsAWordThenExtendsIt)
+{
+    EditorWindow *window = start({writeFile("touch.txt", "alpha beta gamma\nsecond line\n")});
+    ASSERT_TRUE(window);
+    EditorView *view = editor(window);
+    Document &document = *view->document();
+    const double advance = view->gutterWidth();
+    const PointF beta = at(view, {advance + 7.8 * 8, 6 + view->lineHeight() * 0.5});
+    Window *w = &window->window();
+    // Holding a finger on a word selects it; sliding sideways extends the selection.
+    TestInput::touchDown(*w, 1, beta, 1000);
+    TestInput::touchMotion(*w, 1, {beta.x + 30, beta.y}, 1600);
+    TestInput::touchUp(*w, 1, 1650);
+    EXPECT_EQ(document.selectedText(), "beta gamma");
+}
+
 TEST_F(AppTest, SelectionHasNoSeams)
 {
     std::string data;

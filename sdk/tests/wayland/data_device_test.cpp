@@ -25,7 +25,9 @@
 #include "xdg-shell-server-protocol.h"
 
 #include "base/event_loop.h"
+#include "ui/drag.h"
 #include "wayland/connection.h"
+#include "wayland/data_device.h"
 #include "wayland/shell_surface.h"
 
 using namespace Lingmo;
@@ -186,9 +188,10 @@ public:
     void key(const KeyEvent&, bool) override {}
     void textInput(const TextInputEvent&) override {}
 
-    uint32_t dragEnter(double, double, DropOffer*, uint32_t) override
+    uint32_t dragEnter(double, double, DropOffer* offer, uint32_t) override
     {
         ++entered;
+        lastOffer = offer;
         return 0;
     }
     uint32_t dragMotion(double, double, uint32_t) override
@@ -198,6 +201,7 @@ public:
     }
     void dragLeave() override { ++left; }
 
+    const DropOffer* lastOffer = nullptr;
     int entered = 0;
     int moved = 0;
     int left = 0;
@@ -251,4 +255,67 @@ TEST(DataDeviceTest, DragForgetsAWindowThatGoes)
     settle(compositor, connection->display());
     EXPECT_EQ(target.moved, 0);
     EXPECT_EQ(target.left, 0);
+}
+
+// A drag this process started on one of its connections is still its own for
+// the targets on another, as the desktop window is on the trusted connection
+// while the widget catalogue's window is on the application's.
+TEST(DataDeviceTest, ALocalDragIsTheSourceOnAnotherConnection)
+{
+    FakeCompositor sourceCompositor;
+    FakeCompositor targetCompositor;
+    base::EventLoop loop;
+    std::unique_ptr<wayland::Connection> sourceConnection =
+            wayland::Connection::openFd(loop, sourceCompositor.clientFd);
+    std::unique_ptr<wayland::Connection> targetConnection =
+            wayland::Connection::openFd(loop, targetCompositor.clientFd);
+    ASSERT_TRUE(sourceConnection && targetConnection);
+    ASSERT_TRUE(sourceConnection->dataDevice() && targetConnection->dataDevice());
+
+    DragTarget sourceTarget;
+    auto sourceShell = std::make_unique<wayland::ShellSurface>(*sourceConnection, &sourceTarget);
+    DragTarget targetTarget;
+    auto targetShell = std::make_unique<wayland::ShellSurface>(*targetConnection, &targetTarget);
+    sourceConnection->flush();
+    targetConnection->flush();
+    settle(sourceCompositor, sourceConnection->display());
+    settle(targetCompositor, targetConnection->display());
+
+    int context = 0;
+    DragSource drag;
+    drag.mimeTypes = {"application/x-lingmo-test"};
+    drag.context = &context;
+    drag.onEnded = [](DropAction, bool) {};
+    ASSERT_TRUE(sourceConnection->dataDevice()->startDrag(sourceShell.get(), drag, nullptr, 1.0));
+    sourceConnection->flush();
+    settle(sourceCompositor, sourceConnection->display());
+
+    targetCompositor.post([](FakeCompositor& self) {
+        wl_resource* device = self.last(wl_data_device_interface);
+        wl_resource* surface = self.last(wl_surface_interface);
+        if (!device || !surface)
+            return;
+        wl_resource* offer = self.create(wl_data_offer_interface, wl_resource_get_version(device), 0);
+        wl_data_device_send_data_offer(device, offer);
+        wl_data_offer_send_offer(offer, "application/x-lingmo-test");
+        wl_data_device_send_enter(device, 1, surface, wl_fixed_from_int(10), wl_fixed_from_int(10), offer);
+    });
+    settle(targetCompositor, targetConnection->display());
+    ASSERT_TRUE(targetTarget.lastOffer);
+    ASSERT_TRUE(targetTarget.lastOffer->localSource());
+    EXPECT_EQ(targetTarget.lastOffer->localSource()->context, &context);
+    EXPECT_TRUE(targetTarget.lastOffer->hasMimeType("application/x-lingmo-test"));
+
+    // Once the drag ends, the other connection no longer sees a local source.
+    targetCompositor.post([](FakeCompositor& self) {
+        if (wl_resource* device = self.last(wl_data_device_interface))
+            wl_data_device_send_leave(device);
+    });
+    settle(targetCompositor, targetConnection->display());
+    sourceCompositor.post([](FakeCompositor& self) {
+        if (wl_resource* source = self.last(wl_data_source_interface))
+            wl_data_source_send_cancelled(source);
+    });
+    settle(sourceCompositor, sourceConnection->display());
+    EXPECT_EQ(targetConnection->dataDevice()->localSource(), nullptr);
 }

@@ -109,50 +109,6 @@ DesktopWindow::DesktopWindow(ui::TrustedConnection* connection, FileManagerHost&
     widgets->onCardDragEnded = [this] { if (m_galleryWindow) m_galleryWindow->show(); };
     m_root->addChild(std::move(widgets));
 
-    auto gallery = std::make_unique<WidgetGallery>();
-    m_gallery = gallery.get();
-    gallery->onTargetChanged = [this](bool notifications) {
-        m_notificationTarget = notifications;
-        if (!notifications) {
-            base::Settings settings(settingsPath());
-            settings.setValue("DesktopWidgets/visible", true);settings.sync();
-            refreshWidgetAppearance();
-        }
-    };
-    gallery->onAddSized = [this](WidgetKind kind, WidgetSize size) {
-        if (m_notificationTarget) {
-            base::Settings settings(settingsPath());
-            auto placements=parseWidgets(settings.stringValue("NotificationWidgets/layout.v1"));
-            placements.push_back({kind,size,0,0});
-            settings.setValue("NotificationWidgets/layout.v1",serializeWidgets(placements));
-            settings.setValue("NotificationWidgets/visible",true);settings.sync();return;
-        }
-        m_widgets->addWidget(kind, size);
-        m_saveWidgets.start();
-    };
-    gallery->onAddAt = [this](WidgetKind kind, WidgetSize size, ui::PointF position) {
-        if (m_notificationTarget) return;
-        m_widgets->addWidgetAt(kind, size, position);
-        m_saveWidgets.start();
-    };
-    gallery->onDone = [this] { closeWidgetGallery(); };
-    // A preview drag hides the catalogue so the desktop shows through behind
-    // the drop grid; it returns once the card is dropped or the drag cancels.
-    gallery->onDragStarted = [this] { if (m_galleryWindow) m_galleryWindow->hide(); };
-    gallery->onDragEnded = [this] { if (m_galleryWindow) m_galleryWindow->show(); };
-
-    // The catalogue is its own ordinary window: it moves, minimises and sits
-    // in the layer like any other window, kept out of the taskbar and the
-    // window switcher as a tool window.
-    m_galleryWindow = std::make_unique<ui::Window>();
-    m_galleryWindow->setTitle(tr("Widgets"));
-    m_galleryWindow->setSkipTaskbar(true);
-    m_galleryWindow->setBackgroundColor(ui::Color {0, 0, 0, 0});
-    m_galleryWindow->setContentView(std::move(gallery));
-    m_galleryWindow->resize({1048, 648});
-    // The window button closes the catalogue and leaves edit mode, like Done.
-    m_galleryWindow->onCloseRequested = [this] { closeWidgetGallery(); };
-
     base::Settings settings(settingsPath());
     m_view->setMaximumIconSize(double(settings.intValue("Desktop/maximumIconSize", 256)));
     m_view->setIconSize(double(settings.intValue("Desktop/iconSize", 64)));
@@ -458,29 +414,84 @@ void DesktopWindow::refreshWidgetAppearance()
         int(settings.intValue("DesktopWidgets/colorMode", 0)), m_window->isActive());
 }
 
+void DesktopWindow::createWidgetGallery()
+{
+    auto gallery = std::make_unique<WidgetGallery>();
+    m_gallery = gallery.get();
+    gallery->onTargetChanged = [this](bool notifications) {
+        m_notificationTarget = notifications;
+        if (!notifications) {
+            base::Settings settings(settingsPath());
+            settings.setValue("DesktopWidgets/visible", true);settings.sync();
+            refreshWidgetAppearance();
+        }
+    };
+    gallery->onAddSized = [this](WidgetKind kind, WidgetSize size) {
+        if (m_notificationTarget) {
+            base::Settings settings(settingsPath());
+            auto placements=parseWidgets(settings.stringValue("NotificationWidgets/layout.v1"));
+            placements.push_back({kind,size,0,0});
+            settings.setValue("NotificationWidgets/layout.v1",serializeWidgets(placements));
+            settings.setValue("NotificationWidgets/visible",true);settings.sync();return;
+        }
+        m_widgets->addWidget(kind, size);
+        m_saveWidgets.start();
+    };
+    gallery->onAddAt = [this](WidgetKind kind, WidgetSize size, ui::PointF position) {
+        if (m_notificationTarget) return;
+        m_widgets->addWidgetAt(kind, size, position);
+        m_saveWidgets.start();
+    };
+    gallery->onDone = [this] { closeWidgetGallery(); };
+    // A preview drag hides the catalogue so the desktop shows through behind
+    // the drop grid; it returns once the card is dropped or the drag cancels.
+    gallery->onDragStarted = [this] { if (m_galleryWindow) m_galleryWindow->hide(); };
+    gallery->onDragEnded = [this] { if (m_galleryWindow) m_galleryWindow->show(); };
+
+    // The catalogue is its own ordinary window: it moves, minimises and sits
+    // in the layer like any other window, kept out of the taskbar and the
+    // window switcher as a tool window. A Wayland toplevel cannot be unmapped
+    // and mapped again, so closing destroys the window and the gallery with
+    // it, and opening makes them again.
+    m_galleryWindow = std::make_unique<ui::Window>();
+    m_galleryWindow->setTitle(tr("Widgets"));
+    m_galleryWindow->setSkipTaskbar(true);
+    m_galleryWindow->setBackgroundColor(ui::Color {0, 0, 0, 0});
+    m_galleryWindow->setTranslucentSubpixelText(false);
+    m_galleryWindow->setContentView(std::move(gallery));
+    m_galleryWindow->resize({1048, 648});
+    // The window button closes the catalogue and leaves edit mode, like Done.
+    m_galleryWindow->onCloseRequested = [this] { closeWidgetGallery(); };
+}
+
 void DesktopWindow::openWidgetGallery()
 {
-    if (!m_gallery || !m_galleryWindow || !m_widgets)
+    if (!m_widgets)
         return;
     refreshWidgetAppearance();
+    if (!m_galleryWindow)
+        createWidgetGallery();
+    if (!m_gallery || !m_galleryWindow)
+        return;
     m_gallery->setNotificationTarget(m_notificationTarget);
     m_gallery->retranslate();
-    // The gallery view starts hidden (it used to be an embedded desktop
-    // child); its own window shows and hides it now, so bring the view back
-    // before the window appears or nothing paints inside it.
-    m_gallery->setVisible(true);
     m_gallery->focusSearch();
     m_widgets->setEditing(true);
     m_galleryWindow->show();
+    m_galleryWindow->activate();
 }
 
 void DesktopWindow::closeWidgetGallery()
 {
     if (!m_galleryWindow)
         return;
-    m_galleryWindow->hide();
-    if (m_gallery)
-        m_gallery->setVisible(false);
+    // A Wayland toplevel cannot be unmapped and shown again: release the
+    // window and its gallery once the event being handled is over, as
+    // FramelessDialog::hide() does.
+    std::shared_ptr<ui::Window> gone(std::move(m_galleryWindow));
+    m_gallery = nullptr;
+    if (base::EventLoop* loop = base::EventLoop::current())
+        loop->post([gone] {});
     if (m_widgets)
         m_widgets->setEditing(false);
     if (m_view)

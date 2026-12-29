@@ -23,6 +23,7 @@ namespace Lingmo::ui {
 
 void TestInput::movePointer(Window& window, PointF position)
 {
+    window.handleTouchCancel();
     window.handlePointerMotion(position.x, position.y);
 }
 
@@ -33,7 +34,7 @@ void TestInput::leavePointer(Window& window)
 
 void TestInput::press(Window& window, PointF position, MouseButton button, uint32_t modifiers)
 {
-    window.handlePointerMotion(position.x, position.y);
+    movePointer(window, position);
     window.handlePointerButton(button, true, modifiers);
 }
 
@@ -58,6 +59,26 @@ void TestInput::scroll(Window& window, PointF position, const ScrollEvent& event
 void TestInput::hold(Window& window)
 {
     window.handleHold();
+}
+
+void TestInput::touchDown(Window& window, int32_t id, PointF position, uint32_t time)
+{
+    window.handleTouchDown(id, position.x, position.y, time);
+}
+
+void TestInput::touchMotion(Window& window, int32_t id, PointF position, uint32_t time)
+{
+    window.handleTouchMotion(id, position.x, position.y, time);
+}
+
+void TestInput::touchUp(Window& window, int32_t id, uint32_t time)
+{
+    window.handleTouchUp(id, time);
+}
+
+void TestInput::touchCancel(Window& window)
+{
+    window.handleTouchCancel();
 }
 
 void TestInput::configure(Window& window, int width, int height, const WindowStates& states)

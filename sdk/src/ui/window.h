@@ -329,6 +329,11 @@ public:
     void requestPaint();
 
     View* focusView() const { return m_focusView; }
+    // Where the pointer is in the window, while it is inside.
+    bool pointerInside() const { return m_pointerInside; }
+    PointF pointerPosition() const { return m_pointer; }
+    // The midpoint in window coordinates during a touchscreen pinch.
+    std::optional<PointF> touchCenter() const;
     // The keyboard focus moved from one view to another, either of which may
     // be null. The accessibility bridge listens; an application need not.
     void addFocusViewChangedCallback(std::function<void(View* previous, View* now)> callback);
@@ -373,6 +378,7 @@ private:
     // A status item's window, made by StatusItem.
     explicit Window(StatusItemClient* statusItem);
     friend class TestInput;
+    friend class TouchSequence;
     friend class View;
 
     struct Shortcut
@@ -398,7 +404,7 @@ private:
     void handlePointerEnter(double x, double y);
     void handlePointerLeave();
     void handlePointerMotion(double x, double y);
-    void handlePointerButton(MouseButton button, bool pressed, uint32_t modifiers);
+    void handlePointerButton(MouseButton button, bool pressed, uint32_t modifiers, int clicks = 0);
     void handlePointerScroll(const ScrollEvent& event);
     void handleKeyboardFocus(bool focused);
     void handleKey(const KeyEvent& event, bool pressed);
@@ -409,9 +415,9 @@ private:
     void handleHold();
     void handleTextInput(const TextInputEvent& event);
     void handleGesture(const GestureEvent& event);
-    void handleTouchDown(int32_t id, double x, double y);
-    void handleTouchMotion(int32_t id, double x, double y);
-    void handleTouchUp(int32_t id);
+    void handleTouchDown(int32_t id, double x, double y, uint32_t time);
+    void handleTouchMotion(int32_t id, double x, double y, uint32_t time);
+    void handleTouchUp(int32_t id, uint32_t time);
     void handleTouchCancel();
     void handleDragEnter(double x, double y, DropOffer* offer, uint32_t modifiers);
     uint32_t handleDragMotion(double x, double y, uint32_t modifiers);
@@ -564,8 +570,7 @@ private:
     // What pointer events say they come from: TouchScreen while a touch
     // point drives the pointer.
     PointerDevice m_pointerDevice = PointerDevice::TouchPad;
-    // The touch point that drives the pointer, the first one down; -1 for
-    // none.
+    // The first active touch, or -1.
     int32_t m_touchId = -1;
     // The drag over the window, its target and the action the target took.
     DropOffer* m_dropOffer = nullptr;

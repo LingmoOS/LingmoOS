@@ -42,6 +42,7 @@ WindowHeader::WindowHeader(double height)
     : m_height(height)
     , m_buttons(addChild<HeaderButtonGroup>(kButton))
 {
+    setTouchBehavior(TouchBehavior::Drag);
     m_minimize = m_buttons->addButton(std::make_unique<HeaderButton>("minimize", kButton));
     m_maximize = m_buttons->addButton(std::make_unique<MaximizeButton>());
     m_close = m_buttons->addButton(std::make_unique<HeaderButton>("close", kButton));

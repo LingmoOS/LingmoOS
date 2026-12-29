@@ -186,7 +186,7 @@ public:
     void pointerButton(MouseButton, bool, uint32_t) override {}
     void pointerScroll(const ScrollEvent&) override {}
     void pointerHold() override {}
-    void touchDown(int32_t, double, double) override { ++touchesDown; }
+    void touchDown(int32_t, double, double, uint32_t) override { ++touchesDown; }
     void touchCancel() override { ++touchesCancelled; }
     void keyboardEnter() override { ++keyboardEntered; }
     void keyboardLeave() override { ++keyboardLeft; }

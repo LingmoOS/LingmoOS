@@ -83,6 +83,7 @@ public:
         m_label->setColor(ui::ColorRecipe(color));
     }
 
+    ui::SizeF sizeHint() const override { return {28, 28}; }
     void layout() override { m_label->setGeometry(localRect()); }
 
     void paint(ui::Painter& painter) override
@@ -111,13 +112,15 @@ private:
 
 DateField::DateField()
 {
-    auto* row = addChild<ui::Row>();
-    row->setSpacing(8);
+    m_row = addChild<ui::Row>();
+    m_row->setSpacing(8);
 
-    m_dateButton = row->addChild<ui::Button>();
+    m_dateButton = m_row->addChild<ui::Button>();
+    m_dateButton->setLayoutHints({.fillWidth = true});
     m_dateButton->onClicked = [this] { openCalendar(); };
 
-    m_timeField = row->addChild<ui::TextField>();
+    m_timeField = m_row->addChild<ui::TextField>();
+    m_timeField->setLayoutHints({.preferredWidth = 80});
     m_timeField->setPlaceholder(tr("HH:MM"));
 
     m_calendar = std::make_unique<ui::DropDownPopup>();
@@ -301,10 +304,20 @@ void DateField::openCalendar()
     m_calendar->popupFor(m_dateButton);
 }
 
+ui::SizeF DateField::sizeHint() const
+{
+    return m_row ? m_row->sizeHint() : ui::SizeF {};
+}
+
+double DateField::heightForWidth(double width) const
+{
+    return m_row ? m_row->heightForWidth(width) : 0;
+}
+
 void DateField::layout()
 {
-    // The row lays its children out itself; nothing extra to place.
-    ui::View::layout();
+    if (m_row)
+        m_row->setGeometry(localRect());
 }
 
 // ── AccentPicker ─────────────────────────────────────────────────────────────
@@ -316,6 +329,7 @@ public:
     bool selected = false;
     std::function<void()> onClicked;
 
+    ui::SizeF sizeHint() const override { return {32, 32}; }
     void paint(ui::Painter& painter) override
     {
         const ui::RectF r = localRect();
@@ -335,8 +349,8 @@ public:
 
 AccentPicker::AccentPicker()
 {
-    auto* row = addChild<ui::Row>();
-    row->setSpacing(10);
+    m_row = addChild<ui::Row>();
+    m_row->setSpacing(10);
     // A small, tasteful palette plus "none" for the theme default.
     static const ui::Color palette[] = {
             ui::Color {166, 94, 46, 255},  // warm amber (the default)
@@ -346,7 +360,7 @@ AccentPicker::AccentPicker()
             ui::Color {190, 140, 220, 255} // violet
     };
     for (const ui::Color c : palette) {
-        auto* sw = row->addChild<Swatch>();
+        auto* sw = m_row->addChild<Swatch>();
         sw->color = c;
         sw->setGeometry({0, 0, 32, 32});
         sw->onClicked = [this, sw] {
@@ -385,9 +399,20 @@ std::string AccentPicker::accentHex() const
     return buffer;
 }
 
+ui::SizeF AccentPicker::sizeHint() const
+{
+    return m_row ? m_row->sizeHint() : ui::SizeF {};
+}
+
+double AccentPicker::heightForWidth(double width) const
+{
+    return m_row ? m_row->heightForWidth(width) : 0;
+}
+
 void AccentPicker::layout()
 {
-    ui::View::layout();
+    if (m_row)
+        m_row->setGeometry(localRect());
 }
 
 } // namespace fm

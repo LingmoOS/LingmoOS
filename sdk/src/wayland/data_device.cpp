@@ -30,6 +30,12 @@ static ShellSurface* shellFor(wl_surface* surface)
     return surface ? static_cast<ShellSurface*>(wl_surface_get_user_data(surface)) : nullptr;
 }
 
+// Only one drag runs at a time, so a drag started on another of the
+// application's connections (as the widget catalogue does, its window on the
+// application's connection while the desktop is on the trusted one) is still
+// this process's source for the targets on every connection.
+static const DragSource* s_activeDragSource = nullptr;
+
 // A wl_data_offer of a drag, as views read it.
 class WaylandDropOffer final : public DropOffer
 {
@@ -344,6 +350,7 @@ bool DataDevice::startDrag(ShellSurface* origin, DragSource source, ShellSurface
     m_dragAction = 0;
     m_dropPerformed = false;
     m_dragSource = wl_data_device_manager_create_data_source(m_manager);
+    s_activeDragSource = &m_drag;
     wl_data_source_add_listener(m_dragSource, &DataDeviceListeners::source, this);
     for (const std::string& type : m_drag.mimeTypes)
         wl_data_source_offer(m_dragSource, type.c_str());
@@ -378,10 +385,19 @@ bool DataDevice::startDrag(ShellSurface* origin, DragSource source, ShellSurface
     return true;
 }
 
+const DragSource* DataDevice::localSource() const
+{
+    if (m_dragSource)
+        return &m_drag;
+    return s_activeDragSource;
+}
+
 void DataDevice::endSource(DropAction action)
 {
     if (!m_dragSource)
         return;
+    if (s_activeDragSource == &m_drag)
+        s_activeDragSource = nullptr;
     if (m_toplevelDrag) {
         xdg_toplevel_drag_v1_destroy(m_toplevelDrag);
         m_toplevelDrag = nullptr;

@@ -271,6 +271,7 @@ struct TextArea::Private
 TextArea::TextArea(std::string text)
     : d(std::make_unique<Private>())
 {
+    setTouchBehavior(TouchBehavior::SelectText);
     d->self = std::make_shared<TextArea*>(this);
     d->edit.setText(std::move(text));
     d->reportedRevision = d->edit.revision();

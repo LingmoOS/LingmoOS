@@ -64,6 +64,7 @@ EditorPage::EditorPage(EditorApplication &application, EditorWindow *window, con
     m_infoBar = addChild<InfoBar>(*this);
     m_area = addChild<EditorArea>(*this);
     m_editor = m_area->addChild<EditorView>();
+    m_editor->setTouchBehavior(TouchBehavior::SelectText);
     m_statusBar = addChild<StatusBar>(*this);
 
     m_editor->setDocument(m_document.get());

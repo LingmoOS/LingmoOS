@@ -66,6 +66,7 @@ add_executable(lingmo-sdk-tests
     cell_layout_test.cpp
     round_image_button_test.cpp
     scroll_test.cpp
+    touch_test.cpp
     shell_protocol_test.cpp
     text_area_test.cpp
     text_cost_test.cpp

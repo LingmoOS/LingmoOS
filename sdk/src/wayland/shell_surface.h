@@ -66,9 +66,9 @@ public:
         virtual void pointerHold() = 0;
 
         // Touch points in surface-local logical pixels.
-        virtual void touchDown(int32_t, double, double) {}
-        virtual void touchMotion(int32_t, double, double) {}
-        virtual void touchUp(int32_t) {}
+        virtual void touchDown(int32_t, double, double, uint32_t) {}
+        virtual void touchMotion(int32_t, double, double, uint32_t) {}
+        virtual void touchUp(int32_t, uint32_t) {}
         virtual void touchCancel() {}
 
         virtual void keyboardEnter() = 0;
@@ -122,6 +122,7 @@ public:
     wl_surface* surface() const { return m_surface; }
     // Null for a popup.
     xdg_toplevel* toplevel() const { return m_xdgToplevel; }
+    PointF popupOrigin() const { return m_popupOrigin; }
     bool isStatusItem() const { return m_statusItem != nullptr; }
     Connection& connection() const { return m_connection; }
 
@@ -216,6 +217,7 @@ private:
 
     int m_pendingWidth = 0;
     int m_pendingHeight = 0;
+    PointF m_popupOrigin;
     WindowStates m_pendingStates;
     uint32_t m_configureSerial = 0;
     bool m_configurePending = false;

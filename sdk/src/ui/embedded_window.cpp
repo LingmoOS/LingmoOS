@@ -312,6 +312,7 @@ bool EmbeddedWindow::isGrabbingPopup() const
 void EmbeddedWindow::setPopupGeometry(const RectF& geometry)
 {
     m_popupGeometry = geometry;
+    platform()->popupOrigin = PointF{geometry.x, geometry.y};
     if (geometry.width > 0 && geometry.height > 0)
         setSize({geometry.width, geometry.height});
 }
@@ -449,12 +450,19 @@ void EmbeddedWindow::pointerEnter(PointF position)
 {
     if (m_hidden)
         return;
-    handlePointerEnter(position.x, position.y);
+    const auto self = m_self;
+    handleTouchCancel();
+    if (*self)
+        handlePointerEnter(position.x, position.y);
 }
 
 void EmbeddedWindow::pointerMove(PointF position)
 {
     if (m_hidden)
+        return;
+    const auto self = m_self;
+    handleTouchCancel();
+    if (!*self)
         return;
     if (!m_pointerInside)
         handlePointerEnter(position.x, position.y);
@@ -479,7 +487,10 @@ void EmbeddedWindow::pointerButton(MouseButton button, bool pressed, uint32_t mo
 {
     if (m_hidden)
         return;
-    handlePointerButton(button, pressed, modifiers);
+    const auto self = m_self;
+    handleTouchCancel();
+    if (*self)
+        handlePointerButton(button, pressed, modifiers);
 }
 
 void EmbeddedWindow::scroll(const ScrollEvent& event)
@@ -514,19 +525,34 @@ void EmbeddedWindow::textInput(const TextInputEvent& event)
 
 void EmbeddedWindow::touchDown(int32_t id, PointF position)
 {
+    touchDown(id, position, 0);
+}
+
+void EmbeddedWindow::touchDown(int32_t id, PointF position, uint32_t time)
+{
     if (m_hidden)
         return;
-    handleTouchDown(id, position.x, position.y);
+    handleTouchDown(id, position.x, position.y, time);
 }
 
 void EmbeddedWindow::touchMotion(int32_t id, PointF position)
 {
-    handleTouchMotion(id, position.x, position.y);
+    touchMotion(id, position, 0);
+}
+
+void EmbeddedWindow::touchMotion(int32_t id, PointF position, uint32_t time)
+{
+    handleTouchMotion(id, position.x, position.y, time);
 }
 
 void EmbeddedWindow::touchUp(int32_t id)
 {
-    handleTouchUp(id);
+    touchUp(id, 0);
+}
+
+void EmbeddedWindow::touchUp(int32_t id, uint32_t time)
+{
+    handleTouchUp(id, time);
 }
 
 void EmbeddedWindow::touchCancel()

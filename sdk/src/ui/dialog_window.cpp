@@ -200,6 +200,7 @@ public:
         , m_title(addChild<Label>(std::move(title)))
         , m_close(addChild<HeaderButton>("close", kButton))
     {
+        setTouchBehavior(TouchBehavior::Drag);
         m_title->setFontSize(kTitleSize);
         m_title->setVerticallyCentered(true);
         m_back->setGlyph("chevron-left");
@@ -386,6 +387,7 @@ public:
     ConfirmContent(std::unique_ptr<View> content, std::function<void()> close)
         : m_content(content.get())
     {
+        setTouchBehavior(TouchBehavior::Drag);
         addChild(std::move(content));
         m_close = addChild<HeaderButton>("close", kButton);
         m_close->onClicked = std::move(close);

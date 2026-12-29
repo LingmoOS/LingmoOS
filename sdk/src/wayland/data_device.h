@@ -46,8 +46,9 @@ public:
     // is a toplevel the compositor moves with the pointer. False when a
     // drag is already running.
     bool startDrag(ShellSurface* origin, DragSource source, ShellSurface* attached, double scale);
-    // The source of the drag this client runs, for its own targets.
-    const DragSource* localSource() const { return m_dragSource ? &m_drag : nullptr; }
+    // The source of the drag this client runs, for its own targets, on this
+    // connection or another one of the application's.
+    const DragSource* localSource() const;
     // A window going away is no drop target any more.
     void forget(ShellSurface* shell);
 
