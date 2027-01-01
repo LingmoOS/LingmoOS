@@ -112,6 +112,7 @@ Window::Window(WindowManager *manager, compositor::Surface *rootSurface, const s
         m_rootSurface->addSurfaceObserver(this);
         // Hints are usually set before the first commit, so before this window exists.
         m_surfaceAlwaysOnTop = m_rootSurface->alwaysOnTop();
+        m_surfaceSkipTaskbar = m_rootSurface->skipTaskbar();
         m_surfaceOpacity = m_rootSurface->opacity();
         if (isPopup())
             m_rootSurface->setHidden(false);
@@ -212,12 +213,20 @@ void Window::onSurfaceWindowHintsChanged(compositor::Surface *surface)
             animation->setOpacity(m_opacity * m_surfaceOpacity);
     }
     // Every hint lands here; restacking for the others would raise the window
-    // within its layer.
-    if (surface->alwaysOnTop() == m_surfaceAlwaysOnTop)
-        return;
+    // within its layer. Taskbar membership is not stacking, but its change
+    // moves the window in and out of Stage groups all the same.
     const bool wasAlwaysOnTop = isAlwaysOnTop();
     m_surfaceAlwaysOnTop = surface->alwaysOnTop();
-    if (isAlwaysOnTop() != wasAlwaysOnTop && m_manager)
+    const bool stackingChanged = isAlwaysOnTop() != wasAlwaysOnTop;
+    if (!stackingChanged) {
+        if (surface->skipTaskbar() == m_surfaceSkipTaskbar)
+            return;
+        m_surfaceSkipTaskbar = surface->skipTaskbar();
+        if (m_manager)
+            m_manager->onWindowStackingChanged(this);
+        return;
+    }
+    if (m_manager)
         m_manager->onWindowStackingChanged(this);
 }
 
@@ -379,8 +388,14 @@ void Window::setPresentationHidden(bool hidden)
 
 void Window::updateNodeVisibility()
 {
-    if (m_node)
-        m_node->setVisible((isVisible() || m_stageTransitioning) && !m_presentationHidden);
+    if (m_node) {
+        const bool minimized = m_state && m_state->isMinimized();
+        // Minimized windows stay out of the scene node even while a Stage
+        // transition is running: their animation draws through
+        // WindowAnimation::paintsWhenHidden().
+        m_node->setVisible(((isVisible() || m_stageTransitioning) && !minimized)
+                           && !m_presentationHidden);
+    }
 }
 
 void Window::updateSurfacePlacement()

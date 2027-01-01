@@ -33,12 +33,26 @@ Current implementation checks:
 
 - `lingmo-wm` target: passed.
 - `lingmo-aurora` target: passed.
-- `wm_test`: 152/152 passed, including Stage group independence, geometry
+- `wm_test`: 157/157 passed, including Stage group independence, geometry
   preservation, membership move/separation, per-Desk selection and existing WM
-  regressions.
-- `accelerator_test` Stage toggle case: passed. The default toggle is
-  `Meta+Shift+S` under the PC convention and `Control+Meta+Shift+S` under the
-  Command convention; it is disabled while the session is blocked.
+  regressions. New Stage cases cover re-entrant work-area changes during a
+  transition, minimized members, taskbar-membership changes, popup dismissal
+  during `switchTo()`, and `cycle()`.
+- `accelerator_test` Stage cases: 2/2 passed. Toggle is `Meta+Shift+S` under
+  the PC convention and `Control+Meta+Shift+S` under the Command convention;
+  cycle is `Meta+Shift+Left/Right` (Command: `Control+Meta+Shift+Left/Right`).
+  Both are disabled while the session is blocked.
+- ASan/UBSan build of `wm_test`: 157/157 passed (Stage cases included).
+- Stage transitions now run under a re-entrancy guard: nested commands are
+  recorded and applied after the outer transaction unwinds; minimized members
+  are excluded; membership changes (always-on-top, skipTaskbar, role) prune or
+  re-adopt groups; thumbnail capture skips the active group, retries failures
+  after a pause and is rate-limited; each logical output has its own strip
+  showing only that output's background groups; the strip can be hidden from
+  the Shell settings (`StageManager/StripVisible`).
+- Known gaps: real multi-monitor hotplug, GPU/driver behaviour and touch
+  acceptance are still not verified on hardware; the strip's per-output
+  rendering was only exercised headlessly.
 - The Stage strip visibility transition uses the existing SDK frame animation
   and can reverse direction from its current opacity when state changes again.
 - Aurora's Stage strip follows the left-side reference layout: the active group

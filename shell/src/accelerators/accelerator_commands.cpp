@@ -191,6 +191,19 @@ void toggleStageManager(const CommandContext &context)
         stage->setEnabled(!stage->enabled());
 }
 
+bool canCycleStage(const CommandContext &context)
+{
+    wm::StageManager *stage = context.windowManager ? context.windowManager->stageManager() : nullptr;
+    return stage && stage->enabled() && context.windowManager->allowsActivation();
+}
+
+void cycleStage(const CommandContext &context, bool forward)
+{
+    wm::StageManager *stage = context.windowManager ? context.windowManager->stageManager() : nullptr;
+    if (stage && stage->enabled())
+        stage->cycle(forward);
+}
+
 void moveActiveWindowBetweenDisplays(const CommandContext &context)
 {
     wm::Window *window = targetWindow(context);

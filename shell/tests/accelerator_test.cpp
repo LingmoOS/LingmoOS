@@ -757,6 +757,39 @@ TEST_F(AcceleratorTest, StageManagerShortcutTogglesCompositorState)
     EXPECT_FALSE(stage->enabled());
 }
 
+TEST_F(AcceleratorTest, StageCycleShortcutsMoveBetweenGroups)
+{
+    makeWindow(base::Rect(100, 100, 300, 200));
+    makeWindow(base::Rect(400, 100, 300, 200));
+    wm::StageManager *stage = manager.stageManager();
+    ASSERT_NE(nullptr, stage);
+
+    // Disabled: the chords do nothing and are not consumed.
+    EXPECT_FALSE(controller->performActionWithoutKey(AcceleratorAction::StageCycleForward));
+    EXPECT_FALSE(stage->enabled());
+    chord({KEY_LEFTMETA, KEY_LEFTSHIFT}, KEY_RIGHT);
+    EXPECT_FALSE(stage->enabled());
+
+    chord({KEY_LEFTMETA, KEY_LEFTSHIFT}, KEY_S);
+    ASSERT_TRUE(stage->enabled());
+    auto snapshot = stage->snapshot();
+    ASSERT_EQ(2u, snapshot.groups.size());
+    const auto first = snapshot.groups.front().id;
+    const auto second = snapshot.groups.back().id;
+    ASSERT_TRUE(stage->switchTo(first));
+
+    chord({KEY_LEFTMETA, KEY_LEFTSHIFT}, KEY_RIGHT);
+    snapshot = stage->snapshot();
+    const auto active = snapshot.active.find(snapshot.groups.front().output);
+    ASSERT_NE(snapshot.active.end(), active);
+    EXPECT_EQ(second, active->second);
+    chord({KEY_LEFTMETA, KEY_LEFTSHIFT}, KEY_LEFT);
+    snapshot = stage->snapshot();
+    const auto back = snapshot.active.find(snapshot.groups.front().output);
+    ASSERT_NE(snapshot.active.end(), back);
+    EXPECT_EQ(first, back->second);
+}
+
 TEST_F(AcceleratorTest, WindowActionsLeaveTheShellsOwnWindowsAlone)
 {
     // The desktop takes the keyboard once every application window is

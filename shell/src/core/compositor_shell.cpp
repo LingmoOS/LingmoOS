@@ -682,9 +682,11 @@ void CompositorShell::initShell()
                                                std::function<void(const ui::Bitmap &)> done) {
         return wallpaper->cache().load(path, deviceSize, std::move(done));
     });
-    m_shell->addComponent(std::make_unique<shell::StageWindow>(
-            m_shell.get(), shell::createScreenGrabber(m_globals->imageCapture(),
-                                                      m_globals->toplevelList())));
+    m_shell->addComponent(std::make_unique<shell::StageStrips>(
+            m_shell.get(), [this] {
+                return shell::createScreenGrabber(m_globals->imageCapture(),
+                                                  m_globals->toplevelList());
+            }));
     auto *osd = m_shell->addComponent(std::make_unique<shell::Osd>(
             m_shell.get(), shell::createSessionOsdLevels(environment.bus)));
     auto dock = std::make_unique<shell::Dock>(environment.bus, m_shell->tasks(), m_shell->launcher(),

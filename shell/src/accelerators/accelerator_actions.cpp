@@ -35,6 +35,8 @@ constexpr auto kActionNames = std::to_array<std::pair<AcceleratorAction, const c
         {AcceleratorAction::ToggleOverview, "toggle-overview"},
         {AcceleratorAction::ToggleShowDesktop, "toggle-show-desktop"},
         {AcceleratorAction::ToggleStageManager, "toggle-stage-manager"},
+        {AcceleratorAction::StageCycleForward, "stage-cycle-forward"},
+        {AcceleratorAction::StageCycleBackward, "stage-cycle-backward"},
         {AcceleratorAction::DesksActivateDeskLeft, "desks-activate-desk-left"},
         {AcceleratorAction::DesksActivateDeskRight, "desks-activate-desk-right"},
         {AcceleratorAction::DesksMoveActiveItemLeft, "desks-move-active-item-left"},

@@ -541,6 +541,7 @@ private:
     bool m_protectedFromControl = false;
     bool m_alwaysOnTop = false;
     bool m_surfaceAlwaysOnTop = false;
+    bool m_surfaceSkipTaskbar = false;
     float m_opacity = 1;
     float m_surfaceOpacity = 1;
 

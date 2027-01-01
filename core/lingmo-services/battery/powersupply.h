@@ -4,8 +4,8 @@
 
 #pragma once
 
-#include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -19,7 +19,7 @@ class Battery;
 class PowerSupply
 {
 public:
-    // UPower on `system`; the battery that holds the path is published on `session`.
+    // UPower on `system`; the batteries, taken together, are published on `session`.
     PowerSupply(Lingmo::Base::DBus::Connection *system, Lingmo::Base::DBus::Connection *session,
                 Lingmo::Base::Settings &settings);
     ~PowerSupply();
@@ -32,24 +32,29 @@ public:
     bool lidClosed() const { return m_lidClosed; }
 
     Lingmo::Base::Signal<> powerSourceChanged;
+    Lingmo::Base::Signal<> lidPresenceChanged;
     Lingmo::Base::Signal<> lidChanged;
 
 private:
+    void load();
     void readFlags(const Lingmo::Base::DBus::VariantMap &values);
+    bool isBattery(const std::string &path) const;
     void addBattery(const std::string &path);
     void removeBattery(const std::string &path);
-    void publishBattery();
+    void publishBatteries();
 
     Lingmo::Base::DBus::Connection *m_system;
     Lingmo::Base::DBus::Connection *m_session;
     Lingmo::Base::Settings &m_settings;
     Lingmo::Base::DBus::Proxy m_upower;
+    Lingmo::Base::DBus::PendingCall m_activation;
+    Lingmo::Base::DBus::NameWatch m_upowerWatch;
+    std::string m_upowerOwner;
     std::vector<Lingmo::Base::DBus::Match> m_matches;
-    // By UPower device path.
-    std::map<std::string, std::unique_ptr<Battery>> m_batteries;
-    Battery *m_published = nullptr;
+    // The UPower device paths of the batteries that power the computer.
+    std::set<std::string> m_batteries;
+    std::unique_ptr<Battery> m_published;
     bool m_onBattery = false;
     bool m_hasLid = false;
     bool m_lidClosed = false;
 };
-

@@ -1050,6 +1050,8 @@ void WindowManager::onWindowStackingChanged(Window *window)
     m_desks->updateWindow(window);
     insertIntoStackingOrder(window);
     restackScene();
+    if (m_stage)
+        m_stage->membershipChanged(window);
     if (m_compositor)
         m_compositor->scheduleRepaint();
 }

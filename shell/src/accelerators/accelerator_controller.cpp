@@ -175,6 +175,9 @@ bool AcceleratorController::canPerformAction(AcceleratorAction action,
         return commands::canToggleShowDesktop(m_context);
     case AcceleratorAction::ToggleStageManager:
         return commands::canToggleStageManager(m_context);
+    case AcceleratorAction::StageCycleBackward:
+    case AcceleratorAction::StageCycleForward:
+        return commands::canCycleStage(m_context);
 
     // The following are always enabled.
     case AcceleratorAction::ToggleScreenKeyboard:
@@ -287,6 +290,10 @@ void AcceleratorController::performAction(AcceleratorAction action, const Accele
         break;
     case AcceleratorAction::ToggleStageManager:
         commands::toggleStageManager(m_context);
+        break;
+    case AcceleratorAction::StageCycleBackward:
+    case AcceleratorAction::StageCycleForward:
+        commands::cycleStage(m_context, action == AcceleratorAction::StageCycleForward);
         break;
     case AcceleratorAction::DesksActivateDeskLeft:
     case AcceleratorAction::DesksActivateDeskRight:

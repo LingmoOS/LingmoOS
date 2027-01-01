@@ -1,5 +1,20 @@
 lingmo-aurora (5.6.0+lingmo5u1) unstable; urgency=medium
 
+  * Stage Manager: re-entrancy guard around transitions so nested callbacks
+    (work-area changes, popup dismissal, activation) record intent and settle
+    after the outer transaction instead of holding invalidated groups or
+    stacking-order references; transition state now keeps window ids rather
+    than raw pointers.
+  * Stage Manager: minimized windows are excluded from transitions and stay
+    out of the scene node; taskbar/always-on-top/role changes update group
+    membership; thumbnails skip the active group, retry failed grabs after a
+    pause and are rate-limited; each logical output has its own strip, which
+    can be hidden from Shell settings. Shortcuts: Meta+Shift+Left/Right
+    (Command: Control+Meta+Shift+Left/Right) cycles Stage groups.
+  * Tests: wm_test 157/157 (5 new Stage cases), accelerator_test Stage cases
+    2/2, ASan/UBSan wm_test 157/157. Real multi-monitor and GPU acceptance
+    not yet verified.
+
   * Fingerprint unlock on the lock screen (cutefish-compositor 9db7b55,
     8b9ad2f, 9c7abd7, d1f9cf0, 17cecd8, b478719, bee91ce, 214020c, 8942794):
     the auth helper gains a --fingerprint mode running pam_fprintd alone

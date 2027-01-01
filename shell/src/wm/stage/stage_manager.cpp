@@ -44,12 +44,19 @@ StageManager::StageManager(WindowManager *manager)
 
 StageManager::~StageManager()
 {
+    m_destroying = true;
     finishTransition();
     m_transitionTimer.stop();
     m_manager->desks()->removeObserver(this);
     m_manager->activation()->removeObserver(this);
     for (Window *window : m_manager->windows())
         window->removeObserver(this);
+}
+
+StageManager::Operation::~Operation()
+{
+    if (--m_manager->m_operationDepth == 0)
+        m_manager->flush();
 }
 
 Window *StageManager::root(Window *window) const
@@ -75,7 +82,7 @@ std::vector<StageManager::Output> StageManager::outputs() const
         if (!manager->applied())
             return result;
         for (const auto &logical : manager->applied()->logicalDisplays) {
-            Output output {logical.id.value(), logical.bounds, {}};
+            Output output {logical.id.value(), logical.bounds, {}, logical.waylandName};
             for (const auto &physical : manager->applied()->physicalDisplays) {
                 if (logical.hasDestination(physical.sessionId) && !physical.persistentKey.empty())
                     output.physical.push_back(physical.persistentKey);
@@ -83,7 +90,7 @@ std::vector<StageManager::Output> StageManager::outputs() const
             result.push_back(std::move(output));
         }
     } else if (!m_manager->outputBounds().isEmpty()) {
-        result.push_back({"default", m_manager->outputBounds(), {}});
+        result.push_back({"default", m_manager->outputBounds(), {}, {}});
     }
     return result;
 }
@@ -167,6 +174,8 @@ StageManager::Snapshot StageManager::snapshot() const
     }
     if (const auto it = m_active.find(result.desk); it != m_active.end())
         result.active = it->second;
+    for (const Output &output : m_outputs)
+        result.outputNames[output.id] = output.name;
     return result;
 }
 
@@ -183,24 +192,171 @@ void StageManager::reloadPreferences()
         setEnabled(preferenceEnabled());
 }
 
+void StageManager::flush()
+{
+    if (m_flushing || m_destroying || m_operationDepth > 0)
+        return;
+    const base::AutoReset flushing(m_flushing, true);
+    for (int guard = 0; guard < 8; ++guard) {
+        if (m_outputsPending) {
+            m_outputsPending = false;
+            doOutputsChanged();
+            continue;
+        }
+        // Geometry- or membership-driven intents settle first; the user's
+        // last command is applied afterwards so it wins the interaction.
+        if (!m_rehome.empty()) {
+            const auto ids = std::exchange(m_rehome, {});
+            for (uint64_t id : ids) {
+                Window *window = m_manager->windowById(id);
+                if (!window)
+                    continue;
+                if (groupFor(window))
+                    rehomeWindow(window);
+                else
+                    rehome(window);
+            }
+            continue;
+        }
+        if (m_structuralDirty) {
+            m_structuralDirty = false;
+            prune();
+            if (m_enabled) {
+                for (Window *window : std::vector<Window *>(m_manager->windows()))
+                    adopt(window);
+            }
+            reconcile();
+            publish();
+            continue;
+        }
+        if (m_pendingEnabled) {
+            const bool enabled = *m_pendingEnabled;
+            m_pendingEnabled.reset();
+            applyEnabled(enabled);
+            continue;
+        }
+        if (m_pending.kind != Pending::Kind::None) {
+            const Pending pending = std::exchange(m_pending, Pending {});
+            apply(pending);
+            continue;
+        }
+        if (m_publishPending) {
+            m_publishPending = false;
+            publish();
+            continue;
+        }
+        break;
+    }
+}
+
+void StageManager::apply(const Pending &pending)
+{
+    switch (pending.kind) {
+    case Pending::Kind::Switch:
+        performSwitch(pending.group, pending.flag);
+        break;
+    case Pending::Kind::Activate:
+        performActivate(pending.group, pending.window);
+        break;
+    case Pending::Kind::Move:
+        performMove(pending.window, pending.group);
+        break;
+    case Pending::Kind::Separate:
+        performSeparate(pending.window);
+        break;
+    case Pending::Kind::Cycle:
+        performCycle(pending.flag);
+        break;
+    case Pending::Kind::None:
+        break;
+    }
+}
+
+void StageManager::rehome(Window *window)
+{
+    if (!m_enabled || !window || groupFor(window))
+        return;
+    if (!eligible(window) || m_outputs.empty()) {
+        prune();
+        return;
+    }
+    const std::string output = outputFor(window);
+    makeGroup(window, output);
+}
+
+void StageManager::rehomeWindow(Window *window)
+{
+    const Operation operation(this);
+    Group *group = find(groupFor(window));
+    if (!group)
+        return;
+    const std::string output = outputFor(window);
+    if (output.empty() || output == group->output)
+        return;
+    const Id oldId = group->id;
+    const uint32_t desk = group->desk;
+    const auto destination = m_active[desk].find(output);
+    if (destination != m_active[desk].end()) {
+        performMove(window->id(), destination->second);
+        return;
+    }
+    std::erase(group->windows, window->id());
+    makeGroup(window, output);
+    m_homes.erase(oldId);
+    reconcile(window, window->isActive());
+    publish();
+}
+
+void StageManager::refreshMembership()
+{
+    // A window that left the eligible set loses its group; one that joined
+    // gets a fresh one. Desks are not involved in either case.
+    prune();
+    if (m_enabled) {
+        for (Window *window : std::vector<Window *>(m_manager->windows()))
+            adopt(window);
+    }
+    reconcile();
+    publish();
+}
+
 void StageManager::beginTransition(Id target, Window *preferred, bool focus)
 {
     finishTransition();
-    m_transitionPreferred = preferred;
+    const uint64_t preferredId = preferred ? preferred->id() : 0;
+    m_transitionPreferred = preferredId;
     m_transitionFocus = focus;
     const Group *destination = find(target);
     if (!destination)
         return;
+    const uint32_t desk = destination->desk;
+    const std::string output = destination->output;
+
+    // Snapshot the candidate window identities first. The loop below can
+    // synchronously re-enter through visibility notifications, which may
+    // resize m_groups or restack m_stackingOrder; only ids survive that.
+    std::vector<uint64_t> ids;
+    ids.reserve(m_manager->windows().size());
+    for (Window *window : m_manager->windows())
+        ids.push_back(window->id());
 
     m_transition.clear();
     m_transitionActive = true;
     m_manager->activation()->beginVisibilityUpdate();
-    for (Window *window : m_manager->windows()) {
+    for (uint64_t id : ids) {
+        Window *window = m_manager->windowById(id);
+        if (!window)
+            continue;
+        const Window *family = root(window);
         const Group *group = find(groupFor(window));
-        if (!group || group->desk != destination->desk || group->output != destination->output)
+        if (!group || group->desk != desk || group->output != output)
+            continue;
+        if (!eligible(family))
+            continue;
+        if (window->state()->isMinimized())
             continue;
         const bool incoming = group->id == target
-                && (window->isStageHidden() || window == preferred);
+                && (window->isStageHidden() || window->id() == preferredId);
         const bool outgoing = group->id != target && !window->isStageHidden();
         if (!incoming && !outgoing)
             continue;
@@ -210,7 +366,7 @@ void StageManager::beginTransition(Id target, Window *preferred, bool focus)
         const int leftOffset = workArea.left() - bounds.right() - 32;
         const int entering = -std::min(220, std::max(80, bounds.width() / 3));
         Motion motion;
-        motion.window = window;
+        motion.window = window->id();
         motion.outgoing = outgoing;
         motion.fromOffset = outgoing ? base::Point() : base::Point(entering, 0);
         motion.toOffset = outgoing ? base::Point(leftOffset, 0) : base::Point();
@@ -231,10 +387,10 @@ void StageManager::beginTransition(Id target, Window *preferred, bool focus)
         window->setPresentationScale(motion.fromScale, anchor, false);
         window->setOpacity(motion.fromOpacity);
     }
-    m_manager->activation()->endVisibilityUpdate(focus, preferred);
+    m_manager->activation()->endVisibilityUpdate(focus, m_manager->windowById(preferredId));
     if (m_transition.empty()) {
         m_transitionActive = false;
-        reconcile(preferred, focus);
+        reconcile(m_manager->windowById(preferredId), focus);
         return;
     }
     m_transitionStarted = std::chrono::steady_clock::now();
@@ -244,7 +400,10 @@ void StageManager::beginTransition(Id target, Window *preferred, bool focus)
 
 void StageManager::tickTransition()
 {
-    if (!m_transitionActive)
+    Operation operation(this);
+    // A tick reached from inside beginTransition's own stack only applies the
+    // initial presentation; the timer drives the rest.
+    if (operation.nested() || !m_transitionActive)
         return;
     constexpr double duration = 280.0;
     const double elapsed = std::chrono::duration<double, std::milli>(
@@ -253,8 +412,8 @@ void StageManager::tickTransition()
     const double linear = std::clamp(elapsed / duration, 0.0, 1.0);
     const double progress = 1 - std::pow(1 - linear, 3);
     for (const Motion &motion : m_transition) {
-        Window *window = motion.window;
-        if (!m_manager->hasWindow(window))
+        Window *window = m_manager->windowById(motion.window);
+        if (!window)
             continue;
         const auto interpolate = [progress](int from, int to) {
             return int(std::lround(from + (to - from) * progress));
@@ -280,13 +439,13 @@ void StageManager::finishTransition()
         return;
     m_transitionTimer.stop();
     const auto motions = std::move(m_transition);
-    Window *preferred = m_transitionPreferred;
+    Window *preferred = m_manager->windowById(m_transitionPreferred);
     const bool focus = m_transitionFocus;
-    m_transitionPreferred = nullptr;
+    m_transitionPreferred = 0;
     m_transitionActive = false;
     for (const Motion &motion : motions) {
-        Window *window = motion.window;
-        if (!m_manager->hasWindow(window))
+        Window *window = m_manager->windowById(motion.window);
+        if (!window)
             continue;
         window->setPresentationOffset({});
         window->setPresentationScale(1,
@@ -296,14 +455,29 @@ void StageManager::finishTransition()
     }
     reconcile(preferred, focus);
     for (const Motion &motion : motions) {
-        if (m_manager->hasWindow(motion.window))
-            motion.window->setStageTransitioning(false);
+        if (Window *window = m_manager->windowById(motion.window))
+            window->setStageTransitioning(false);
     }
 }
 
 void StageManager::setEnabled(bool enabled)
 {
-    if (m_enabled == enabled || m_updating || (!m_manager->allowsActivation() && enabled))
+    Operation operation(this);
+    if (m_enabled == enabled || !m_manager->allowsActivation() && enabled)
+        return;
+    if (operation.nested()) {
+        m_pendingEnabled = enabled;
+        return;
+    }
+    if (m_updating)
+        return;
+    applyEnabled(enabled);
+}
+
+void StageManager::applyEnabled(bool enabled)
+{
+    const Operation operation(this);
+    if (m_enabled == enabled || (!m_manager->allowsActivation() && enabled))
         return;
     if (m_transitionActive)
         finishTransition();
@@ -407,11 +581,27 @@ void StageManager::reconcile(Window *preferred, bool focus)
 
 bool StageManager::switchTo(Id id, bool focus)
 {
-    if (!m_enabled || m_updating || m_blocked || !m_manager->allowsActivation()
+    Operation operation(this);
+    if (!m_enabled || m_blocked || !m_manager->allowsActivation()
         || m_outputChanging || m_manager->overview()->isActive())
         return false;
-    if (m_transitionActive)
+    if (operation.nested()) {
+        m_pending = {Pending::Kind::Switch, id, 0, focus};
+        return true;
+    }
+    if (m_updating)
+        return false;
+    return performSwitch(id, focus);
+}
+
+bool StageManager::performSwitch(Id id, bool focus)
+{
+    const Operation operation(this);
+    if (m_transitionActive) {
         finishTransition();
+        if (m_pending.kind != Pending::Kind::None)
+            return false;
+    }
     Group *group = find(id);
     if (!group || group->desk != m_manager->desks()->activeDesk()->id())
         return false;
@@ -421,7 +611,13 @@ bool StageManager::switchTo(Id id, bool focus)
     // transition marks its own windows so the two presentation transforms do
     // not race during the overlap.
     m_manager->showDesktop()->exit();
+    // Dismissing a grabbing popup asks its client to close it synchronously;
+    // that can destroy the popup and re-enter StageManager. Re-resolve the
+    // group afterwards rather than trusting the pointer above.
     m_manager->dismissPopupGrabs();
+    group = find(id);
+    if (!group || group->desk != m_manager->desks()->activeDesk()->id())
+        return false;
     group->lastUsed = ++m_clock;
     active()[group->output] = id;
     Window *target = candidate(*group);
@@ -432,9 +628,28 @@ bool StageManager::switchTo(Id id, bool focus)
 
 bool StageManager::moveWindow(uint64_t id, Id target)
 {
+    Operation operation(this);
     Window *window = root(m_manager->windowById(id));
     const Group *destination = find(target);
-    if (!m_enabled || m_updating || m_blocked || !m_manager->allowsActivation()
+    if (!m_enabled || m_blocked || !m_manager->allowsActivation()
+        || !eligible(window) || !destination || m_outputChanging
+        || destination->desk != m_manager->desks()->deskOf(window)->id())
+        return false;
+    if (operation.nested()) {
+        m_pending = {Pending::Kind::Move, target, id, false};
+        return true;
+    }
+    if (m_updating)
+        return false;
+    return performMove(id, target);
+}
+
+bool StageManager::performMove(uint64_t id, Id target)
+{
+    const Operation operation(this);
+    Window *window = root(m_manager->windowById(id));
+    const Group *destination = find(target);
+    if (!m_enabled || m_blocked || !m_manager->allowsActivation()
         || !eligible(window) || !destination || m_outputChanging
         || destination->desk != m_manager->desks()->deskOf(window)->id())
         return false;
@@ -450,6 +665,8 @@ bool StageManager::moveWindow(uint64_t id, Id target)
     // empty group and may render a phantom thumbnail.
     prune();
     Group *group = find(target);
+    if (!group)
+        return false;
     group->windows.push_back(window->id());
     group->lastActive = window->id();
     group->lastUsed = ++m_clock;
@@ -477,8 +694,24 @@ bool StageManager::moveWindow(uint64_t id, Id target)
 
 bool StageManager::separateWindow(uint64_t id)
 {
+    Operation operation(this);
     Window *window = root(m_manager->windowById(id));
-    if (!m_enabled || m_updating || m_blocked || !m_manager->allowsActivation() || !eligible(window))
+    if (!m_enabled || m_blocked || !m_manager->allowsActivation() || !eligible(window))
+        return false;
+    if (operation.nested()) {
+        m_pending = {Pending::Kind::Separate, 0, id, false};
+        return true;
+    }
+    if (m_updating)
+        return false;
+    return performSeparate(id);
+}
+
+bool StageManager::performSeparate(uint64_t id)
+{
+    const Operation operation(this);
+    Window *window = root(m_manager->windowById(id));
+    if (!m_enabled || m_blocked || !m_manager->allowsActivation() || !eligible(window))
         return false;
     Group *old = find(groupFor(window));
     if (!old || old->windows.size() < 2)
@@ -490,36 +723,61 @@ bool StageManager::separateWindow(uint64_t id)
     makeGroup(window, output);
     // Leave the remaining task in front; the detached window goes to the strip.
     m_active[m_manager->desks()->deskOf(window)->id()][output] = oldId;
-    Window *target = candidate(*find(oldId));
-    beginTransition(oldId, target, true);
+    Window *remaining = candidate(*find(oldId));
+    beginTransition(oldId, remaining, true);
     publish();
     return true;
 }
 
 bool StageManager::cycle(bool forward)
 {
+    Operation operation(this);
+    if (!m_enabled || m_blocked || !m_manager->allowsActivation() || m_outputChanging
+        || m_manager->overview()->isActive())
+        return false;
+    if (operation.nested()) {
+        m_pending = {Pending::Kind::Cycle, 0, 0, forward};
+        return true;
+    }
+    if (m_updating)
+        return false;
+    return performCycle(forward);
+}
+
+bool StageManager::performCycle(bool forward)
+{
+    const Operation operation(this);
     const auto *current = find(groupFor(m_manager->activation()->activeWindow()));
     if (!current)
         return false;
+    const uint32_t desk = current->desk;
+    const std::string output = current->output;
+    const Id currentId = current->id;
     std::vector<Id> choices;
     for (const auto &group : m_groups) {
-        if (group.desk == current->desk && group.output == current->output)
+        if (group.desk == desk && group.output == output)
             choices.push_back(group.id);
     }
-    const auto it = std::find(choices.begin(), choices.end(), current->id);
+    const auto it = std::find(choices.begin(), choices.end(), currentId);
     if (it == choices.end() || choices.size() < 2)
         return false;
     const size_t index = size_t(it - choices.begin());
-    return switchTo(choices[(index + (forward ? 1 : choices.size() - 1)) % choices.size()]);
+    const Id next = choices[(index + (forward ? 1 : choices.size() - 1)) % choices.size()];
+    return performSwitch(next, true);
 }
 
 void StageManager::onWindowAdded(Window *window)
 {
+    Operation operation(this);
     if (!m_enabled)
         return;
+    window->addObserver(this);
+    if (operation.nested()) {
+        m_structuralDirty = true;
+        return;
+    }
     if (m_transitionActive)
         finishTransition();
-    window->addObserver(this);
     adopt(window);
     reconcile();
     publish();
@@ -527,25 +785,42 @@ void StageManager::onWindowAdded(Window *window)
 
 void StageManager::onWindowRemoving(Window *window)
 {
-    if (m_transitionActive)
-        finishTransition();
+    // The window is still registered while this runs; a nested removal is only
+    // the destruction that a switch's popup dismissal caused. Resolve the
+    // fallback when the outer transaction unwinds, after the destructor ends.
+    const bool nested = m_operationDepth > 0;
     window->removeObserver(this);
     const Id removedGroup = groupFor(window);
     if (Group *group = find(removedGroup))
         std::erase(group->windows, window->id());
     for (auto &[id, home] : m_homes)
         home.bounds.erase(window->id());
-    if (m_enabled) {
-        // The window has left WM's registry, but activation still knows it.
-        // Expose a replacement before Activation chooses its fallback.
-        reconcile(window, true);
-        publish();
+    if (!m_enabled)
+        return;
+    prune();
+    if (nested) {
+        m_structuralDirty = true;
+        return;
     }
+    reconcile(window, true);
+    publish();
 }
 
 void StageManager::prepareActivation(Window *window)
 {
-    if (!m_enabled || m_updating || m_blocked || m_transitionActive)
+    Operation operation(this);
+    if (!m_enabled || m_blocked)
+        return;
+    if (operation.nested()) {
+        const Id target = groupFor(window);
+        const Group *group = find(target);
+        if (group && m_active[group->desk][group->output] != group->id)
+            m_pending = {Pending::Kind::Activate, target, window->id(), true};
+        else
+            m_structuralDirty = true;
+        return;
+    }
+    if (m_updating || m_transitionActive)
         return;
     adopt(window);
     if (Group *group = find(groupFor(window))) {
@@ -556,10 +831,43 @@ void StageManager::prepareActivation(Window *window)
     }
 }
 
+void StageManager::performActivate(Id target, uint64_t windowId)
+{
+    // A switch that became an activation on the way back: put the group in
+    // front without replaying a second animation.
+    const Group *group = find(target);
+    if (!group)
+        return;
+    m_active[group->desk][group->output] = target;
+    if (Group *edit = find(target)) {
+        edit->lastActive = windowId;
+        edit->lastUsed = ++m_clock;
+    }
+    reconcile(m_manager->windowById(windowId), true);
+    publish();
+}
+
+void StageManager::membershipChanged(Window *window)
+{
+    Operation operation(this);
+    if (!m_enabled || !window)
+        return;
+    if (operation.nested() || m_updating) {
+        m_structuralDirty = true;
+        return;
+    }
+    refreshMembership();
+}
+
 void StageManager::onWindowActivated(Window *gained, Window *)
 {
+    Operation operation(this);
     if (!m_enabled || m_updating)
         return;
+    if (operation.nested()) {
+        m_publishPending = true;
+        return;
+    }
     if (Group *group = find(groupFor(gained))) {
         group->lastActive = gained->id();
         group->lastUsed = ++m_clock;
@@ -569,43 +877,42 @@ void StageManager::onWindowActivated(Window *gained, Window *)
 
 void StageManager::onWindowBoundsChanged(Window *window, const base::Rect &)
 {
-    if (m_enabled && !m_updating && !m_outputChanging && !window->isDragged()) {
-        m_homes.erase(groupFor(window));
-        onWindowDragStateChanged(window, false);
+    Operation operation(this);
+    if (!m_enabled || m_updating || m_outputChanging || window->isDragged()
+        || root(window) != window)
+        return;
+    m_homes.erase(groupFor(window));
+    if (operation.nested()) {
+        m_rehome.push_back(window->id());
+        return;
     }
+    rehomeWindow(window);
 }
 
 void StageManager::onWindowDragStateChanged(Window *window, bool dragged)
 {
+    Operation operation(this);
     if (!m_enabled || dragged || m_updating || m_outputChanging || root(window) != window)
         return;
     m_homes.erase(groupFor(window));
-    Group *group = find(groupFor(window));
-    if (!group)
+    if (operation.nested()) {
+        m_rehome.push_back(window->id());
         return;
-    const std::string output = outputFor(window);
-    if (output.empty() || output == group->output)
-        return;
-    const Id oldId = group->id;
-    const uint32_t desk = group->desk;
-    const auto destination = m_active[desk].find(output);
-    if (destination != m_active[desk].end()) {
-        moveWindow(window->id(), destination->second);
-    } else {
-        std::erase(group->windows, window->id());
-        makeGroup(window, output);
-        m_homes.erase(oldId);
-        reconcile(window, window->isActive());
-        publish();
     }
+    rehomeWindow(window);
 }
 
 void StageManager::onWindowTransientParentChanged(Window *, Window *)
 {
+    Operation operation(this);
     if (!m_enabled || m_updating)
         return;
+    if (operation.nested()) {
+        m_structuralDirty = true;
+        return;
+    }
     prune();
-    for (Window *window : m_manager->windows())
+    for (Window *window : std::vector<Window *>(m_manager->windows()))
         adopt(window);
     reconcile();
     publish();
@@ -613,24 +920,47 @@ void StageManager::onWindowTransientParentChanged(Window *, Window *)
 
 void StageManager::onWindowStateTypeChanged(Window *, WindowStateType)
 {
-    if (m_enabled)
-        publish();
+    Operation operation(this);
+    if (!m_enabled)
+        return;
+    if (operation.nested()) {
+        m_publishPending = true;
+        m_structuralDirty = true;
+        return;
+    }
+    publish();
 }
 
 void StageManager::onWindowTitleChanged(Window *)
 {
-    if (m_enabled)
-        publish();
+    Operation operation(this);
+    if (!m_enabled)
+        return;
+    if (operation.nested()) {
+        m_publishPending = true;
+        return;
+    }
+    publish();
 }
 
 void StageManager::onWindowContentChanged(Window *window)
 {
-    if (!m_enabled || !window)
+    if (!m_enabled || !window || m_operationDepth > 0)
         return;
-    if (Group *group = find(groupFor(window))) {
-        ++group->contentRevision;
-        publish();
-    }
+    // A popup's commit is not new content for the task: the thumbnail shows
+    // the root window, and a hidden popup committing must not schedule one.
+    if (root(window) != window)
+        return;
+    Group *group = find(groupFor(window));
+    if (!group)
+        return;
+    // Keep the revision moving while the group is in front: when it becomes a
+    // background card its thumbnail must differ from the revision captured
+    // last time. Only a visible strip change warrants a Shell sync.
+    ++group->contentRevision;
+    if (m_active[group->desk][group->output] == group->id)
+        return;
+    publish();
 }
 
 void StageManager::onWindowDeskChanged(Window *)
@@ -640,16 +970,32 @@ void StageManager::onWindowDeskChanged(Window *)
 
 void StageManager::onDeskActivationChanged(const Desk *, const Desk *)
 {
-    if (m_enabled) {
-        reconcile();
-        publish();
+    Operation operation(this);
+    if (!m_enabled)
+        return;
+    if (operation.nested()) {
+        m_publishPending = true;
+        m_structuralDirty = true;
+        return;
     }
+    reconcile();
+    publish();
 }
 
 void StageManager::onDeskRemoved(const Desk *desk)
 {
+    Operation operation(this);
+    if (!m_enabled) {
+        m_active.erase(desk->id());
+        return;
+    }
+    if (operation.nested()) {
+        m_publishPending = true;
+        m_structuralDirty = true;
+        return;
+    }
     m_active.erase(desk->id());
-    onWindowTransientParentChanged(nullptr, nullptr);
+    refreshMembership();
 }
 
 void StageManager::beginOutputChange()
@@ -676,8 +1022,19 @@ void StageManager::beginOutputChange()
 
 void StageManager::outputsChanged()
 {
+    Operation operation(this);
     if (!m_enabled)
         return;
+    if (operation.nested() || m_updating) {
+        m_outputsPending = true;
+        return;
+    }
+    doOutputsChanged();
+}
+
+void StageManager::doOutputsChanged()
+{
+    const Operation operation(this);
     const auto next = outputs();
     if (next.empty()) {
         // Reprobe's empty baseline is not a disconnect. Keep every record.

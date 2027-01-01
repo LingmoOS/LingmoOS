@@ -41,6 +41,7 @@
 #include "wm/anchored_placement.h"
 #include "wm/placement.h"
 #include "wm/quit_all.h"
+#include "wm/shell_surface.h"
 #include "wm/snap_drag_controller.h"
 #include "wm/stacking.h"
 #include "wm/stage/stage_manager.h"
@@ -2160,6 +2161,146 @@ TEST_F(WmTest, StageSelectionsRemainScopedToTheirDesk)
     EXPECT_NE(secondDeskGroup, active->second);
     EXPECT_EQ(2u, manager.desks()->desks().size());
     (void)first;
+}
+
+TEST_F(WmTest, StageTransitionSurvivesAWorkAreaChangeDuringItsLoop)
+{
+    // A maximized member reacts to a Dock change by resizing itself while the
+    // transition is still walking the window list. That re-enters the window
+    // manager from a visibility callback; the transaction must finish with
+    // consistent state instead of using an invalidated group or stacking list.
+    manager.setExclusiveZone(this, ScreenEdge::Bottom, 60);
+    Window *maximized = makeWindow({100, 100, 400, 300});
+    maximized->maximize();
+    Window *other = makeWindow({300, 200, 300, 200});
+    Window *third = makeWindow({500, 300, 260, 180});
+    manager.stageManager()->setEnabled(true);
+    auto snapshot = manager.stageManager()->snapshot();
+    ASSERT_EQ(3u, snapshot.groups.size());
+    const auto target = snapshot.groups.back().id;
+    manager.setExclusiveZone(this, ScreenEdge::Bottom, 120);
+    EXPECT_TRUE(manager.stageManager()->switchTo(target));
+    EXPECT_FALSE(manager.stageManager()->changingVisibility());
+    snapshot = manager.stageManager()->snapshot();
+    ASSERT_EQ(3u, snapshot.groups.size());
+    EXPECT_TRUE(maximized->isStageHidden() || other->isStageHidden() || third->isStageHidden());
+    const Window *active = manager.activation()->activeWindow();
+    ASSERT_NE(nullptr, active);
+    EXPECT_FALSE(active->isStageHidden());
+}
+
+TEST_F(WmTest, StageTransitionSkipsMinimizedMembers)
+{
+    Window *front = makeWindow({40, 40, 300, 200});
+    Window *behind = makeWindow({360, 60, 300, 200});
+    manager.stageManager()->setEnabled(true);
+    auto snapshot = manager.stageManager()->snapshot();
+    ASSERT_EQ(2u, snapshot.groups.size());
+    const auto frontGroup = snapshot.groups.front().id;
+    const auto behindGroup = snapshot.groups.back().id;
+    ASSERT_TRUE(manager.stageManager()->switchTo(behindGroup));
+    behind->minimize();
+    ASSERT_TRUE(behind->state()->isMinimized());
+    EXPECT_TRUE(manager.stageManager()->switchTo(frontGroup));
+    EXPECT_FALSE(behind->node()->isEffectivelyVisible());
+    test::runFor(std::chrono::milliseconds(400));
+    EXPECT_FALSE(manager.stageManager()->changingVisibility());
+    EXPECT_TRUE(behind->isStageHidden());
+    behind->restore();
+    // Restored into a background group: the window is still kept off screen
+    // until its group is brought forward.
+    EXPECT_FALSE(behind->isVisible());
+    EXPECT_TRUE(behind->isStageHidden());
+    ASSERT_TRUE(manager.stageManager()->switchTo(behindGroup));
+    test::runFor(std::chrono::milliseconds(400));
+    EXPECT_TRUE(behind->isVisible());
+    EXPECT_FALSE(behind->isStageHidden());
+}
+
+TEST_F(WmTest, StageGroupDropsWindowsThatLeaveTaskbarMembership)
+{
+    Window *first = makeWindow({40, 40, 300, 200});
+    Window *second = makeWindow({360, 60, 300, 200});
+    manager.stageManager()->setEnabled(true);
+    auto snapshot = manager.stageManager()->snapshot();
+    ASSERT_EQ(2u, snapshot.groups.size());
+    first->rootSurface()->setSkipTaskbar(true);
+    manager.raise(second);
+    test::processPendingEvents();
+    snapshot = manager.stageManager()->snapshot();
+    ASSERT_EQ(1u, snapshot.groups.size());
+    EXPECT_EQ(second->id(), snapshot.groups.front().windows.front());
+    // No longer a member: switching back and forth must not hide it.
+    manager.stageManager()->switchTo(snapshot.groups.front().id);
+    EXPECT_FALSE(first->isStageHidden());
+}
+
+TEST_F(WmTest, StageSwitchSurvivesAPopupThatClosesAsItIsDismissed)
+{
+    // A mapped toplevel and its grabbing popup, as a client's menu is.
+    compositor::Surface *parentSurface = makeSurface({400, 300});
+    auto parent = std::make_unique<ShellSurface>(&manager, parentSurface);
+    auto *parentRaw = parent.get();
+    bool configured = false;
+    parentRaw->setConfigureCallback([&](const ShellSurface::ConfigureState &) {
+        configured = true;
+        return 1u;
+    });
+    parentRaw->setPopupConfigureCallback([](const base::Rect &) { return 2u; });
+    ASSERT_TRUE(parentRaw->setToplevel());
+    parentSurface->commit();
+    ASSERT_TRUE(configured);
+    parentSurface->commit();
+    Window *parentWindow = parentRaw->window();
+    ASSERT_NE(nullptr, parentWindow);
+    parentWindow->setBounds({100, 100, 400, 300});
+    Window *other = makeWindow({500, 100, 300, 200});
+    manager.stageManager()->setEnabled(true);
+
+    compositor::Surface *menuSurface = makeSurface({200, 120});
+    auto menu = std::make_unique<ShellSurface>(&manager, menuSurface);
+    auto *menuRaw = menu.get();
+    ASSERT_TRUE(menuRaw->setPopup(parentRaw, {10, 10, 200, 120}));
+    bool closes = false;
+    menuRaw->setCloseCallback([&] {
+        closes = true;
+        // The client answers the close by destroying the shell surface, which
+        // destroys its window while switchTo() is still on the stack.
+        menu.reset();
+    });
+    menuRaw->grab();
+    menuSurface->commit();
+    compositor.updateTextures(renderer);
+    ASSERT_EQ(1u, manager.popupGrabs().size());
+    ASSERT_NE(nullptr, menuRaw->window());
+
+    auto snapshot = manager.stageManager()->snapshot();
+    ASSERT_EQ(2u, snapshot.groups.size());
+    ASSERT_TRUE(manager.stageManager()->switchTo(snapshot.groups.back().id));
+    EXPECT_TRUE(closes);
+    snapshot = manager.stageManager()->snapshot();
+    ASSERT_EQ(2u, snapshot.groups.size());
+    EXPECT_EQ(other, manager.activation()->activeWindow());
+    EXPECT_TRUE(parentWindow->isStageHidden());
+    parentSurface = nullptr;
+}
+
+TEST_F(WmTest, StageCycleWalksTheGroupsOfTheActiveOutput)
+{
+    Window *first = makeWindow({40, 40, 300, 200});
+    Window *second = makeWindow({360, 60, 300, 200});
+    Window *third = makeWindow({680, 80, 240, 160});
+    manager.stageManager()->setEnabled(true);
+    auto snapshot = manager.stageManager()->snapshot();
+    ASSERT_EQ(3u, snapshot.groups.size());
+    // Activate the first group, then cycle forward twice and back once.
+    ASSERT_TRUE(manager.stageManager()->switchTo(snapshot.groups.front().id));
+    manager.stageManager()->cycle(true);
+    EXPECT_TRUE(first->isStageHidden());
+    manager.stageManager()->cycle(true);
+    EXPECT_TRUE(second->isStageHidden());
+    manager.stageManager()->cycle(false);
+    EXPECT_TRUE(third->isStageHidden());
 }
 
 ////////////////////////////////////////////////////////////////////////////////

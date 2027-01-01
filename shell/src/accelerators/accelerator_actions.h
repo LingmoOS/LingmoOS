@@ -48,6 +48,8 @@ enum class AcceleratorAction : uint32_t {
     ToggleOverview,
     ToggleShowDesktop,
     ToggleStageManager,
+    StageCycleForward,
+    StageCycleBackward,
     // Desks.
     DesksActivateDeskLeft,
     DesksActivateDeskRight,

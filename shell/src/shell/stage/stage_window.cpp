@@ -19,6 +19,8 @@
 #include "ui/scroll_view.h"
 #include "ui/theme.h"
 #include "ui/view.h"
+#include "core/main_loop.h"
+#include "core/preferences.h"
 #include "wm/stage/stage_manager.h"
 #include "wm/window.h"
 #include "wm/window_manager.h"
@@ -33,6 +35,8 @@ constexpr int kLabelHeight = 20;   // app name label below the card
 constexpr int kGap = 16;           // gap between card+label rows
 constexpr int kMargin = 8;
 constexpr int kEdgeInset = 10;
+constexpr int kRetryDelayMs = 500;
+constexpr int kMinCaptureIntervalMs = 250;
 
 class Card final : public ui::View
 {
@@ -100,6 +104,8 @@ public:
 
     void clearThumbnail()
     {
+        if (m_thumbnailGroup == 0 && !m_thumbnailPending)
+            return;
         m_image->setSource({});
         m_thumbnailGroup = 0;
         m_thumbnailRevision = 0;
@@ -421,7 +427,6 @@ private:
     std::unique_ptr<ui::Animation> m_dragAnimation;
     double m_entryProgress = 1;
     double m_hoverProgress = 0;
-    double m_tilt = 0.0;
     double m_dyNorm = 0.0;  // signed normalised dist from strip centre (-1..1)
     std::optional<ui::PointF> m_press;
     ui::PointF m_pressWindow;
@@ -443,11 +448,14 @@ public:
         m_scroll->setContentView(std::move(content));
     }
 
-    void sync(const wm::StageManager::Snapshot &snapshot)
+    void sync(const wm::StageManager::Snapshot &snapshot, const std::string &outputId)
     {
         m_snapshot = snapshot;
+        m_outputId = outputId;
         m_visibleGroups.clear();
         for (const auto &group : m_snapshot.groups) {
+            if (group.output != m_outputId)
+                continue;
             const auto active = m_snapshot.active.find(group.output);
             if (active == m_snapshot.active.end() || active->second != group.id)
                 m_visibleGroups.push_back(group);
@@ -475,8 +483,10 @@ public:
             const bool wasVisible = m_cards[i]->isVisible();
             m_cards[i]->setVisible(visible);
             m_labels[i]->setVisible(visible);
-            if (!visible)
+            if (!visible) {
+                m_cards[i]->clearThumbnail();
                 continue;
+            }
             const auto &group = m_visibleGroups[i];
             const bool changedGroup = m_cards[i]->setGroup(group.id);
             if (!wasVisible || changedGroup)
@@ -568,6 +578,7 @@ protected:
 private:
     StageWindow *m_owner;
     wm::StageManager::Snapshot m_snapshot;
+    std::string m_outputId;
     std::vector<wm::StageManager::Group> m_visibleGroups;
     ui::ScrollView *m_scroll = nullptr;
     ui::View *m_content = nullptr;
@@ -575,9 +586,12 @@ private:
     std::vector<ui::Label *> m_labels;
 };
 
-StageWindow::StageWindow(Shell *shell, std::unique_ptr<ScreenGrabber> grabber)
+StageWindow::StageWindow(Shell *shell, std::unique_ptr<ScreenGrabber> grabber,
+                         const Shell::Output &output)
     : m_shell(shell)
+    , m_output(output)
     , m_grabber(std::move(grabber))
+    , m_retryTimer(core::mainLoop())
 {
     m_window = std::make_unique<ShellWindow>(shell, wm::WindowRole::Panel);
     m_window->setFocusPolicy(wm::FocusPolicy::NoFocus);
@@ -586,13 +600,17 @@ StageWindow::StageWindow(Shell *shell, std::unique_ptr<ScreenGrabber> grabber)
     m_view = view.get();
     m_window->setContentView(std::move(view));
     m_window->setSize({kWidth, kCardHeight + 2 * kMargin});
+    m_retryTimer.setSingleShot(true);
+    m_retryTimer.setInterval(std::chrono::milliseconds(kRetryDelayMs));
+    m_retryTimer.onTimeout = [this] {
+        refreshThumbnails();
+    };
     auto *manager = m_shell->windowManager()->stageManager();
     m_subscriptions.push_back(manager->changed.connect([this](wm::StageManager::Snapshot snapshot) {
         sync(snapshot);
     }));
     m_subscriptions.push_back(m_shell->outputsChanged.connect([this] { place(); }));
     m_snapshot = manager->snapshot();
-    manager->setEnabled(manager->preferenceEnabled());
     sync(m_snapshot);
     refreshThumbnails();
     place();
@@ -602,6 +620,7 @@ StageWindow::StageWindow(Shell *shell, std::unique_ptr<ScreenGrabber> grabber)
 StageWindow::~StageWindow()
 {
     *m_alive = false;
+    m_retryTimer.stop();
     m_subscriptions.clear();
     if (m_visibilityAnimation)
         m_visibilityAnimation->stop();
@@ -614,18 +633,24 @@ bool StageWindow::isShown() const
     return m_window->isShown();
 }
 
-void StageWindow::toggle()
+void StageWindow::setUserVisible(bool visible)
 {
-    m_userVisible = !m_userVisible;
+    if (visible == m_userVisible)
+        return;
+    m_userVisible = visible;
     updateVisibility();
 }
 
 void StageWindow::sync(const wm::StageManager::Snapshot &snapshot)
 {
     m_snapshot = snapshot;
+    pruneThumbnails();
     if (m_view) {
-        m_view->sync(snapshot);
+        const std::string outputId = outputIdFor(m_output);
+        m_view->sync(snapshot, outputId);
         for (const auto &group : snapshot.groups) {
+            if (group.output != outputId)
+                continue;
             const auto thumbnail = m_thumbnails.find(group.id);
             if (thumbnail != m_thumbnails.end()) {
                 m_view->setThumbnail(group.id, thumbnail->second.revision,
@@ -638,27 +663,78 @@ void StageWindow::sync(const wm::StageManager::Snapshot &snapshot)
     refreshThumbnails();
 }
 
+std::string StageWindow::outputIdFor(const Shell::Output &output) const
+{
+    for (const auto &[id, waylandName] : m_snapshot.outputNames) {
+        if (!output.name.empty() && waylandName == output.name)
+            return id;
+    }
+    // Without a display manager there is one logical output, named "default"
+    // in the WM and unnamed in the Shell.
+    if (m_snapshot.outputNames.size() == 1)
+        return m_snapshot.outputNames.begin()->first;
+    return {};
+}
+
+void StageWindow::pruneThumbnails()
+{
+    const auto exists = [this](wm::StageManager::Id id) {
+        return std::any_of(m_snapshot.groups.begin(), m_snapshot.groups.end(),
+                           [id](const auto &group) { return group.id == id; });
+    };
+    for (auto it = m_captured.begin(); it != m_captured.end();)
+        it = exists(it->first) ? std::next(it) : m_captured.erase(it);
+    for (auto it = m_thumbnails.begin(); it != m_thumbnails.end();)
+        it = exists(it->first) ? std::next(it) : m_thumbnails.erase(it);
+    for (auto it = m_failed.begin(); it != m_failed.end();)
+        it = exists(it->first) ? std::next(it) : m_failed.erase(it);
+}
+
 void StageWindow::refreshThumbnails()
 {
     if (!m_grabber || m_capturePending || !m_view)
         return;
-    auto group = m_snapshot.groups.end();
+    // The active group is the window on screen: capturing it would read back
+    // every frame the client commits, and the strip never shows it.
+    const auto isBackground = [this](const wm::StageManager::Group &group) {
+        const auto active = m_snapshot.active.find(group.output);
+        return active == m_snapshot.active.end() || active->second != group.id;
+    };
+    const auto now = std::chrono::steady_clock::now();
+    // A busy background app can commit every frame; one readback per pause is
+    // enough for a still preview.
+    if (now - m_lastCaptureAt < std::chrono::milliseconds(kMinCaptureIntervalMs)) {
+        if (!m_retryTimer.isActive())
+            m_retryTimer.start();
+        return;
+    }
     wm::Window *window = nullptr;
-    for (auto it = m_snapshot.groups.begin(); it != m_snapshot.groups.end(); ++it) {
-        if (it->windows.empty()
-            || (m_captured.contains(it->id) && m_captured[it->id] == it->contentRevision))
+    wm::StageManager::Id id = 0;
+    uint64_t revision = 0;
+    const std::string outputId = outputIdFor(m_output);
+    for (const auto &group : m_snapshot.groups) {
+        if (group.output != outputId)
             continue;
-        wm::Window *candidate = m_shell->windowManager()->windowById(it->windows.front());
+        if (group.windows.empty() || !isBackground(group))
+            continue;
+        if (m_captured.contains(group.id) && m_captured[group.id] == group.contentRevision)
+            continue;
+        const auto failed = m_failed.find(group.id);
+        if (failed != m_failed.end() && failed->second.revision == group.contentRevision
+            && now - failed->second.at < std::chrono::milliseconds(kRetryDelayMs)) {
+            continue;
+        }
+        wm::Window *candidate = m_shell->windowManager()->windowById(group.windows.front());
         if (candidate) {
-            group = it;
             window = candidate;
+            id = group.id;
+            revision = group.contentRevision;
             break;
         }
     }
-    if (group == m_snapshot.groups.end())
+    if (!window)
         return;
-    const auto id = group->id;
-    const uint64_t revision = group->contentRevision;
+    m_lastCaptureAt = now;
     m_capturePending = true;
     m_grabber->grabWindow(window, false,
                           [this, alive = m_alive, id, revision](std::vector<ui::Bitmap> images) {
@@ -668,20 +744,26 @@ void StageWindow::refreshThumbnails()
                               const auto current = std::find_if(
                                       m_snapshot.groups.begin(), m_snapshot.groups.end(),
                                       [id](const auto &item) { return item.id == id; });
-                              if (current != m_snapshot.groups.end()
-                                  && current->contentRevision == revision) {
-                                  m_captured[id] = revision;
-                                  if (!images.empty() && !images.front().isNull()) {
-                                      if (images.front().width() > 320
-                                          || images.front().height() > 180) {
-                                          const base::Size size = ui::scaledSize(
-                                                  images.front().size(), {320, 180},
-                                                  ui::Bitmap::Scaling::Fit);
-                                          images.front() = images.front().scaled(size, true);
-                                      }
-                                      m_thumbnails[id] = {revision, images.front()};
-                                      m_view->setThumbnail(id, revision, images.front());
+                              const bool stillCurrent = current != m_snapshot.groups.end()
+                                      && current->contentRevision == revision;
+                              if (stillCurrent && !images.empty() && !images.front().isNull()) {
+                                  if (images.front().width() > 320
+                                      || images.front().height() > 180) {
+                                      const base::Size size = ui::scaledSize(
+                                              images.front().size(), {320, 180},
+                                              ui::Bitmap::Scaling::Fit);
+                                      images.front() = images.front().scaled(size, true);
                                   }
+                                  m_failed.erase(id);
+                                  m_captured[id] = revision;
+                                  m_thumbnails[id] = {revision, images.front()};
+                                  m_view->setThumbnail(id, revision, images.front());
+                              } else if (stillCurrent) {
+                                  // A failed grab is not a capture: retry it
+                                  // after a pause, not on every commit.
+                                  m_failed[id] = {revision, std::chrono::steady_clock::now()};
+                                  if (!m_retryTimer.isActive())
+                                      m_retryTimer.start();
                               }
                               refreshThumbnails();
                           }, true);
@@ -689,21 +771,19 @@ void StageWindow::refreshThumbnails()
 
 void StageWindow::place()
 {
-    const Shell::Output *output = m_shell->output({});
-    if (!output)
-        return;
-    const base::Rect workArea = m_shell->workArea(*output);
+    if (const Shell::Output *current = m_shell->output(m_output.name))
+        m_output = *current;
+    const base::Rect workArea = m_shell->workArea(m_output);
     if (workArea.isEmpty())
         return;
-    const int height = std::clamp(kCardHeight + kLabelHeight + 2 * kMargin,
-                                  kCardHeight + kLabelHeight + 2 * kMargin,
-                                  workArea.height() - 2 * kEdgeInset);
-    m_window->setOutput(output->name);
     const int rowHeight = kCardHeight + kLabelHeight + kGap;
-    const int stripHeight = std::min(workArea.height() - 2 * kEdgeInset,
-                                     std::max(height, int(m_view->visibleGroupCount())
+    const int minHeight = kCardHeight + kLabelHeight + 2 * kMargin;
+    const int available = std::max(minHeight, workArea.height() - 2 * kEdgeInset);
+    const int stripHeight = std::min(available,
+                                     std::max(minHeight, int(m_view->visibleGroupCount())
                                                               * rowHeight
                                                               + 2 * kMargin));
+    m_window->setOutput(m_output.name);
     m_window->setGeometry({workArea.left() + kEdgeInset, workArea.top() + kEdgeInset,
                            kWidth, stripHeight});
 }
@@ -758,6 +838,61 @@ void StageWindow::updateVisibility()
             m_window->hide();
     };
     m_visibilityAnimation->start();
+}
+
+StageStrips::StageStrips(Shell *shell, std::function<std::unique_ptr<ScreenGrabber>()> makeGrabber)
+    : m_shell(shell)
+    , m_makeGrabber(std::move(makeGrabber))
+    , m_settings(preferencesFile("shell"))
+{
+    m_settings.reload();
+    m_userVisible = m_settings.boolValue("StageManager/StripVisible", true);
+    m_settingsWatch = base::FileWatch::file(m_settings.path(), [this] {
+        m_settings.reload();
+        const bool visible = m_settings.boolValue("StageManager/StripVisible", true);
+        if (visible == m_userVisible)
+            return;
+        m_userVisible = visible;
+        applyVisible();
+    }, core::mainLoop());
+    m_outputsChanged = m_shell->outputsChanged.connect([this] { rebuild(); });
+    auto *manager = m_shell->windowManager()->stageManager();
+    manager->setEnabled(manager->preferenceEnabled());
+    rebuild();
+}
+
+StageStrips::~StageStrips()
+{
+    m_settingsWatch.reset();
+    m_outputsChanged.reset();
+    m_strips.clear();
+}
+
+void StageStrips::rebuild()
+{
+    const std::vector<Shell::Output> outputs = m_shell->outputs();
+    std::vector<std::string> names;
+    names.reserve(outputs.size());
+    for (const auto &output : outputs)
+        names.push_back(output.name);
+    std::vector<std::string> existing;
+    existing.reserve(m_strips.size());
+    for (const auto &strip : m_strips)
+        existing.push_back(strip->outputName());
+    if (names == existing)
+        return;
+    m_strips.clear();
+    for (const auto &output : outputs) {
+        auto strip = std::make_unique<StageWindow>(m_shell, m_makeGrabber ? m_makeGrabber() : nullptr, output);
+        strip->setUserVisible(m_userVisible);
+        m_strips.push_back(std::move(strip));
+    }
+}
+
+void StageStrips::applyVisible()
+{
+    for (auto &strip : m_strips)
+        strip->setUserVisible(m_userVisible);
 }
 
 } // namespace Lingmo::Shell

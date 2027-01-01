@@ -208,6 +208,16 @@ public:
             config.setValue("StageManager/Enabled", enabled);
             config.sync();
         };
+        auto* strip = desktopCard->addChild<SwitchRow>(tr("Show Stage Manager strip"));
+        strip->setName("stage:strip-visible");
+        strip->setChecked(Lingmo::base::Settings(
+                                  Lingmo::base::paths::lingmoConfig("shell"))
+                                  .boolValue("StageManager/StripVisible", true));
+        strip->onToggled=[](bool visible) {
+            Lingmo::base::Settings config(Lingmo::base::paths::lingmoConfig("shell"));
+            config.setValue("StageManager/StripVisible", visible);
+            config.sync();
+        };
         auto* show=desktopCard->addChild<SwitchRow>(tr("Show widgets on desktop"));
         show->setChecked(Lingmo::base::Settings(Lingmo::base::paths::lingmoConfig("filemanager")).boolValue("DesktopWidgets/visible",true));
         show->onToggled=[](bool enabled){Lingmo::base::Settings config(Lingmo::base::paths::lingmoConfig("filemanager"));config.setValue("DesktopWidgets/visible",enabled);config.sync();Lingmo::base::dbus::Proxy(Lingmo::base::dbus::Connection::session(),"org.lingmo.FileManager","/FileManager","org.lingmo.FileManager").send("RefreshWidgets");};
